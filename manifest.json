@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "EshaalTab — New Tab & Bookmark Boards",
-  "version": "2.0.58",
-  "description": "A new tab built around your own boards: pin the links you use, save any page in one click, search everything with Ctrl+K.",
+  "version": "2.0.80",
+  "description": "Organise bookmarks, search open tabs, and keep quick notes from a personal new tab page.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -23,8 +23,7 @@
     }
   },
   "background": {
-    "service_worker": "js/extension/background.js",
-    "scripts": ["js/extension/background.js"]
+    "service_worker": "js/extension/background.js"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'"
@@ -32,10 +31,21 @@
   "permissions": [
     "storage",
     "unlimitedStorage",
+    "activeTab",
+    "contextMenus",
+    "favicon",
+    "search"
+  ],
+  "optional_permissions": [
     "bookmarks",
     "tabs",
     "history",
-    "contextMenus"
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*"
   ],
   "commands": {
     "save-current-tab": {
