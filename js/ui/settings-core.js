@@ -1,11 +1,34 @@
 "use strict";
 
 const SettingsRenderer = (() => {
-  let activePage = "home";
+  let activePage = "style";
 
   let pendingSection = null;
 
   const PRESETS = [
+    {
+      id: "eshaal-navy",
+      name: "Regal Navy",
+      group: "EshaalTab",
+      mode: "dark",
+      accent: "#ffa1bd",
+      accent2: "#f8f1e2",
+      seed: "#0a356a",
+      ink: "#ffa1bd",
+      font: "default",
+      radius: null,
+    },
+    {
+      id: "eshaal-blush",
+      name: "Blush Pop",
+      group: "EshaalTab",
+      mode: "light",
+      accent: "#ffa1bd",
+      accent2: "#0a356a",
+      ink: "#0a356a",
+      font: "default",
+      radius: null,
+    },
     {
       id: "pastel-pink",
       name: "Pastel Pink",
@@ -172,7 +195,7 @@ const SettingsRenderer = (() => {
       group: "Neon",
       mode: "dark",
       accent: "#00ff66",
-      accent2: "#00e5ff",
+      accent2: "#5cff9a",
       seed: "#090e0c",
       ink: "#5cff9a",
       font: "mono",
@@ -181,13 +204,6 @@ const SettingsRenderer = (() => {
   ];
 
   const PRESET_GROUPS = ["Pastel", "Neon"];
-
-  const RETIRED_PRESETS = {
-    neon: "0px",
-    synthwave: "0px",
-    matrix: "0px",
-    amber: "0px",
-  };
 
   const presetById = (id) => PRESETS.find((p) => p.id === id) || null;
 
@@ -208,7 +224,7 @@ const SettingsRenderer = (() => {
     if (overMedia && HEX6.test(s.wpExtractedAccent || ""))
       return s.wpExtractedAccent;
     if (HEX6.test(s.accentColor || "")) return s.accentColor;
-    return liveVar("--accent-color", "#6366f1");
+    return liveVar("--accent-color", DEFAULT_ACCENT);
   }
 
   const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
@@ -219,7 +235,7 @@ const SettingsRenderer = (() => {
 
   const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
-  const WP_MAX_PX = 2560;
+  const WP_MAX_PX = 3840;
 
   function rememberWallpaper(wp) {
     const arr = StorageManager.getData().wallpapers;
@@ -238,48 +254,113 @@ const SettingsRenderer = (() => {
     });
   }
 
-  function downscaleImage(file) {
-    return new Promise((resolve, reject) => {
-      let url = null;
-      const done = (fn, arg) => {
-        if (url) {
-          URL.revokeObjectURL(url);
-          url = null;
-        }
-        fn(arg);
-      };
-      try {
-        url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          try {
-            const scale = Math.min(
-              1,
-              WP_MAX_PX / Math.max(img.width, img.height),
-            );
-            const w = Math.max(1, Math.round(img.width * scale));
-            const h = Math.max(1, Math.round(img.height * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
-            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+  let wallpaperBlob = { key: "", url: "" };
 
-            let out = canvas.toDataURL("image/webp", 0.85);
-            if (!out.startsWith("data:image/webp")) {
-              out = canvas.toDataURL("image/jpeg", 0.86);
-            }
-            done(resolve, out);
-          } catch (e) {
-            done(reject, new Error("Could not process that image."));
-          }
-        };
-        img.onerror = () =>
-          done(reject, new Error("That file is not a readable image."));
-        img.src = url;
-      } catch (e) {
-        done(reject, new Error("Could not read that file."));
+  const wallpaperStore = (() => {
+    let db = null;
+    const open = () => db || (db = new Promise((resolve, reject) => {
+      const req = indexedDB.open("et-wallpaper", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("current");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }));
+    const run = async (mode, fn) => {
+      const tx = (await open()).transaction("current", mode);
+      const req = fn(tx.objectStore("current"));
+      return new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve(req?.result);
+        tx.onerror = () => reject(tx.error);
+      });
+    };
+    return {
+      get: (key) => run("readonly", (st) => st.get(key)).catch(() => null),
+      set: (key, blob) => run("readwrite", (st) => { st.clear(); return st.put(blob, key); }).catch(() => {}),
+    };
+  })();
+
+  async function wallpaperObjectUrl(value) {
+    const key = String(value || "");
+    if (wallpaperBlob.key === key && wallpaperBlob.url) return wallpaperBlob.url;
+    let blob = StorageManager.isMediaRef(key) ? await wallpaperStore.get(key) : null;
+    if (!(blob instanceof Blob)) {
+      const src = await StorageManager.resolveMedia(value);
+      if (!/^data:image\//.test(String(src || ""))) return src;
+      try {
+        blob = await (await fetch(src)).blob();
+        if (StorageManager.isMediaRef(key)) wallpaperStore.set(key, blob);
+      } catch {
+        return src;
       }
-    });
+    }
+    const url = URL.createObjectURL(blob);
+    if (wallpaperBlob.url) URL.revokeObjectURL(wallpaperBlob.url);
+    wallpaperBlob = { key, url, size: blob.size };
+    return url;
+  }
+
+  const WP_KEEP_TYPES = /^image\/(webp|avif|jpeg)$/i;
+  const WP_KEEP_BYTES = 12 * 1024 * 1024;
+  const WP_KEEP_PNG_BYTES = 6 * 1024 * 1024;
+  const WP_LOSSLESS_BYTES = 4 * 1024 * 1024;
+
+  function wallpaperTargetPx() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const long = Math.max(screen.width || innerWidth, screen.height || innerHeight) * dpr;
+    return Math.min(WP_MAX_PX, Math.max(2560, Math.ceil(long / 128) * 128));
+  }
+
+  const canvasBlob = (canvas, type, quality) =>
+    new Promise((resolve) => canvas.toBlob((b) => resolve(b && b.type === type ? b : null), type, quality));
+
+  async function downscaleImage(file) {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      throw new Error("That file is not a readable image.");
+    }
+    const long = Math.max(bitmap.width, bitmap.height);
+    const target = wallpaperTargetPx();
+    const keep = long <= target && file.size <= WP_KEEP_BYTES &&
+      (WP_KEEP_TYPES.test(file.type) || (file.type === "image/png" && file.size <= WP_KEEP_PNG_BYTES));
+    if (keep) {
+      bitmap.close();
+      return readAsDataUrl(file);
+    }
+    const scale = Math.min(1, target / long);
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    let source = bitmap;
+    if (scale < 1) {
+      try {
+        source = await createImageBitmap(file, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" });
+        bitmap.close();
+      } catch {
+        source = bitmap;
+      }
+    }
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const wide = window.matchMedia?.("(color-gamut: p3)").matches;
+      let ctx = null;
+      try {
+        ctx = canvas.getContext("2d", { colorSpace: wide ? "display-p3" : "srgb" });
+      } catch {}
+      ctx = ctx || canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(source, 0, 0, w, h);
+      const lossless = await canvasBlob(canvas, "image/webp", 1);
+      const out = lossless && lossless.size <= WP_LOSSLESS_BYTES
+        ? lossless
+        : (await canvasBlob(canvas, "image/webp", 0.95)) || (await canvasBlob(canvas, "image/jpeg", 0.95));
+      if (!out) throw new Error("Could not process that image.");
+      return readAsDataUrl(out);
+    } finally {
+      source.close?.();
+    }
   }
 
   const MAX_REMOTE_BYTES = 25 * 1024 * 1024;
@@ -371,54 +452,62 @@ const SettingsRenderer = (() => {
 
   function init() {
     initSideSheet();
+    document.addEventListener("et:view-changed", () => {
+      if (!$("sidesheetOverlay")?.classList.contains("open")) return;
+      renderSettingsNav($("settingsSearch")?.value || "");
+      if (!pageVisible(activePage)) goToPage(contextPage());
+      else if (["surfaces", "presets"].includes(activePage)) renderSideSheetContent();
+    });
     setTimeout(localiseAllRemoteWallpapers, 200);
 
     darkMedia.addEventListener("change", () => {
       const s = StorageManager.getSettings();
       if (s.mode === "system") {
-        const hasCustomBg = ["image", "video"].includes(s.backgroundType);
-        if (!hasCustomBg) {
-          applySeed(systemDark() ? "#0e1014" : "#f6f7fb");
-          s.mode = "system";
-          StorageManager.save();
-        }
         applyTheme();
       }
     });
   }
 
+  const PAGE_SOURCES = {
+    appearance: { id: "appearance", tabs: ["theme", "widgets"] },
+    wallpaper: { id: "wallpaper", tabs: ["theme", "widgets"] },
+    search: { id: "search", tabs: ["search"] },
+  };
+
+  const CUSTOMIZE_ALIASES = {
+    appearance: "style",
+    theme: "style",
+    wallpaper: "wallpaper",
+    home: "widgets",
+    widgets: "widgets",
+    customize: "style",
+  };
+
   const PAGES = [
     {
-      group: "Preferences",
+      group: "Look & feel",
       items: [
         {
-          id: "appearance",
+          id: "style",
           label: "Appearance",
-          tabs: ["theme", "widgets"],
-          find: "theme light dark system mode accent colour color two-tone secondary base background scheme preset pastel neon share copy code corner radius rounded sharp font typeface board width size interface strength opacity transparency surface performance ambient wash",
+          tabs: [],
+          find: "theme light dark system auto mode accent colour color two-tone secondary base background scheme corner radius rounded sharp font typeface ambient wash",
         },
-        {
-          id: "wallpaper",
-          label: "Wallpaper",
-          tabs: ["theme", "widgets"],
-          find: "photo video upload url blur soften dim crop zoom position fit gallery saved mute volume",
-        },
-        {
-          id: "home",
-          label: "Home layout",
-          tabs: ["theme", "widgets"],
-          find: "widgets clock greeting name date weather search bar pinned links launcher time format 12 24 hour shadow top bar library timer palette tasks",
-        },
-        {
-          id: "search",
-          label: "Search",
-          tabs: ["search"],
-          find: "engine default browser google duckduckgo yandex yahoo bing chatgpt claude gemini perplexity brave youtube reddit pinterest quora ai",
-        },
+        { id: "wallpaper", label: "Wallpaper", sub: true, tabs: [], find: "photo image video upload wallpaper background blur dim crop fit zoom" },
+        { id: "surfaces", label: "Effects", tabs: [], find: "strength opacity transparency background top bar panels performance animation rotation effects interface" },
+        { id: "presets", label: "Presets", tabs: [], find: "preset look theme layout gradient save share import reset" },
       ],
     },
     {
-      group: "Advanced",
+      group: "Your pages",
+      items: [
+        { id: "widgets", label: "Home widgets", tabs: [], find: "clock time date day AM PM greeting name weather tasks todos to-dos font size colour color shadow position rotation alignment visibility gmail mail email" },
+        { id: "boards", label: "Boards", tabs: [], find: "board width columns colour color background opacity" },
+        { id: "notes", label: "Notes & tasks", tabs: [], find: "notes todos to-dos checklist text size background colour color opacity" },
+      ],
+    },
+    {
+      group: "Backup & support",
       items: [
         {
           id: "data",
@@ -443,8 +532,6 @@ const SettingsRenderer = (() => {
   ];
 
   const TAB_TO_PAGE = {
-    theme: "appearance",
-    widgets: "appearance",
     search: "search",
     data: "data",
     help: "help",
@@ -454,23 +541,28 @@ const SettingsRenderer = (() => {
   const PAGE_SECTION_ORDER = {
     appearance: [
       "theme and colours",
-      "themes",
       "general appearance",
       "interface background",
-      "share your theme",
     ],
-    home: [
-      "home visibility",
-      "clock, greeting and date",
-      "weather",
-      "pinned links",
-      "top bar",
-    ],
-    data: ["data management", "maintenance", "danger zone"],
+
+    data: ["data management", "import bookmarks", "maintenance", "danger zone"],
   };
 
   const allPages = () => PAGES.flatMap((g) => g.items);
-  const pageById = (id) => allPages().find((p) => p.id === id);
+  const widgetSubPages = () =>
+    (window.ControlDock?.widgetPages?.() || []).map((w) => ({ id: `widget:${w.id}`, label: w.label, tabs: [], find: w.label.toLowerCase() + (w.id === "navSearch" ? " search engines engine default google duckduckgo bing brave yahoo chatgpt perplexity" : ""), sub: true }));
+  const pageById = (id) => String(id || "").startsWith("widget:")
+    ? widgetSubPages().find((p) => p.id === id)
+    : allPages().find((p) => p.id === id);
+  const contextPage = () => document.body.classList.contains("view-boards") ? "boards"
+    : document.body.classList.contains("view-notes") ? "notes" : "widgets";
+  const pageVisible = (id) => String(id || "").startsWith("widget:")
+    ? contextPage() === "widgets" && !!pageById(id)
+    : id === "wallpaper"
+      ? ["image", "video"].includes(StorageManager.getSettings().backgroundType)
+    : id === "search"
+      ? !(contextPage() === "widgets" && pageById("widget:navSearch"))
+      : !["widgets", "boards", "notes"].includes(id) || id === contextPage();
 
   function renderSettingsNav(filter = "") {
     const nav = $("settingsNav");
@@ -485,7 +577,8 @@ const SettingsRenderer = (() => {
 
     const groups = PAGES.map((g) => ({
       ...g,
-      items: g.items.filter((it) => match(it, g.group)),
+      items: g.items.flatMap((it) => it.id === "widgets" ? [it, ...widgetSubPages()] : [it])
+        .filter((it) => pageVisible(it.id) && match(it, g.group)),
     })).filter((g) => g.items.length);
 
     if (!groups.length) {
@@ -505,7 +598,7 @@ const SettingsRenderer = (() => {
           <div class="et-set-nav-group-title">${escapeHtml(g.group)}</div>
           ${g.items
             .map(
-              (it) => `<button type="button" class="et-set-nav-item" data-page="${it.id}">${escapeHtml(it.label)}</button>`,
+              (it) => `<button type="button" class="et-set-nav-item${it.sub ? " is-sub" : ""}" data-page="${it.id}">${escapeHtml(it.label)}</button>`,
             )
             .join("")}
         </div>`,
@@ -517,7 +610,9 @@ const SettingsRenderer = (() => {
 
   function goToPage(id) {
     const page = pageById(id);
-    if (!page) return;
+    if (!page || !pageVisible(id)) return;
+    closeColorPopover();
+    releaseExternal();
     rememberSettingsScroll(activePage);
     activePage = id;
     const settings = StorageManager.getSettings();
@@ -577,11 +672,14 @@ const SettingsRenderer = (() => {
       const closePop = () => {
         while (closeHooks.length) closeHooks.pop()();
         document.body.classList.remove("is-eyedropping");
+        overlay.classList.remove("is-picker-preview", "is-sampling", "is-live", "is-sampling-settings");
+        const finishedInput = popInput;
         if (pop && popInput) rememberColor(popInput.value);
         document.querySelector(".st-loupe")?.remove();
         pop?.remove();
         pop = null;
         popInput = null;
+        if (finishedInput?.isConnected) finishedInput.dispatchEvent(new Event("change", { bubbles: true }));
       };
       closeColorPopover = closePop;
 
@@ -589,7 +687,6 @@ const SettingsRenderer = (() => {
         if (!popInput || !HEX6_RE.test(hex)) return;
         popInput.value = hex.toLowerCase();
         popInput.dispatchEvent(new Event("input", { bubbles: true }));
-        popInput.dispatchEvent(new Event("change", { bubbles: true }));
       };
 
       function openPop(input) {
@@ -600,6 +697,11 @@ const SettingsRenderer = (() => {
 
         pop = document.createElement("div");
         pop.className = "st-picker";
+        const targetLabel = ({ clockColor: "Time colour", dayColor: "Day colour", dateColor: "Date colour", greetingColor: "Greeting colour", weatherColor: "Weather colour", tasksColor: "Tasks colour", boardsBackground: "Boards background", notesBackground: "Notes background", notesBannerColor: "Banner colour", tasksBackground: "Tasks background", searchBackground: "Search bar background", clockGradFrom: "Gradient start", clockGradTo: "Gradient end" })[input.dataset.colour]
+          || input.closest(".st-row")?.querySelector(".st-label")?.textContent.trim()
+          || input.getAttribute("aria-label") || "Colour";
+        pop.setAttribute("role", "dialog");
+        pop.setAttribute("aria-label", `${targetLabel} picker`);
         setSafeHTML(
           pop,
           '<div class="st-picker-head">' +
@@ -616,8 +718,14 @@ const SettingsRenderer = (() => {
             '<path d="m2 22 1.5-1.5h3l8-8"/><path d="M3.5 20.5v-3l8-8"/>' +
             '<path d="m14.5 6.5 3.2-3.2a2.1 2.1 0 1 1 3 3L17.5 9.5l.5.5a2 2 0 0 1-2.8 2.8l-4-4A2 2 0 0 1 14 6l.5.5Z"/></svg></button>' +
             "</div>" +
-            '<div class="st-picker-recent"></div>',
+            '<div class="st-picker-recent"></div>' +
+            '<div class="st-picker-scope" role="group" aria-label="Pick a colour from">' +
+            '<span>Pick from</span><button type="button" data-pick-source="page" aria-pressed="true">Page</button>' +
+            '<button type="button" data-pick-source="settings" aria-pressed="false">Settings</button></div>' +
+            '<button type="button" class="st-picker-page-preview" aria-pressed="false">Preview page</button>' +
+            '<p class="st-picker-hint">Use the eyedropper, then click a colour. Escape cancels.</p>',
         );
+        pop.querySelector(".st-picker-title").textContent = targetLabel;
 
         const area = pop.querySelector(".st-picker-area");
         const thumb = pop.querySelector(".st-picker-thumb");
@@ -625,6 +733,24 @@ const SettingsRenderer = (() => {
         const hexField = pop.querySelector(".st-picker-hex");
         const preview = pop.querySelector(".st-picker-preview");
         const recent = pop.querySelector(".st-picker-recent");
+        let sampleSource = "page";
+        let pagePreview = false;
+        const previewButton = pop.querySelector(".st-picker-page-preview");
+        const setPagePreview = (on) => {
+          pagePreview = on;
+          overlay.classList.toggle("is-picker-preview", on);
+          previewButton.setAttribute("aria-pressed", String(on));
+          previewButton.textContent = on ? "Show Settings" : "Preview page";
+        };
+        previewButton.addEventListener("click", () => setPagePreview(!pagePreview));
+        pop.querySelectorAll("[data-pick-source]").forEach((button) => button.addEventListener("click", () => {
+          sampleSource = button.dataset.pickSource;
+          pop.querySelectorAll("[data-pick-source]").forEach((choice) => choice.setAttribute("aria-pressed", String(choice === button)));
+          if (sampleSource === "settings") setPagePreview(false);
+          const drop = pop.querySelector(".st-picker-drop");
+          drop.title = `Pick a colour from ${sampleSource === "settings" ? "Settings" : "the page"}`;
+          drop.setAttribute("aria-label", drop.title);
+        }));
 
         const paint = (apply = true) => {
           const value = hsvToHex(h, sat, val);
@@ -661,6 +787,7 @@ const SettingsRenderer = (() => {
           paint();
         };
         area.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
           area.setPointerCapture(e.pointerId);
           fromPointer(e);
         });
@@ -693,6 +820,8 @@ const SettingsRenderer = (() => {
         sampleCanvas.width = 0;
         sampleCanvas.height = 0;
         const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+        const SAMPLE_K = 0.25;
+        let samplePx = null;
         let samplePainted = false;
         let hasWallpaper = false;
         let blurPx = 0;
@@ -714,8 +843,8 @@ const SettingsRenderer = (() => {
             });
             img.src = src;
             if (!img.complete) await ready;
-            const w = innerWidth;
-            const h = innerHeight;
+            const w = Math.max(1, Math.round(innerWidth * SAMPLE_K));
+            const h = Math.max(1, Math.round(innerHeight * SAMPLE_K));
             sampleCanvas.width = w;
             sampleCanvas.height = h;
             const zoom = (s.wallpaperZoom || 100) / 100;
@@ -725,9 +854,11 @@ const SettingsRenderer = (() => {
             const px = (s.wallpaperPosX ?? 50) / 100;
             const py = (s.wallpaperPosY ?? 50) / 100;
             sampleCtx.drawImage(img, (w - dw) * px, (h - dh) * py, dw, dh);
+            samplePx = sampleCtx.getImageData(0, 0, w, h).data;
             hasWallpaper = true;
           } catch {
             sampleCanvas.width = 0;
+            samplePx = null;
             samplePainted = false;
           }
         };
@@ -770,7 +901,10 @@ const SettingsRenderer = (() => {
 
         const wallpaperAt = (x, y) => {
           if (!hasWallpaper) return null;
-          const step = blurPx > 1 ? Math.min(12, Math.round(blurPx)) : 0;
+          if (!samplePx) return null;
+          const step = blurPx > 1 ? Math.max(1, Math.round(Math.min(12, blurPx) * SAMPLE_K)) : 0;
+          x *= SAMPLE_K;
+          y *= SAMPLE_K;
           let r = 0;
           let g = 0;
           let b = 0;
@@ -779,10 +913,10 @@ const SettingsRenderer = (() => {
             for (let dx = -step; dx <= step; dx += step || 1) {
               const sx = Math.min(sampleCanvas.width - 1, Math.max(0, Math.round(x + dx)));
               const sy = Math.min(sampleCanvas.height - 1, Math.max(0, Math.round(y + dy)));
-              const d = sampleCtx.getImageData(sx, sy, 1, 1).data;
-              r += d[0];
-              g += d[1];
-              b += d[2];
+              const o = (sy * sampleCanvas.width + sx) * 4;
+              r += samplePx[o];
+              g += samplePx[o + 1];
+              b += samplePx[o + 2];
               n += 1;
               if (!step) break;
             }
@@ -899,12 +1033,12 @@ const SettingsRenderer = (() => {
           armed = null;
           document.body.classList.remove("is-eyedropping");
           loupe.hidden = true;
-          overlay.classList.remove("is-sampling", "is-live");
+          overlay.classList.remove("is-sampling", "is-live", "is-sampling-settings");
           pop?.classList.remove("is-hidden");
           dropBtn?.classList.remove("is-armed");
           if (restore) {
             ({ h, s: sat, v: val } = hexToHsv(restore));
-            paint();
+            paint(false);
           }
         };
 
@@ -913,32 +1047,16 @@ const SettingsRenderer = (() => {
             disarm(armed.startHex);
             return;
           }
+          if (sampleSource === "settings") setPagePreview(false);
           paintSampleCanvas();
           const startHex = hsvToHex(h, sat, val);
           dropBtn?.classList.add("is-armed");
           document.body.classList.add("is-eyedropping");
-
-          const outside = (x, y) => {
-            const panel = $("sidesheetPanel");
-            const inBox = (el) => {
-              if (!el) return false;
-              const r = el.getBoundingClientRect();
-              return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-            };
-            return !inBox(panel) && !inBox(pop);
-          };
-
-          let cleared = false;
+          overlay.classList.add("is-sampling");
+          overlay.classList.toggle("is-live", sampleSource === "page");
+          overlay.classList.toggle("is-sampling-settings", sampleSource === "settings");
+          pop.classList.add("is-hidden");
           let lastRead = 0;
-
-          const readAt = (x, y) => {
-            if (!cleared && outside(x, y)) {
-              cleared = true;
-              overlay.classList.add("is-live", "is-sampling");
-              pop.classList.add("is-hidden");
-            }
-            return sampleAt(x, y);
-          };
 
           const move = (ev) => {
             const { clientX: x, clientY: y } = ev;
@@ -948,19 +1066,29 @@ const SettingsRenderer = (() => {
             const now = performance.now();
             if (now - lastRead < 16) return;
             lastRead = now;
-            const hex = readAt(x, y);
+            const hex = sampleAt(x, y);
             if (!hex) return;
             loupe.style.background = hex;
             loupe.dataset.hex = hex.toUpperCase();
             ({ h, s: sat, v: val } = hexToHsv(hex));
-            paint();
+            paint(false);
           };
 
           const pick = (ev) => {
-            if (!cleared || ev.target.closest?.(".st-picker-drop")) return;
             ev.preventDefault();
-            ev.stopPropagation();
-            const hex = readAt(ev.clientX, ev.clientY);
+            ev.stopImmediatePropagation();
+            const swallowClick = (click) => { click.preventDefault(); click.stopImmediatePropagation(); };
+            const cleanupClick = () => {
+              document.removeEventListener("click", swallowClick, true);
+              document.removeEventListener("pointerup", afterPointerUp, true);
+              document.removeEventListener("pointercancel", cleanupClick, true);
+            };
+            const afterPointerUp = () => setTimeout(cleanupClick, 0);
+            document.addEventListener("click", swallowClick, { capture: true, once: true });
+            document.addEventListener("pointerup", afterPointerUp, { capture: true, once: true });
+            document.addEventListener("pointercancel", cleanupClick, { capture: true, once: true });
+            closeHooks.push(cleanupClick);
+            const hex = sampleAt(ev.clientX, ev.clientY);
             disarm(null);
             if (hex) {
               ({ h, s: sat, v: val } = hexToHsv(hex));
@@ -982,15 +1110,42 @@ const SettingsRenderer = (() => {
         };
 
         const dropBtn = pop.querySelector(".st-picker-drop");
-        dropBtn?.addEventListener("click", (e) => {
+        dropBtn?.addEventListener("click", async (e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (typeof EyeDropper === "function") {
+            const activePicker = pop;
+            if (sampleSource === "settings") setPagePreview(false);
+            overlay.classList.add("is-sampling");
+            overlay.classList.toggle("is-live", sampleSource === "page");
+            overlay.classList.toggle("is-sampling-settings", sampleSource === "settings");
+            pop.classList.add("is-hidden");
+            document.body.classList.add("is-eyedropping");
+            try {
+              await new Promise((resolve) => requestAnimationFrame(resolve));
+              if (pop !== activePicker) return;
+              const picked = await new EyeDropper().open();
+              if (pop !== activePicker) return;
+              ({ h, s: sat, v: val } = hexToHsv(picked.sRGBHex));
+              paint();
+            } catch {}
+            finally {
+              if (pop === activePicker) {
+                overlay.classList.remove("is-sampling", "is-live", "is-sampling-settings");
+                pop.classList.remove("is-hidden");
+                document.body.classList.remove("is-eyedropping");
+                dropBtn.focus();
+              }
+            }
+            return;
+          }
           armSampling();
         });
         closeHooks.push(() => disarm(null));
 
         pop.querySelector(".st-picker-head").addEventListener("pointerdown", (e) => {
           if (e.target.closest(".st-picker-close")) return;
+          e.preventDefault();
           const box = pop.getBoundingClientRect();
           const dx = e.clientX - box.left;
           const dy = e.clientY - box.top;
@@ -1004,6 +1159,8 @@ const SettingsRenderer = (() => {
           };
           document.addEventListener("pointermove", move);
           document.addEventListener("pointerup", up);
+          document.addEventListener("pointercancel", up, { once: true });
+          closeHooks.push(up);
         });
 
         document.body.append(pop);
@@ -1018,7 +1175,7 @@ const SettingsRenderer = (() => {
         paint(false);
       }
 
-      overlay.addEventListener("click", (e) => {
+      document.addEventListener("click", (e) => {
         const btn = e.target.closest?.(".st-swatch");
         if (!btn) return;
         const input = $(btn.dataset.for);
@@ -1028,12 +1185,13 @@ const SettingsRenderer = (() => {
       });
 
       document.addEventListener("pointerdown", (e) => {
-        if (!pop || pop.contains(e.target) || e.target.closest?.(".st-swatch")) return;
+        if (!pop || document.body.classList.contains("is-eyedropping") || pop.contains(e.target) || e.target.closest?.(".st-swatch")) return;
         closePop();
       });
 
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && pop) closePop();
+        if (e.key === "Escape" && pop) { e.preventDefault(); e.stopPropagation(); closePop(); }
+        else if (e.key === "Tab" && pop && overlay.classList.contains("is-picker-preview")) trapFocus(e, pop);
       });
 
       overlay.addEventListener("click", (e) => {
@@ -1134,12 +1292,17 @@ const SettingsRenderer = (() => {
     sheetReturnFocus = document.activeElement;
     const settings = StorageManager.getSettings();
 
-    const asked = TAB_TO_PAGE[tab] || tab;
+    if (tab && CUSTOMIZE_ALIASES[tab]) settings.customizationTab = CUSTOMIZE_ALIASES[tab];
+    window.ControlDock?.close();
+    releaseExternal();
+    let asked = CUSTOMIZE_ALIASES[tab] || TAB_TO_PAGE[tab] || tab;
+    if (asked === "search") asked = "widget:navSearch";
     activePage = pageById(asked)
       ? asked
       : pageById(settings.lastSettingsPage || "")
         ? settings.lastSettingsPage
-        : "home";
+        : "style";
+    if (!pageVisible(activePage)) activePage = contextPage();
     pendingSection = section;
     settings.lastSettingsPage = activePage;
     StorageManager.saveSettings();
@@ -1148,15 +1311,18 @@ const SettingsRenderer = (() => {
     renderSideSheetContent(false);
     stopSheetClose();
     overlay.classList.remove("closing", "is-in");
+    overlay.classList.toggle("is-left", settings.settingsSide === "left");
     overlay.classList.add("open");
     void overlay.offsetWidth;
     overlay.classList.add("is-in");
     if (topBtn) topBtn.classList.add("is-active");
 
-    ($("sidesheetCloseBtn") || overlay).focus?.();
+    ($("sidesheetCloseBtn") || overlay).focus?.({ focusVisible: false });
   }
 
   function closeSideSheet() {
+    closeColorPopover();
+    releaseExternal();
     const overlay = $("sidesheetOverlay");
     const topBtn = $("topSettingsBtn");
     if (topBtn) topBtn.classList.remove("is-active");
@@ -1242,13 +1408,17 @@ const SettingsRenderer = (() => {
       btn.type = "button";
       btn.className = "st-swatch";
       btn.dataset.for = input.id;
-      btn.style.background = input.value;
+      btn.style.setProperty("--picked-colour", input.value);
+      const preview = document.createElement("span");
+      preview.className = "st-swatch-colour";
+      preview.setAttribute("aria-hidden", "true");
+      btn.append(preview, "Custom");
       const label = input.closest(".st-row")?.querySelector(".st-label")?.textContent;
-      btn.setAttribute("aria-label", label ? `${label.trim()}: choose colour` : "Choose colour");
+      btn.setAttribute("aria-label", `${label?.trim() || input.getAttribute("aria-label") || "Colour"}: choose custom colour`);
       input.before(btn);
       input.hidden = true;
       input.tabIndex = -1;
-      input.addEventListener("input", () => (btn.style.background = input.value));
+      input.addEventListener("input", () => btn.style.setProperty("--picked-colour", input.value));
     });
   }
 
@@ -1287,8 +1457,6 @@ const SettingsRenderer = (() => {
 
     paintSwatches(body);
 
-
-
     orderSections(body, page);
 
     body.querySelectorAll(".st-container").forEach((el) => {
@@ -1307,6 +1475,27 @@ const SettingsRenderer = (() => {
       else if (expanded.has(key)) acc.classList.add("is-expanded");
     });
 
+    flattenSettingsSections(body);
+    if (page === "help") {
+      body.querySelectorAll(".help-card").forEach((card) => {
+        const title = card.previousElementSibling;
+        if (!title?.classList.contains("st-group-title")) return;
+        const section = document.createElement("section");
+        section.className = "et-settings-section";
+        const heading = document.createElement("h3");
+        heading.textContent = title.textContent;
+        const content = document.createElement("div");
+        content.className = "et-settings-section-body";
+        title.before(section);
+        section.append(heading, content);
+        content.append(card);
+        title.remove();
+      });
+    }
+    const heading = document.createElement("div");
+    heading.className = "et-settings-page-heading";
+    setSafeHTML(heading, `<h2>${escapeHtml(pageById(page)?.label || "Settings")}</h2>`);
+    body.prepend(heading);
     mods.forEach((mod) => mod.bind(settings, data));
     CustomSelect.initAll(body);
     SliderValueEditor.wire(body);
@@ -1320,15 +1509,15 @@ const SettingsRenderer = (() => {
     if (!pendingSection) return;
 
     if (pendingSection === "wallpaper") {
-      const target = $("themeWpToggle")?.closest(".st-card");
+      const target = $("themeWpControls")?.closest(".st-card");
       target?.closest(".st-accordion")?.classList.add("is-expanded");
       target?.scrollIntoView({ block: "center" });
       pendingSection = null;
       return;
     }
 
-    const acc = [...body.querySelectorAll(".st-accordion")].find(
-      (el) => accordionKey(el.querySelector(".st-accordion-header")) === pendingSection,
+    const acc = [...body.querySelectorAll(".st-accordion, .et-settings-section")].find(
+      (el) => (el.dataset.accordionKey || accordionKey(el.querySelector(".st-accordion-header"))) === pendingSection,
     );
     if (acc) {
       acc.classList.add("is-expanded");
@@ -1340,11 +1529,108 @@ const SettingsRenderer = (() => {
     pendingSection = null;
   }
 
+  let externalHost = null;
+  let externalPage = "";
+  let externalHide = [];
+  let externalToken = 0;
+
+  function flattenSettingsSections(root, keep = []) {
+    root.querySelectorAll(".st-accordion").forEach((acc) => {
+      const header = acc.querySelector(":scope > .st-accordion-header");
+      const key = accordionKey(header);
+      if (keep.includes(key)) return;
+      const card = acc.querySelector(".st-card");
+      if (card && !card.children.length) { acc.remove(); return; }
+      acc.dataset.accordionKey = key;
+      const title = document.createElement("h3");
+      title.textContent = header?.querySelector(".st-group-title")?.textContent || "Options";
+      header?.replaceWith(title);
+      acc.className = "et-settings-section";
+      const body = acc.querySelector(":scope > .st-accordion-body");
+      if (body) body.className = "et-settings-section-body";
+    });
+  }
+
+  function arrangeWallpaperSections(host) {
+    const fit = host.querySelector("#stWpFit")?.closest(".et-settings-section");
+    if (fit) {
+      fit.querySelector("h3").textContent = "Fit and position";
+      const card = fit.querySelector(".st-card");
+      const effectsStart = card?.querySelector("#stWpOverlayToggle")?.closest("label");
+      if (effectsStart) {
+        const effects = document.createElement("section");
+        effects.className = "et-settings-section";
+        effects.dataset.accordionKey = "wallpaper effects";
+        setSafeHTML(effects, '<h3>Effects</h3><div class="et-settings-section-body"></div>');
+        const items = [...card.children];
+        effects.lastElementChild.append(...items.slice(items.indexOf(effectsStart)));
+        fit.after(effects);
+      }
+    }
+    const library = host.querySelector(".wp-library-card")?.closest(".et-settings-section, .wp-library");
+    if (library) host.prepend(library);
+  }
+
+  function renderPageInto(host, page, hide = []) {
+    externalHost = host;
+    externalPage = page;
+    externalHide = hide;
+    if (!host) return;
+    const spec = PAGE_SOURCES[page] || pageById(page);
+    if (!spec) return;
+    const token = ++externalToken;
+    const keep = host.closest(".et-set-body")?.scrollTop || 0;
+    return Promise.all(spec.tabs.map(loadTab)).then((mods) => {
+      if (token !== externalToken || !host.isConnected) return;
+      closeColorPopover();
+      const settings = StorageManager.getSettings();
+      const data = StorageManager.getData();
+      host.replaceChildren();
+      for (const mod of mods) {
+        const holder = document.createElement("div");
+        setSafeHTML(holder, mod.render(settings, data));
+        host.append(...holder.childNodes);
+      }
+      host.querySelectorAll("[data-page]").forEach((el) => {
+        if (el.dataset.page !== page) el.remove();
+      });
+      hide.forEach((sel) =>
+        host.querySelectorAll(sel).forEach((el) => (el.closest(".st-row") || el).remove()),
+      );
+      paintSwatches(host);
+      orderSections(host, page);
+      host.querySelectorAll(".st-container").forEach((el) => {
+        if (!el.children.length) el.remove();
+      });
+      host.querySelectorAll(".st-accordion").forEach((acc) => acc.classList.add("is-expanded"));
+      if (host.closest("#settingsCustomizationBody")) {
+        flattenSettingsSections(host);
+        if (page === "wallpaper") arrangeWallpaperSections(host);
+      }
+      mods.forEach((mod) => mod.bind(settings, data));
+      CustomSelect.initAll(host);
+      SliderValueEditor.wire(host);
+      hydrateGalleryThumbs(host);
+      const scroller = host.closest(".et-set-body");
+      if (scroller) scroller.scrollTop = keep;
+    });
+  }
+
+  function releaseExternal() {
+    externalHost = null;
+    externalPage = "";
+  }
+
   function renderSideSheetContent(preserveScroll = true) {
+    if (externalHost?.isConnected) {
+      renderPageInto(externalHost, externalPage, externalHide);
+      return;
+    }
     const body = $("sidesheetBody");
     if (!body) return;
 
     const page = activePage;
+    body.dataset.settingsPage = page;
     const spec = pageById(page);
     if (!spec) return;
     const settings = StorageManager.getSettings();
@@ -1352,6 +1638,18 @@ const SettingsRenderer = (() => {
       ? body.scrollTop
       : settings.settingsScrollPositions?.[page] || 0;
     const token = ++renderToken;
+
+    if (page.startsWith("widget:")) {
+      window.ControlDock?.mountSettings(body, "widgets", page.slice(7), savedScrollTop);
+      markActiveNavItem();
+      return;
+    }
+
+    if (["style", "wallpaper", "widgets", "surfaces", "presets", "boards", "notes"].includes(page)) {
+      window.ControlDock?.mountSettings(body, page, "", savedScrollTop);
+      markActiveNavItem();
+      return;
+    }
 
     if (spec.tabs.every((t) => tabModules[t])) {
       paintPage(
@@ -1394,7 +1692,7 @@ const SettingsRenderer = (() => {
       try {
         const src = await StorageManager.resolveMedia(val);
 
-        if (/^(data:image\/|https?:\/\/)/i.test(src || "")) {
+        if (/^(data:image\/|https?:\/\/|chrome-extension:\/\/|moz-extension:\/\/|wallpaper\/)/i.test(src || "")) {
           el.style.backgroundImage = `url("${src.replace(/["\\]/g, "")}")`;
         }
       } catch {}
@@ -1419,7 +1717,7 @@ const SettingsRenderer = (() => {
       boards: t * 100,
       topbar: lift(0.04),
       search: lift(0.04),
-      notes: lift(0.06),
+      notes: t * 100,
       widgets: lift(0.08),
       pins: lift(0.08),
 
@@ -1427,7 +1725,6 @@ const SettingsRenderer = (() => {
     };
 
     const overrides = { ...(settings.surfaceOpacity || {}) };
-    delete overrides.panels;
     const out = {};
     for (const key of Object.keys(auto)) {
       out[key] = Math.max(
@@ -1760,14 +2057,15 @@ const SettingsRenderer = (() => {
 
     if (MONO_PALETTES[normSeed]) {
       const p = MONO_PALETTES[normSeed][isDark ? "dark" : "light"];
+      const hue = hexToHsl(p.bg).h;
       return {
         light: !isDark,
-        bg: p.bg,
-        surface: p.surface,
+        bg: isDark ? hslToHex(hue, 0.3, 0.06) : p.bg,
+        surface: isDark ? hslToHex(hue, 0.22, 0.12) : p.surface,
         accent: p.accent,
         onSurface: isDark ? "#f1f5f9" : "#1e293b",
         onDim: isDark ? "#94a3b8" : "#64748b",
-        border: p.border,
+        border: isDark ? hslToHex(hue, 0.2, 0.21) : p.border,
       };
     }
 
@@ -1795,19 +2093,83 @@ const SettingsRenderer = (() => {
     } else {
       const accS = tinted ? 0.78 : 0.15;
       const accL = 0.66;
-      const bgS = tinted ? 0.35 : 0.05;
-      const surfS = tinted ? 0.28 : 0.04;
+      const hue = tinted ? h : 222;
+      const bgS = tinted ? 0.32 : 0.3;
+      const surfS = tinted ? 0.22 : 0.24;
 
       return {
         light: false,
-        bg: hslToHex(h, bgS, 0.08),
-        surface: hslToHex(h, surfS, 0.15),
+        bg: hslToHex(hue, bgS, 0.055),
+        surface: hslToHex(hue, surfS, 0.11),
         accent: hslToHex(h, accS, accL),
         onSurface: "#f1f5f9",
         onDim: "#94a3b8",
-        border: hslToHex(h, surfS, 0.25),
+        border: hslToHex(hue, surfS, 0.2),
       };
     }
+  }
+
+  function inkGround(settings = StorageManager.getSettings(), overWallpaper = true) {
+    if (overWallpaper && ["image", "video"].includes(settings.backgroundType)) {
+      const tone = settings.wpTone?.middle || settings.wpTone?.overall;
+      const keep = settings.wallpaperOverlay ? 1 - (settings.wallpaperOverlayOpacity ?? 35) / 100 : 1;
+      const rgb = HEX6.test(tone || "") ? hexToRgb(tone) : { r: 20, g: 24, b: 34 };
+      return Contrast.toHex({ r: rgb.r * keep, g: rgb.g * keep, b: rgb.b * keep });
+    }
+    const page = document.documentElement.style.getPropertyValue("--page-bg").trim();
+    if (HEX6.test(page)) return page;
+    try {
+      return Contrast.toHex(Contrast.toRgb(getComputedStyle(document.body).backgroundColor));
+    } catch {
+      return resolveMode() === "dark" ? "#0d1117" : "#f4f6f8";
+    }
+  }
+
+  function guardInk(colour, minLc = 45, settings = StorageManager.getSettings(), ground = null) {
+    return HEX6.test(colour || "") ? Contrast.readable(colour, ground || inkGround(settings), minLc) : colour;
+  }
+
+  function presetColours(settings = StorageManager.getSettings(), overWallpaper = false) {
+    const preset = presetById(settings.preset);
+    if (!preset) return null;
+    const ground = inkGround(settings, overWallpaper);
+    const fit = (colour, minLc) => {
+      const { h, s, l } = hexToHsl(colour);
+      const options = [hslToHex(h, s, Math.max(.72, l)), hslToHex(h, s, Math.min(.36, l))];
+      const best = options.reduce((a, b) => (Math.abs(Contrast.lc(b, ground)) > Math.abs(Contrast.lc(a, ground)) ? b : a));
+      return Contrast.readable(best, ground, minLc);
+    };
+    const ink = fit(preset.ink || preset.accent, 60);
+    const second = preset.accent2 || preset.accent;
+    let to = fit(second, 45);
+    if (preset.seed && Math.abs(hexToHsl(to).l - hexToHsl(second).l) > 0.35) to = fit(preset.seed, 45);
+    return { ink, gradient: { from: ink, to, angle: 90 } };
+  }
+
+  function colourGradient(colour) {
+    const from = HEX6.test(colour || "") ? colour : liveVar("--accent-ink", DEFAULT_ACCENT);
+    const { h, s, l } = hexToHsl(from);
+    const nextLightness = l > .65 ? l - .18 : l + .18;
+    return { from, to: hslToHex(h, s, nextLightness), angle: 90 };
+  }
+
+  function clockGradient(settings = StorageManager.getSettings()) {
+    const g = settings.clockGradient;
+    const palette = g?.auto ? presetColours(settings, true) : null;
+    if (palette) return palette.gradient;
+    if (!g?.auto || !HEX6.test(g.from || "") || !HEX6.test(g.to || "")) return g;
+    return { ...g, from: guardInk(g.from, 60, settings), to: guardInk(g.to, 45, settings) };
+  }
+
+  function widgetFill(part, settings = StorageManager.getSettings()) {
+    const fill = settings[`${part}Fill`];
+    if (["clock", "solid", "gradient"].includes(fill)) return fill;
+    return part === "date" && !settings.dayColor && !settings.dateColor ? "clock" : "solid";
+  }
+
+  function widgetGradient(part, settings = StorageManager.getSettings()) {
+    if (widgetFill(part, settings) === "clock") return clockGradient(settings);
+    return settings[`${part}Gradient`] || colourGradient(settings[`${part}Color`] || presetColours(settings, true)?.ink || DEFAULT_ACCENT);
   }
 
   function applySeed(seed) {
@@ -1863,48 +2225,15 @@ const SettingsRenderer = (() => {
 
   const GRADIENT_ANGLE = 135;
 
-  function harmoniseGradient(primary, secondary, bg) {
-    const a = hexToHsl(primary);
-    const b = hexToHsl(secondary);
-
-    const MAX_HUE_TRAVEL = 110;
-    const MAX_LIGHT_TRAVEL = 0.26;
-
-    let dh = ((b.h - a.h + 540) % 360) - 180;
-    dh = Math.max(-MAX_HUE_TRAVEL, Math.min(MAX_HUE_TRAVEL, dh));
-
-    const dl = Math.max(
-      -MAX_LIGHT_TRAVEL,
-      Math.min(MAX_LIGHT_TRAVEL, b.l - a.l),
-    );
-
-    const sat = Math.max(0.25, Math.min(Math.max(a.s, b.s), (a.s + b.s) / 2 + 0.18));
-
-    let tuned = hslToHex(a.h + dh, sat, a.l + dl);
-    if (bg) tuned = accentTokens(tuned, bg).ui;
-
-    const ink = contrastText(primary);
-    const base = hexToRgb(primary);
-    const far = hexToRgb(tuned);
-    const STEPS = 12;
-    for (
-      let i = 1;
-      i <= STEPS && Math.abs(Contrast.lc(ink, tuned)) < INK_MIN_LC;
-      i++
-    ) {
-      const t = i / STEPS;
-      const mix = (c1, c2) => Math.round(c2 + (c1 - c2) * t);
-      tuned = `#${[
-        mix(base.r, far.r),
-        mix(base.g, far.g),
-        mix(base.b, far.b),
-      ]
-        .map((v) => v.toString(16).padStart(2, "0"))
-        .join("")}`;
-    }
-
-    return dl >= 0 ? { from: tuned, to: primary } : { from: primary, to: tuned };
+  function harmoniseGradient(primary, secondary) {
+    const score = (ink, a, b) => Math.min(Math.abs(Contrast.lc(ink, a)), Math.abs(Contrast.lc(ink, b)));
+    const ink = [Contrast.INK_DARK, Contrast.INK_LIGHT].reduce((x, y) => (score(y, primary, secondary) > score(x, primary, secondary) ? y : x));
+    const fix = (c) => (Math.abs(Contrast.lc(ink, c)) >= INK_MIN_LC ? c : Contrast.readable(c, ink, INK_MIN_LC));
+    const from = fix(primary);
+    const to = fix(secondary);
+    return hexToHsl(to).l >= hexToHsl(from).l ? { from: to, to: from, ink } : { from, to, ink };
   }
+
 
   const SUPPORTS_OKLAB_GRADIENT = (() => {
     try {
@@ -1940,15 +2269,12 @@ const SettingsRenderer = (() => {
     const rgb = hexToRgb(value);
     el.setProperty("--accent-2-rgb", `${rgb.r}, ${rgb.g}, ${rgb.b}`);
 
-    const stops = harmoniseGradient(primary, value, bg);
+    const stops = harmoniseGradient(primary, value);
     el.setProperty("--accent-gradient", gradientCss(GRADIENT_ANGLE, stops));
     el.setProperty("--accent-gradient-h", gradientCss(90, stops));
-    el.setProperty(
-      "--accent-fill",
-      gradient && value !== primary
-        ? gradientCss(GRADIENT_ANGLE, stops)
-        : primary,
-    );
+    const twoTone = gradient && value !== primary;
+    el.setProperty("--accent-fill", twoTone ? gradientCss(GRADIENT_ANGLE, stops) : primary);
+    if (twoTone) el.setProperty("--accent-contrast", stops.ink);
   }
 
   function setNeutralGround(el, isLight) {
@@ -2040,61 +2366,11 @@ const SettingsRenderer = (() => {
       "--wp-page-rel",
       String(on ? pageScale / blurScale : pageScale),
     );
-    scheduleBake(extra);
   }
 
-  let bakedKey = "";
-  let bakedUrl = "";
-  let bakeTimer = null;
-
-  function scheduleBake(extra) {
-    clearTimeout(bakeTimer);
-    bakeTimer = setTimeout(() => bakePageBlur(extra), 180);
-  }
-
-  async function bakePageBlur(extra) {
-    const photoBg = $("photo-bg");
-    const src = /^url\("(.*)"\)$/.exec(photoBg?.style.backgroundImage || "")?.[1];
-    const zoom = (StorageManager.getSettings().wallpaperZoom || 100) / 100;
-    const key = `${src}|${extra.toFixed(1)}|${zoom}|${innerWidth}x${innerHeight}`;
-    if (key === bakedKey) return;
-    bakedKey = key;
-    document.body.classList.remove("wp-baked");
-    if (!src) return;
-    try {
-      const img = new Image();
-      const ready = new Promise((res, rej) => {
-        img.onload = res;
-        img.onerror = rej;
-      });
-      img.decoding = "async";
-      img.src = src;
-      if (!img.complete) await ready;
-      if (key !== bakedKey) return;
-      const w = 480;
-      const h = Math.round((w * img.naturalHeight) / img.naturalWidth);
-      const shown =
-        img.naturalWidth *
-        Math.max(innerWidth / img.naturalWidth, innerHeight / img.naturalHeight) *
-        zoom;
-      const r = (extra * w) / shown;
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.filter = `blur(${r}px)`;
-      ctx.drawImage(img, 0, 0, w, h);
-      ctx.filter = "none";
-      ctx.globalCompositeOperation = "destination-over";
-      ctx.drawImage(img, 0, 0, w, h);
-      const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", 0.9));
-      if (!blob || key !== bakedKey) return;
-      if (bakedUrl) URL.revokeObjectURL(bakedUrl);
-      bakedUrl = URL.createObjectURL(blob);
-      document.documentElement.style.setProperty("--wp-page-img", `url("${bakedUrl}")`);
-      document.body.classList.add("wp-baked");
-    } catch {}
-  }
+  try {
+    localStorage.removeItem("et_wp_bake");
+  } catch {}
 
   function applyWallpaperTone() {
     const settings = StorageManager.getSettings();
@@ -2220,8 +2496,9 @@ const SettingsRenderer = (() => {
     document.body.classList.toggle("boards-opaque", strengths.boards >= 100);
     document.body.classList.toggle("boards-glass", strengths.boards < 70);
     el.setProperty("--search-opacity", px(strengths.search));
+    document.body.classList.toggle("search-thin", strengths.search < 90);
     el.setProperty("--notes-opacity", px(strengths.notes));
-    el.setProperty("--topbar-opacity", px(strengths.topbar));
+    el.setProperty("--topbar-opacity", String(Number((px(strengths.topbar) * 0.55).toFixed(4))));
     el.setProperty("--widgets-opacity", px(strengths.widgets));
     el.setProperty("--pins-opacity", px(strengths.pins));
     document.body.classList.toggle("topbar-plate", strengths.topbar >= 1);
@@ -2240,7 +2517,9 @@ const SettingsRenderer = (() => {
     if (solid) {
       const seed = settings.solidSeed || (isLight ? "#c7d2fe" : "#0d1117");
       const p = derivePalette(seed, activeMode);
-      if (settings.solidExact && HEX6.test(seed)) p.bg = seed;
+      const presetNow = presetById(settings.preset);
+      const exact = presetNow?.seed ? presetNow.mode === activeMode : settings.solidExact && settings.mode !== "system";
+      if (exact && HEX6.test(seed)) p.bg = seed;
 
       document.body.classList.toggle("theme-light", isLight);
       document.body.classList.toggle("theme-dark", !isLight);
@@ -2259,7 +2538,10 @@ const SettingsRenderer = (() => {
       }
       solidBgColor = p.bg;
 
-      const { ui, ink, display } = accentTokens(accent, p.bg, presetSwatch(settings));
+      const tokens = accentTokens(accent, p.bg, presetSwatch(settings));
+      const { ink, display } = tokens;
+      const ui = Math.abs(Contrast.lc(tokens.ui, p.bg)) < 15 ? Contrast.readable(tokens.ui, p.bg, 22) : tokens.ui;
+      el.removeProperty("--accent-wp");
       const accRgb = hexToRgb(ui);
       el.setProperty("--accent-color", ui);
       el.setProperty("--accent-ink", ink);
@@ -2267,8 +2549,9 @@ const SettingsRenderer = (() => {
 
       const tileBg = isLight ? PIN_TILE_LIGHT : PIN_TILE_DARK;
       el.setProperty("--pin-tile-bg", tileBg);
-      document.body.classList.toggle("icon-duotone", isLight);
-      if (isLight)
+      const tint = settings.pinTint === "on" || (settings.pinTint !== "off" && isLight);
+      document.body.classList.toggle("icon-duotone", tint);
+      if (tint)
         applyIconTint(accentTokens(accent, tileBg, presetSwatch(settings)).ink);
       el.setProperty("--accent-contrast", contrastText(ui));
       applyAccent2(el, ui, settings.accent2, p.bg, !!settings.accentGradient);
@@ -2294,7 +2577,7 @@ const SettingsRenderer = (() => {
         settings.accentOverride ||
         settings.wpExtractedAccent ||
         settings.accentColor ||
-        "#6366f1";
+        DEFAULT_ACCENT;
 
       const { ui, ink, display } = accentTokens(
         accent,
@@ -2305,8 +2588,11 @@ const SettingsRenderer = (() => {
       el.setProperty("--accent-color", ui);
       el.setProperty("--accent-ink", ink);
       el.setProperty("--accent-display", display);
+      el.setProperty("--accent-wp", Contrast.readable(display, inkGround(settings), INK_MIN_LC));
 
-      document.body.classList.remove("icon-duotone");
+      const tint = settings.pinTint === "on";
+      document.body.classList.toggle("icon-duotone", tint);
+      if (tint) applyIconTint(ink);
       el.setProperty("--accent-contrast", contrastText(ui));
       applyAccent2(
         el,
@@ -2325,23 +2611,23 @@ const SettingsRenderer = (() => {
             b: Math.round(a.b * 0.35 + 240 * 0.65),
           }
         : {
-            r: Math.round(a.r * 0.12 + 18 * 0.88),
-            g: Math.round(a.g * 0.12 + 19 * 0.88),
-            b: Math.round(a.b * 0.12 + 24 * 0.88),
+            r: Math.round(a.r * 0.06 + 20 * 0.94),
+            g: Math.round(a.g * 0.06 + 27 * 0.94),
+            b: Math.round(a.b * 0.06 + 40 * 0.94),
           };
       el.setProperty("--board-rgb", `${rgb.r}, ${rgb.g}, ${rgb.b}`);
       setNeutralGround(el, isLight);
 
       if (!isLight) {
         const pageBg = {
-          r: Math.round(a.r * 0.03 + 9 * 0.97),
-          g: Math.round(a.g * 0.03 + 10 * 0.97),
-          b: Math.round(a.b * 0.03 + 15 * 0.97),
+          r: Math.round(a.r * 0.02 + 8 * 0.98),
+          g: Math.round(a.g * 0.02 + 11 * 0.98),
+          b: Math.round(a.b * 0.02 + 18 * 0.98),
         };
         const panel = {
-          r: Math.round(a.r * 0.04 + 17 * 0.96),
-          g: Math.round(a.g * 0.04 + 18 * 0.96),
-          b: Math.round(a.b * 0.04 + 23 * 0.96),
+          r: Math.round(a.r * 0.03 + 14 * 0.97),
+          g: Math.round(a.g * 0.03 + 19 * 0.97),
+          b: Math.round(a.b * 0.03 + 30 * 0.97),
         };
         const toHex = (c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0");
         el.setProperty("--page-bg", `#${toHex(pageBg.r)}${toHex(pageBg.g)}${toHex(pageBg.b)}`);
@@ -2363,6 +2649,18 @@ const SettingsRenderer = (() => {
     }
 
     applyWallpaperStyle();
+    ["boards", "notes", "tasks", "search"].forEach((key) => {
+      const color = settings[`${key}Background`];
+      const on = HEX6.test(color || "");
+      if (on) {
+        const rgb = hexToRgb(color);
+        el.setProperty(`--${key}-background-rgb`, `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+      } else el.removeProperty(`--${key}-background-rgb`);
+      document.body.classList.toggle(`has-${key}-bg`, on);
+    });
+    document.body.classList.toggle("has-notes-banner", settings.notesBanner === "on");
+    if (HEX6.test(settings.notesBannerColor || "")) el.setProperty("--notes-banner", settings.notesBannerColor);
+    else el.removeProperty("--notes-banner");
 
     const metaTheme =
       document.querySelector('meta[name="theme-color"]') ||
@@ -2385,6 +2683,35 @@ const SettingsRenderer = (() => {
 
     StorageManager.setBootBg(topColor);
     if (typeof repaintBoardInk === "function") repaintBoardInk();
+    WidgetsRenderer.applyClockAppearance(settings);
+
+    try {
+      const live = getComputedStyle(document.documentElement);
+      const tok = (k) => live.getPropertyValue(k).trim();
+      localStorage.setItem(
+        "et_popup_theme",
+        JSON.stringify({
+          light: isLight,
+          accent: tok("--accent-color"),
+          contrast: tok("--accent-contrast"),
+          ink: tok("--accent-ink"),
+          fill: tok("--accent-fill"),
+        }),
+      );
+    } catch {}
+
+    try {
+      document.body.style.removeProperty("--panel-rgb");
+      const rgb = getComputedStyle(document.body).getPropertyValue("--panel-rgb").split(",").map((v) => Number(v.trim()));
+      const hue = rgb.length === 3 && rgb.every(Number.isFinite) ? hexToHsl(Contrast.toHex({ r: rgb[0], g: rgb[1], b: rgb[2] })) : { h: 220, s: 0.05, l: 0.11 };
+      const base = isLight ? [40, 0.3, 0.97] : [hue.h, Math.min(0.08, hue.s), Math.min(0.14, Math.max(0.1, hue.l))];
+      el.setProperty("--color-bg-base", `${Math.round(base[0])} ${Math.round(base[1] * 100)}% ${Math.round(base[2] * 100)}%`);
+      const flat = hexToRgb(hslToHex(base[0], base[1], base[2]));
+      document.body.style.setProperty("--panel-rgb", `${flat.r}, ${flat.g}, ${flat.b}`);
+      el.setProperty("--panel-rgb", `${flat.r}, ${flat.g}, ${flat.b}`);
+    } catch {}
+    el.setProperty("--bg-opacity", String(Number((Math.min(1, strengths.panels / 100) * (isLight ? 0.94 : 0.86)).toFixed(3))));
+    document.dispatchEvent(new CustomEvent("et:theme-applied"));
   }
 
   function setMode(mode) {
@@ -2392,7 +2719,7 @@ const SettingsRenderer = (() => {
     const m =
       mode === "light" || mode === "dark" || mode === "system" ? mode : "dark";
     settings.mode = m;
-    settings.modeLocked = true;
+    settings.modeLocked = m !== "system";
     StorageManager.save();
     applyTheme();
   }
@@ -2453,14 +2780,22 @@ const SettingsRenderer = (() => {
 
   const PACKAGED_WALLPAPER = "wallpaper/default.webp";
 
-  const packagedWallpaperUrl = () => {
-    try {
-      if (HAS_EXT && EXT.runtime && EXT.runtime.getURL)
-        return EXT.runtime.getURL(PACKAGED_WALLPAPER);
-    } catch {}
+  const PACKAGED_WALLPAPERS = [
+    { file: PACKAGED_WALLPAPER, name: "EshaalDev", accent: "#ffa1bd" },
+    { file: "wallpaper/motorcycle.webp", name: "Motorcycle" },
+    { file: "wallpaper/boat.webp", name: "Boat" },
+  ];
 
-    return PACKAGED_WALLPAPER;
+  const extensionUrl = (file) => {
+    try {
+      if (HAS_EXT && EXT.runtime && EXT.runtime.getURL) return EXT.runtime.getURL(file);
+    } catch {}
+    return file;
   };
+
+  const packagedWallpaperUrl = () => extensionUrl(PACKAGED_WALLPAPER);
+
+  const packagedWallpapers = () => PACKAGED_WALLPAPERS.map((w) => ({ name: w.name, type: "image", value: extensionUrl(w.file), accent: w.accent }));
 
   async function applyPackagedWallpaper() {
     const settings = StorageManager.getSettings();
@@ -2506,10 +2841,18 @@ const SettingsRenderer = (() => {
 
   async function applyWallpaper(type, value, extract = true) {
     const settings = StorageManager.getSettings();
+    if (settings.backgroundValue !== value || settings.backgroundType !== type) {
+      if (settings.clockFill !== "gradient") settings.clockFill = "accent";
+      ["clockColor", "greetingColor", "weatherColor", "dateColor", "dayColor"].forEach((k) => (settings[k] = ""));
+    }
     settings.backgroundType = type;
     settings.backgroundValue = value;
 
-    if (extract && (type === "image" || type === "video")) {
+    const preset = packagedWallpapers().find((w) => w.value === value && w.accent);
+    if (preset) {
+      settings.wpExtractedAccent = preset.accent;
+      delete settings.accentOverride;
+    } else if (extract && (type === "image" || type === "video")) {
       autoExtractColor(
         await StorageManager.resolveMedia(value),
         type === "video",
@@ -2545,7 +2888,7 @@ const SettingsRenderer = (() => {
 
     const videoBg = $("video-bg");
     const photoBg = $("photo-bg");
-    const src = await StorageManager.resolveMedia(value);
+    const src = type === "image" ? "" : await StorageManager.resolveMedia(value);
 
     if (type === "video") {
       if (photoBg) photoBg.style.backgroundColor = "";
@@ -2560,8 +2903,9 @@ const SettingsRenderer = (() => {
     } else if (type === "image") {
       if (photoBg) {
         photoBg.style.backgroundColor = "";
-        await waitForImagePaint(src);
-        photoBg.style.backgroundImage = `url("${String(src).replace(/"/g, "%22")}")`;
+        const shown = await wallpaperObjectUrl(value);
+        await waitForImagePaint(shown);
+        photoBg.style.backgroundImage = `url("${String(shown).replace(/"/g, "%22")}")`;
         photoBg.classList.add("active");
         applyWallpaperBlur();
       }
@@ -2679,7 +3023,7 @@ const SettingsRenderer = (() => {
   }
 
   function readableInk(accent, bg) {
-    let ink = Contrast.readable(accent, bg, INK_MIN_LC);
+    let ink = Contrast.readable(accent, bg, INK_MIN_LC + 4);
     for (let lc = INK_MIN_LC + 5; wcagRatio(ink, bg) < 4.5 && lc <= 105; lc += 5) {
       ink = Contrast.readable(accent, bg, lc);
     }
@@ -2691,6 +3035,8 @@ const SettingsRenderer = (() => {
 
   const SliderValueEditor = (() => {
     function resolveSlider(label) {
+      if (label.hasAttribute("data-slider-label"))
+        return label.closest(".st-slider-row")?.querySelector('input[type="range"]') || null;
       const key = label.getAttribute("data-slider-val-key");
       if (key) return document.querySelector(`[data-surface-slider="${key}"]`);
       const id = label.getAttribute("data-slider-val");
@@ -2698,7 +3044,7 @@ const SettingsRenderer = (() => {
     }
 
     function suffixOf(label) {
-      return label.getAttribute("data-slider-suffix") ?? "";
+      return label.getAttribute("data-slider-suffix") ?? label.closest(".st-slider-row")?.dataset.unit ?? "";
     }
 
     function startEdit(label) {
@@ -2756,13 +3102,15 @@ const SettingsRenderer = (() => {
 
     function wire(root) {
       (root || document)
-        .querySelectorAll("[data-slider-val], [data-slider-val-key]")
+        .querySelectorAll("[data-slider-val], [data-slider-val-key], [data-slider-label]")
         .forEach((label) => {
           if (label.dataset.sliderValWired) return;
           label.dataset.sliderValWired = "1";
           label.setAttribute("tabindex", "0");
           label.setAttribute("role", "button");
-          label.title = "Click to type a value";
+          const name = label.closest(".st-slider-row, .se-label")?.querySelector("span")?.textContent?.trim();
+          label.setAttribute("aria-label", `${name ? name + ": " : ""}type a value`);
+          label.title = "Type a value";
           label.addEventListener("click", () => startEdit(label));
           label.addEventListener("keydown", (e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -2809,6 +3157,7 @@ const SettingsRenderer = (() => {
     darkMedia,
     systemDark,
     rememberWallpaper,
+    packagedWallpapers,
     readAsDataUrl,
     downscaleImage,
     localiseImage,
@@ -2819,6 +3168,13 @@ const SettingsRenderer = (() => {
     accentTokens,
     contrastText,
     derivePalette,
+    presetColours,
+    guardInk,
+    inkGround,
+    colourGradient,
+    clockGradient,
+    widgetFill,
+    widgetGradient,
     applySeed,
     applyAccent2,
     applyPresetShell,
@@ -2836,10 +3192,19 @@ const SettingsRenderer = (() => {
     openSideSheet,
     closeSideSheet,
     renderSideSheetContent: (...a) => renderSideSheetContent(...a),
+    renderPageInto,
+    releaseExternal,
     getActivePage: () => activePage,
+    goToPage: (id) => goToPage(id),
+    refreshNav: () => {
+      if (activePage.startsWith("widget:") && !pageById(activePage)) goToPage("widgets");
+      renderSettingsNav($("settingsSearch")?.value || "");
+    },
     registerTab,
     loadTab,
     surfaceStrengths,
+    paintSwatches,
+    closeColorPopover: () => closeColorPopover(),
     overallStrength,
     SliderValueEditor,
   };

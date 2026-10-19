@@ -188,28 +188,6 @@ const BoardManager = (() => {
     return true;
   }
 
-  function moveHorizontal(id, deltaCol, numCols) {
-    const b = find(id);
-    if (!b || b.col == null) return false;
-    const targetCol = b.col + deltaCol;
-    if (targetCol < 0 || targetCol >= numCols) return false;
-    const dest = columnBoards(targetCol);
-
-    if (!dest.length && columnBoards(b.col).length < 2) return false;
-
-    const fromCol = b.col;
-    const row = columnBoards(fromCol).findIndex((x) => x.id === b.id);
-    const at = Math.min(Math.max(row, 0), dest.length);
-    dest.splice(at, 0, b);
-    b.col = targetCol;
-    dest.forEach((x, i) => (x.order = i));
-    columnBoards(fromCol).forEach((x, i) => (x.order = i));
-
-    compactColumns();
-    StorageManager.save();
-    return true;
-  }
-
   function placeBoard(id, targetCol, index) {
     const b = find(id);
     if (!b || !Number.isInteger(targetCol) || targetCol < 0) return false;
@@ -242,8 +220,6 @@ const BoardManager = (() => {
 
   const moveUp = (id) => moveVertical(id, -1);
   const moveDown = (id) => moveVertical(id, 1);
-  const moveLeft = (id, numCols) => moveHorizontal(id, -1, numCols);
-  const moveRight = (id, numCols) => moveHorizontal(id, 1, numCols);
 
   return {
     addBoard,
@@ -261,8 +237,6 @@ const BoardManager = (() => {
     swapBoards,
     moveUp,
     moveDown,
-    moveLeft,
-    moveRight,
     getAll: boards,
     MAX_NAME,
     BOARD_COLORS,
@@ -380,7 +354,7 @@ const BookmarkManager = (() => {
     }
     return out;
   }
-  const PIN_LIMIT = 5;
+  const PIN_LIMIT = 8;
 
   function getPinned() {
     const out = [];
@@ -475,11 +449,21 @@ const NotesManager = (() => {
 
   let truncated = false;
 
+  function titleOf(note) {
+    if (note?.tasks) return "Tasks";
+    const first = NoteHTML.toText(String(note?.text || "").slice(0, 600))
+      .split("\n")
+      .map((l) => l.trim())
+      .find(Boolean);
+    return first ? first.slice(0, 40) : "New note";
+  }
+
   function write(text) {
     const t = activeTab();
     const full = String(text ?? "");
     truncated = full.length > MAX_CHARS;
     t.text = truncated ? full.slice(0, MAX_CHARS) : full;
+    t.title = titleOf(t);
     t.updatedAt = Date.now();
     StorageManager.getData().notes = t.text;
     return t;
@@ -497,6 +481,29 @@ const NotesManager = (() => {
   function setImmediate(text) {
     write(text);
     StorageManager.saveImmediate();
+  }
+
+  function tasksNoteId() {
+    const list = tabs();
+    const found = list.find((t) => t.tasks);
+    if (found) return found.id;
+    if (list.length >= MAX_TABS) return getActiveId();
+    const note = { id: uuid(), title: "Tasks", tasks: true, text: "", updatedAt: Date.now() };
+    list.push(note);
+    return note.id;
+  }
+
+  function addChecklistItem(text, noteId = getActiveId(), due = "") {
+    const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+    const note = tabs().find((t) => t.id === noteId);
+    if (!clean || !note) return null;
+    const html = NoteHTML.appendChecklistItem(note.text, clean, due);
+    if (html.length > MAX_CHARS) return null;
+    note.text = html;
+    note.updatedAt = Date.now();
+    if (getActiveId() === note.id) StorageManager.getData().notes = html;
+    StorageManager.saveImmediate();
+    return note;
   }
 
   function list() {
@@ -519,7 +526,7 @@ const NotesManager = (() => {
     if (list.length >= MAX_TABS) return null;
     const note = {
       id: uuid(),
-      title: String(title || `Note ${list.length + 1}`)
+      title: String(title || "New note")
         .trim()
         .slice(0, 40),
       text: "",
@@ -692,6 +699,7 @@ const NotesManager = (() => {
     get,
     set,
     setImmediate,
+    addChecklistItem,
     getHistory,
     pushHistory,
     exportTxt,
@@ -701,6 +709,8 @@ const NotesManager = (() => {
     add,
     remove,
     rename,
+    titleOf,
+    tasksNoteId,
     lastWriteTruncated,
     MAX_TABS,
     MAX_CHARS,
@@ -733,6 +743,15 @@ const ClipboardManager = (() => {
     StorageManager.save();
     return item;
   }
+  function update(id, text) {
+    const item = getAll().find((x) => x.id === id);
+    if (!item) return null;
+    item.text = String(text ?? "");
+    item.label = item.text.trim().slice(0, 26);
+    item.timestamp = Date.now();
+    StorageManager.save();
+    return item;
+  }
   function remove(id) {
     const snippets = getAll();
     const idx = snippets.findIndex((x) => x.id === id);
@@ -748,7 +767,7 @@ const ClipboardManager = (() => {
       () => false,
     );
   }
-  return { getAll, add, remove, copy };
+  return { getAll, add, update, remove, copy };
 })();
 
 const TagManager = (() => {

@@ -1,0 +1,1812 @@
+"use strict";
+
+const HomeGrid = (() => {
+  const COLS = 12;
+  const ROWS = 8;
+  const NARROW = 480;
+  const MAX_ZOOM = 1.35;
+  const SNAP = 8;
+  const MIN_S = 0.4;
+  const MAX_S = 3;
+  const MIN_W = 0.12;
+  const MAX_W = 1;
+  const LO = -0.25;
+  const LAYOUT_VERSION = 4;
+  const HI = 1.25;
+
+  const REF_W = 1440;
+  const REF_H = 810;
+  let SW = REF_W;
+  let SH = REF_H;
+  const MIN_ZOOM = 0.3;
+
+  const WIDE = new Set(["navSearchBar", "homePinned", "homeTodos"]);
+
+  const ITEMS = [
+    { id: "clockWidget", label: "Clock", def: [0.5, 0.26, 1] },
+    { id: "greetingWidget", label: "Greeting", def: [0.5, 0.45, 1] },
+    { id: "homeWeather", label: "Weather", def: [0.88, 0.08, 1] },
+    { id: "homeDate", label: "Date", def: [0.12, 0.13, 1] },
+    { id: "navSearchBar", label: "Search", def: [0.5, 0.57, 1] },
+    { id: "homePinned", label: "Pinned links", def: [0.5, 0.72, 1] },
+    { id: "homeTodos", label: "Tasks", def: [0.5, 0.87, 1] },
+  ];
+  const byId = (id) => ITEMS.find((i) => i.id === id);
+
+  const EDGE = 0.035;
+
+  const CORNER = {
+    clockScale: 0.875,
+    left: { clock: 0.0118, greeting: 0.0118 },
+    right: { clock: 0.0081, greeting: 0.0108 },
+    top: { clock: 0.0193, greeting: 0.1441 },
+    bottom: { clock: 0.0815, greeting: 0.0215 },
+    centreColumn: {
+      top: { search: 0.4619, links: 0.5817 },
+      bottom: { search: 0.4146, links: 0.5344 },
+    },
+    searchWidth: 0.4957,
+    flow: {
+      top: { start: 15.6, gap: 16.8, column: 0.5219 },
+      bottom: { start: 17.5, gap: 17.5, column: 0.4755 },
+      columnGap: 19.75,
+    },
+  };
+
+  function cornerPreset(corner, label, hint) {
+    const v = corner[0] === "t" ? "top" : "bottom";
+    const h = corner[1] === "l" ? "left" : "right";
+    const px = h[0];
+    const py = v[0];
+    const across = h === "left" ? "r" : "l";
+    const col = CORNER.centreColumn[v];
+    return {
+      label,
+      hint,
+      corner,
+      aligns: { clockWidget: h, greetingWidget: h, homeDate: h, homeWeather: h },
+      pins: {
+        clockWidget: [px, py],
+        greetingWidget: [px, py],
+        homeWeather: [px, py],
+        homeDate: [px, py],
+      },
+      flow: {
+        edge: v,
+        start: CORNER.flow[v].start,
+        gap: CORNER.flow[v].gap,
+        column: { centre: CORNER.flow[v].column, gap: CORNER.flow.columnGap },
+      },
+      spots: {
+        clockWidget: [CORNER[h].clock, CORNER[v].clock, CORNER.clockScale],
+        greetingWidget: [CORNER[h].greeting, CORNER[v].greeting, 1],
+        homeWeather: [CORNER[h].greeting, CORNER[v].greeting, 1],
+        homeDate: [CORNER[h].greeting, CORNER[v].greeting, 1],
+        navSearchBar: [0.5, col.search, 1, CORNER.searchWidth],
+        homePinned: [0.5, col.links, 1],
+        homeTodos: [0.5, col.links + 0.14, 1],
+      },
+    };
+  }
+
+  const LAYOUTS = {
+    centre: {
+      label: "Centre",
+      hint: "The original centred stack",
+      spots: {
+      },
+      stack: {
+        order: ["homeDate", "homeWeather", "clockWidget", "greetingWidget", "navSearchBar", "homePinned", "homeTodos"],
+        centre: 0.4556,
+        width: { navSearchBar: 0.4963 },
+      },
+    },
+
+    topLeft: cornerPreset("tl", "Top left", "Clock in the top-left corner, the rest centred"),
+    topRight: cornerPreset("tr", "Top right", "Clock in the top-right corner, the rest centred"),
+    bottomLeft: cornerPreset("bl", "Bottom left", "Clock in the bottom-left corner, the rest centred"),
+    bottomRight: cornerPreset("br", "Bottom right", "Clock in the bottom-right corner, the rest centred"),
+  };
+
+  const ALIGNS = ["left", "center", "right"];
+
+  const S = () => StorageManager.getSettings();
+  const stage = () => document.querySelector("#homeView > .et-home-center");
+  const view = () => document.getElementById("homeView");
+  const save = () => StorageManager.saveSettings();
+
+  let editing = false;
+  let selected = "";
+  let picked = new Set();
+  let drag = null;
+  let band = null;
+  let zoomNow = 1;
+  let undoStack = [];
+  let redoStack = [];
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+  function store() {
+    const s = S();
+    if (!s.homeGrid || typeof s.homeGrid !== "object") s.homeGrid = {};
+    if (!s.homeGrid.spots || typeof s.homeGrid.spots !== "object")
+      s.homeGrid.spots = {};
+    return s.homeGrid;
+  }
+
+  function pinStore() {
+    const g = store();
+    if (!g.pins || typeof g.pins !== "object") g.pins = {};
+    return g.pins;
+  }
+
+  function pinOf(id) {
+    const p = pinStore()[id];
+    if (!Array.isArray(p)) return ["", ""];
+    return [p[0] === "l" || p[0] === "r" ? p[0] : "", p[1] === "t" || p[1] === "b" ? p[1] : ""];
+  }
+
+  function alignStore() {
+    const s = S();
+    if (!s.homeAlign || typeof s.homeAlign !== "object") s.homeAlign = {};
+    return s.homeAlign;
+  }
+
+  const TEXT = new Set(["clockWidget", "greetingWidget", "homeDate", "homeWeather"]);
+  const textAnchor = (id) =>
+    TEXT.has(id) ? { left: 0, center: 0.5, right: 1 }[alignOf(id)] : 0.5;
+
+  function anchorFor(id) {
+    const [px] = pinOf(id);
+    return px === "l" ? 0 : px === "r" ? 1 : textAnchor(id);
+  }
+
+  const alignOf = (id) =>
+    id !== "navSearchBar" && ALIGNS.includes(alignStore()[id]) ? alignStore()[id] : "center";
+
+  function setAlign(id, value) {
+    if (!ALIGNS.includes(value)) return;
+    mark();
+    alignStore()[id] = value;
+    save();
+    apply();
+  }
+
+  function spotOf(id) {
+    const item = byId(id);
+    if (!item) return null;
+    const d = item.def;
+    const raw = store().spots[id];
+    if (!Array.isArray(raw) || raw.length < 3)
+      return { x: d[0], y: d[1], s: d[2], w: d[3] ?? null };
+    const x = num(raw[0]);
+    const y = num(raw[1]);
+    const s = num(raw[2]);
+    const w = num(raw[3]);
+    return {
+      x: x === null ? d[0] : clamp(x, LO, HI),
+      y: y === null ? d[1] : clamp(y, LO, HI),
+      s: s === null ? d[2] : clamp(s, MIN_S, MAX_S),
+      w: w === null ? d[3] ?? null : clamp(w, MIN_W, MAX_W),
+    };
+  }
+
+  const setSpot = (id, sp) => {
+    const out = [
+      Math.round(sp.x * 10000) / 10000,
+      Math.round(sp.y * 10000) / 10000,
+      Math.round(sp.s * 1000) / 1000,
+    ];
+    if (WIDE.has(id) && sp.w) out.push(Math.round(sp.w * 1000) / 1000);
+    store().spots[id] = out;
+  };
+
+  function liveItems() {
+    return ITEMS.filter((i) => {
+      const el = document.getElementById(i.id);
+      return el && getComputedStyle(el).display !== "none";
+    });
+  }
+
+  const snapshot = () => ({
+    spots: JSON.parse(JSON.stringify(store().spots || {})),
+    pins: JSON.parse(JSON.stringify(pinStore())),
+    align: JSON.parse(JSON.stringify(alignStore() || {})),
+    layout: S().homeLayout || "",
+  });
+
+  function mark() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 60) undoStack.shift();
+    redoStack = [];
+  }
+
+  function restore(step) {
+    store().spots = JSON.parse(JSON.stringify(step.spots));
+    store().pins = JSON.parse(JSON.stringify(step.pins || {}));
+    S().homeAlign = JSON.parse(JSON.stringify(step.align));
+    S().homeLayout = step.layout || "";
+    save();
+    apply();
+    window.ControlDock?.refresh();
+  }
+
+  function undo() {
+    if (!undoStack.length) return false;
+    redoStack.push(snapshot());
+    restore(undoStack.pop());
+    return true;
+  }
+
+  function redo() {
+    if (!redoStack.length) return false;
+    undoStack.push(snapshot());
+    restore(redoStack.pop());
+    return true;
+  }
+
+  let vpCache = null;
+  window.addEventListener("resize", () => (vpCache = null), { passive: true });
+  function viewport() {
+    if (vpCache && vpCache.w && vpCache.h) return vpCache;
+    const de = document.documentElement;
+    vpCache = {
+      w: de.clientWidth || window.innerWidth || 0,
+      h: de.clientHeight || window.innerHeight || 0,
+    };
+    return vpCache;
+  }
+
+  function canvasZoom() {
+    const { w, h } = viewport();
+    if (!(w > 0) || !(h > 0)) return zoomNow;
+    return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, w / REF_W, h / REF_H));
+  }
+
+  function isCompact() {
+    const { w, h } = viewport();
+    if (!(w > 0) || !(h > 0)) return document.documentElement.classList.contains("home-compact");
+    return w < NARROW;
+  }
+
+  function applyZoom() {
+    const root = stage();
+    if (!root) return;
+    const compact = isCompact();
+    document.documentElement.classList.toggle("home-compact", compact);
+    zoomNow = Math.round(canvasZoom() * 10000) / 10000;
+    root.style.setProperty("--stage-zoom", String(zoomNow));
+    {
+      const { w: vw0, h: vh0 } = viewport();
+      SW = vw0 > 0 ? Math.round((vw0 / zoomNow) * 10) / 10 : REF_W;
+      SH = vh0 > 0 ? Math.round((vh0 / zoomNow) * 10) / 10 : REF_H;
+    }
+    root.style.setProperty("--ref-w", `${SW}px`);
+    root.style.setProperty("--ref-h", `${SH}px`);
+
+    const host = view();
+    const { w, h } = viewport();
+    const b = host?.getBoundingClientRect();
+    if (b && b.width && b.height && w && h) {
+      root.style.setProperty("--stage-x", `${-b.left / zoomNow}px`);
+      root.style.setProperty("--stage-y", `${-b.top / zoomNow}px`);
+      const dx = w / 2 - (b.left + b.width / 2);
+      const dy = h / 2 - (b.top + b.height / 2);
+      root.style.setProperty("--stage-dx", `${Math.round(dx * 10) / 10}px`);
+      root.style.setProperty("--stage-dy", `${Math.round(dy * 10) / 10}px`);
+    }
+    if (w && h) {
+      const halfW = w / (2 * zoomNow);
+      const halfH = h / (2 * zoomNow);
+      const px = (v) => `${Math.round(v * 10) / 10}px`;
+      root.style.setProperty("--edge-l", px(SW / 2 - halfW));
+      root.style.setProperty("--edge-r", px(SW / 2 + halfW));
+      root.style.setProperty("--edge-t", px(SH / 2 - halfH));
+      root.style.setProperty("--edge-b", px(SH / 2 + halfH));
+    }
+    guardTop();
+  }
+
+  const TOP_CLEARANCE = 8;
+
+  function guardTop() {
+    const root = stage();
+    const bar = document.querySelector(".et-topbar");
+    if (!root || drag) return;
+    const sr = root.getBoundingClientRect();
+    if (!sr.height) return;
+    const vh = window.innerHeight;
+    const parts = bar
+      ? [...bar.children]
+          .map((c) => c.getBoundingClientRect())
+          .filter((r) => r.width && r.height && r.top < vh / 2)
+      : [];
+    const safeFor = (el) => {
+      const r = el.getBoundingClientRect();
+      const over = parts.filter((p) => p.left < r.right && r.left < p.right);
+      if (!over.length) return -Infinity;
+      return (Math.max(...over.map((p) => p.bottom)) + TOP_CLEARANCE - sr.top) / zoomNow;
+    };
+
+    const items = [];
+    ITEMS.forEach(({ id }) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.removeProperty("--w-push");
+      el.style.removeProperty("--w-shift");
+      if (getComputedStyle(el).display === "none") return;
+      const box = canvasRect(el);
+      if (!box.height) return;
+      items.push({
+        el,
+        left: box.left,
+        right: box.left + box.width,
+        push: Math.max(0, safeFor(el) - box.top),
+        id,
+      });
+    });
+
+    const { w: vw } = viewport();
+    if (vw && !document.documentElement.classList.contains("home-compact")) {
+      const lo = SW / 2 - vw / (2 * zoomNow) + 8 / zoomNow;
+      const hi = SW / 2 + vw / (2 * zoomNow) - 8 / zoomNow;
+      items.forEach((it) => {
+        if (it.right - it.left > hi - lo) return;
+        const shift = it.left < lo ? lo - it.left : it.right > hi ? hi - it.right : 0;
+        if (Math.abs(shift) > 0.5) it.el.style.setProperty("--w-shift", `${Math.round(shift)}px`);
+      });
+    }
+
+    if (root.classList.contains("is-stack")) {
+      const inFlow = (it) => getComputedStyle(it.el).position !== "absolute";
+      const flow = items.filter(inFlow);
+      const lift = Math.max(0, ...flow.map((it) => it.push));
+      items.forEach((it) => {
+        const push = inFlow(it) ? lift : it.push;
+        if (push > 0.5) it.el.style.setProperty("--w-push", `${Math.ceil(push)}px`);
+      });
+      return;
+    }
+
+    items.forEach((it) => {
+      if (it.push > 0.5) it.el.style.setProperty("--w-push", `${Math.ceil(it.push)}px`);
+    });
+  }
+
+  const pushOf = (el) =>
+    (parseFloat(el?.style.getPropertyValue("--w-push")) || 0) / SH;
+
+  function toCanvas(clientX, clientY) {
+    const b = stage().getBoundingClientRect();
+    return { x: (clientX - b.left) / zoomNow, y: (clientY - b.top) / zoomNow };
+  }
+
+  function canvasRect(el) {
+    const b = el.getBoundingClientRect();
+    const s = stage().getBoundingClientRect();
+    return {
+      left: (b.left - s.left) / zoomNow,
+      top: (b.top - s.top) / zoomNow,
+      width: b.width / zoomNow,
+      height: b.height / zoomNow,
+    };
+  }
+
+  function placeAt(id, rect) {
+    const root = stage();
+    if (!root || !byId(id) || !rect?.width) return;
+    const s = root.getBoundingClientRect();
+    const left = (rect.left - s.left) / zoomNow;
+    const top = (rect.top - s.top) / zoomNow;
+    const width = rect.width / zoomNow;
+    const height = rect.height / zoomNow;
+    delete pinStore()[id];
+    setSpot(id, {
+      ...spotOf(id),
+      x: clamp((left + width * textAnchor(id)) / SW, LO, HI),
+      y: clamp((top + height / 2) / SH, LO, HI),
+    });
+    save();
+    apply();
+  }
+
+  function apply() {
+    const root = stage();
+    if (!root) return;
+
+    root.classList.add("et-grid-stage");
+    view()?.classList.add("et-grid-on");
+    const stacked = stackPreset();
+    root.classList.toggle("is-stack", !!stacked);
+    const live = LAYOUTS[S().homeLayout];
+    if (live?.flow) layFlow(live);
+    if (stacked) {
+      const col = stacked.stack.width?.navSearchBar;
+      if (col) root.style.setProperty("--stack-col", `${Math.round(col * REF_W)}px`);
+    }
+    const corner = live?.corner || "";
+    ["tl", "tr", "bl", "br"].forEach((c) =>
+      document.body.classList.toggle(`home-corner-${c}`, c === corner),
+    );
+    if (stacked) {
+      const lift = Math.max(0, (0.5 - stacked.stack.centre) * 2 * SH);
+      root.style.setProperty("--stack-lift", `${Math.round(lift * 10) / 10}px`);
+    }
+    applyZoom();
+
+    const wrap = document.getElementById("homeWidgets");
+    if (wrap) wrap.hidden = true;
+
+    ITEMS.forEach(({ id }) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.parentElement !== root) root.appendChild(el);
+      el.classList.add("et-grid-item");
+      el.dataset.gridItem = id;
+      el.dataset.align = alignOf(id);
+      el.style.removeProperty("align-items");
+      el.style.removeProperty("text-align");
+      place(el, spotOf(id));
+    });
+
+    paintChrome();
+    guardTop();
+  }
+
+  function place(el, sp) {
+    el.style.setProperty("--w-rotation", `${clamp(Number(S().homeRotation?.[el.id]) || 0, -180, 180)}deg`);
+    el.style.opacity = String(clamp(Number(S().widgetOpacity?.[el.id] ?? 100), 0, 100) / 100);
+    const [px, py] = pinOf(el.id);
+    el.style.left =
+      px === "l"
+        ? `calc(var(--edge-l, 0px) + ${sp.x * REF_W}px)`
+        : px === "r"
+          ? `calc(var(--edge-r, ${SW}px) - ${sp.x * REF_W}px)`
+          : `${sp.x * 100}%`;
+    el.style.top =
+      py === "t"
+        ? `calc(var(--edge-t, 0px) + ${sp.y * REF_H}px)`
+        : py === "b"
+          ? `calc(var(--edge-b, ${SH}px) - ${sp.y * REF_H}px)`
+          : `${sp.y * 100}%`;
+    if (py) el.style.setProperty("--w-vanchor", py === "b" ? "1" : "0");
+    else el.style.removeProperty("--w-vanchor");
+    el.style.setProperty("--w-scale", String(sp.s));
+    el.style.setProperty("--w-anchor", String(anchorFor(el.id)));
+    if (WIDE.has(el.id) && sp.w) {
+      el.style.setProperty("--w-width", `${Math.round(sp.w * REF_W)}px`);
+      el.style.setProperty("--w-frac", String(sp.w));
+    } else {
+      el.style.removeProperty("--w-width");
+      el.style.removeProperty("--w-frac");
+    }
+  }
+
+  const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+  function paintChrome() {
+    ITEMS.forEach(({ id, label }) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let chrome = el.querySelector(":scope > .et-grid-chrome");
+      if (!editing) {
+        chrome?.remove();
+        el.classList.remove("is-selected", "is-dragging");
+        el.removeAttribute("tabindex");
+        el.removeAttribute("role");
+        el.removeAttribute("aria-label");
+        return;
+      }
+      if (!chrome) {
+        chrome = document.createElement("div");
+        chrome.className = "et-grid-chrome";
+        setSafeHTML(
+          chrome,
+          HANDLES.map(
+            (h) =>
+              `<span class="et-grid-handle et-grid-${h}" data-resize="${h}" aria-hidden="true"></span>`,
+          ).join(""),
+        );
+        el.appendChild(chrome);
+      }
+      el.tabIndex = 0;
+      el.setAttribute("role", "application");
+      el.setAttribute(
+        "aria-label",
+        `${label}. Drag to move, corners resize. Arrow keys nudge, shift and arrows resize.`,
+      );
+      el.classList.toggle("is-selected", selected === id || picked.has(id));
+      el.classList.toggle("is-lead", selected === id);
+    });
+    paintGroupBox();
+  }
+
+  function columnField(show) {
+    const root = stage();
+    let field = root?.querySelector(":scope > .et-grid-columns");
+    if (!show || !root) {
+      field?.remove();
+      return;
+    }
+    if (!field) {
+      field = document.createElement("div");
+      field.id = "gridColumns";
+      field.className = "et-grid-columns";
+      field.setAttribute("aria-hidden", "true");
+      field.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+      field.style.setProperty("--grid-rows", String(ROWS));
+      setSafeHTML(
+        field,
+        "<i></i>".repeat(COLS) + '<u class="et-grid-rowline"></u>'.repeat(ROWS),
+      );
+      root.prepend(field);
+    }
+  }
+
+  function guides(lines) {
+    const root = stage();
+    let layer = root?.querySelector(":scope > .et-grid-guides");
+    if (!lines || !lines.length || !root) {
+      layer?.remove();
+      return;
+    }
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.id = "gridGuides";
+      layer.className = "et-grid-guides";
+      layer.setAttribute("aria-hidden", "true");
+      root.appendChild(layer);
+    }
+    setSafeHTML(
+      layer,
+      lines
+        .map((l) =>
+          l.x !== undefined
+            ? `<i class="et-grid-guide is-v" style="left:${l.x}px"></i>`
+            : `<i class="et-grid-guide is-h" style="top:${l.y}px"></i>`,
+        )
+        .join(""),
+    );
+  }
+
+  function marquee(rect) {
+    const root = stage();
+    let box = root?.querySelector(":scope > .et-grid-marquee");
+    if (!rect || !root) {
+      box?.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "gridBand";
+      box.className = "et-grid-marquee";
+      box.setAttribute("aria-hidden", "true");
+      root.appendChild(box);
+    }
+    box.style.left = `${rect.left}px`;
+    box.style.top = `${rect.top}px`;
+    box.style.width = `${rect.right - rect.left}px`;
+    box.style.height = `${rect.bottom - rect.top}px`;
+  }
+
+  const hits = (rect, el) => {
+    const b = canvasRect(el);
+    return (
+      b.left < rect.right &&
+      rect.left < b.left + b.width &&
+      b.top < rect.bottom &&
+      rect.top < b.top + b.height
+    );
+  };
+
+  const PIN_FLOWS = [
+    { cols: 0, label: "Rows", dots: [3, 2] },
+    { cols: 1, label: "One column", dots: [1, 4] },
+  ];
+
+  function dotGlyph(shape) {
+    const [c, r] = shape.dots;
+    return `<i class="et-rail-dots" style="--dot-cols:${c}">${"<b></b>".repeat(c * r)}</i>`;
+  }
+
+  function optionsRail(show) {
+    let rail = document.getElementById("gridRail");
+    const owner =
+      show && selected === "homePinned" && picked.size < 2
+        ? document.getElementById("homePinned")
+        : null;
+    if (!owner) {
+      rail?.remove();
+      return;
+    }
+    if (!rail) {
+      rail = document.createElement("div");
+      rail.id = "gridRail";
+      rail.className = "et-grid-rail";
+      rail.setAttribute("role", "radiogroup");
+      rail.setAttribute("aria-label", "How pinned links flow");
+      rail.addEventListener("pointerdown", (e) => e.stopPropagation());
+      rail.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-cols]");
+        if (!btn) return;
+        e.stopPropagation();
+        S().pinsColumns = Number(btn.dataset.cols) === 1 ? 1 : 0;
+        save();
+        HomeRenderer.render();
+        WidgetsRenderer.applyWidgetVisibility();
+        apply();
+        optionsRail(true);
+        window.ControlDock?.refresh();
+      });
+      document.body.appendChild(rail);
+    }
+    const cur = Number(S().pinsColumns) === 1 ? 1 : 0;
+    setSafeHTML(
+      rail,
+      PIN_FLOWS.map(
+        (shape) =>
+          `<button type="button" class="et-rail-btn${shape.cols === cur ? " is-on" : ""}" role="radio" aria-checked="${shape.cols === cur}" data-cols="${shape.cols}" title="${escapeHtml(shape.label)}" aria-label="${escapeHtml(shape.label)}">${dotGlyph(shape)}</button>`,
+      ).join(""),
+    );
+    const b = owner.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - 66, b.right + 16);
+    const top = Math.max(
+      10,
+      Math.min(
+        window.innerHeight - rail.offsetHeight - 10,
+        b.top + b.height / 2 - rail.offsetHeight / 2,
+      ),
+    );
+    rail.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  function setEditing(on) {
+    const blocked =
+      !document.getElementById("welcomeScreen")?.hidden ||
+      !document.body.classList.contains("view-home");
+    const want = !!on && !S().layoutLocked && !blocked;
+    if (want === editing) {
+      if (!want) cancelDrag();
+      return;
+    }
+    cancelDrag();
+    editing = want;
+    view()?.classList.toggle("is-arranging", editing);
+    document.body.classList.toggle("grid-arranging", editing);
+    if (!editing) {
+      selected = "";
+      picked = new Set();
+      band = null;
+      undoStack = [];
+      redoStack = [];
+      marquee(null);
+      guides(null);
+      stage()?.classList.remove("has-drag");
+    } else {
+      selected = selected || liveItems()[0]?.id || "";
+      picked = new Set(selected ? [selected] : []);
+    }
+    paintChrome();
+    columnField(editing);
+    optionsRail(editing);
+  }
+
+  const inkCtx = document.createElement("canvas").getContext("2d");
+
+  const shown = (el) =>
+    !!el &&
+    getComputedStyle(el).display !== "none" &&
+    !el.closest(".is-off") &&
+    el.getBoundingClientRect().height > 0;
+
+  const isShown = (el) =>
+    !!el && getComputedStyle(el).display !== "none" && el.offsetHeight > 0;
+
+  function layFlow(preset) {
+    const f = preset?.flow;
+    if (!f) return;
+    const heightOf = (id) =>
+      document.getElementById(id).offsetHeight * (spotOf(id)?.s ?? 1);
+
+    const group =
+      f.edge === "top"
+        ? ["homeDate", "homeWeather", "clockWidget", "greetingWidget"]
+        : ["greetingWidget", "clockWidget", "homeWeather", "homeDate"];
+    let off = f.start;
+    group.forEach((id) => {
+      if (!isShown(document.getElementById(id))) return;
+      setSpot(id, { ...spotOf(id), y: off / REF_H });
+      off += heightOf(id) + f.gap;
+    });
+
+    const col = ["navSearchBar", "homePinned", "homeTodos"].filter((id) =>
+      isShown(document.getElementById(id)),
+    );
+    if (!col.length) return;
+    const hs = col.map(heightOf);
+    const total = hs.reduce((a, b) => a + b, 0) + f.column.gap * (col.length - 1);
+    let y = f.column.centre * SH - total / 2;
+    col.forEach((id, i) => {
+      setSpot(id, { ...spotOf(id), y: (y + hs[i] / 2) / SH });
+      y += hs[i] + f.column.gap;
+    });
+  }
+
+  const stackPreset = () => {
+    const p = LAYOUTS[S().homeLayout];
+    return p && p.stack ? p : null;
+  };
+
+  function contentSpan(id) {
+    const el = document.getElementById(id);
+    const sr = stage().getBoundingClientRect();
+    let rects = [];
+    if (id === "clockWidget") {
+      rects = ["#clockMeta", "#clockTime"]
+        .map((q) => el.querySelector(q))
+        .filter((n) => n && getComputedStyle(n).display !== "none")
+        .map((n) => n.getBoundingClientRect());
+    } else if (id === "greetingWidget") {
+      const text = el.querySelector("#clockGreeting") || el;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      rects = [range.getBoundingClientRect()];
+    }
+    rects = rects.filter((b) => b.width > 0);
+    if (!rects.length) return null;
+    return {
+      left: (Math.min(...rects.map((b) => b.left)) - sr.left) / zoomNow,
+      right: (Math.max(...rects.map((b) => b.right)) - sr.left) / zoomNow,
+    };
+  }
+
+  function freezeStack() {
+    const root = stage();
+    if (!root) return false;
+    const stacked = root.classList.contains("is-stack");
+    const pinned = Object.keys(pinStore());
+    if (!stacked && !pinned.length) return false;
+
+    const centre = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    const seen = new Map();
+    ITEMS.forEach(({ id }) => {
+      const el = document.getElementById(id);
+      if (!el || getComputedStyle(el).display === "none") return;
+      const r = canvasRect(el);
+      if (!r.height) return;
+      const ink = stacked ? contentSpan(id) : null;
+      const c = centre(r);
+      if (ink) c.x = (ink.left + ink.right) / 2;
+      seen.set(id, c);
+    });
+    pinned.forEach((id) => {
+      if (seen.has(id)) return;
+      const [px, py] = pinOf(id);
+      const sp = spotOf(id);
+      const x = px === "l" ? edgeVar("--edge-l", 0) + sp.x * REF_W
+        : px === "r" ? edgeVar("--edge-r", SW) - sp.x * REF_W : sp.x * SW;
+      const y = py === "t" ? edgeVar("--edge-t", 0) + sp.y * REF_H
+        : py === "b" ? edgeVar("--edge-b", SH) - sp.y * REF_H : sp.y * SH;
+      setSpot(id, { ...sp, x: clamp(x / SW, LO, HI), y: clamp(y / SH, LO, HI) });
+    });
+
+    store().pins = {};
+    S().homeLayout = "";
+    root.classList.remove("is-stack");
+    seen.forEach((c, id) => {
+      const el = document.getElementById(id);
+      el?.style.removeProperty("--w-push");
+      el?.style.removeProperty("--w-shift");
+      setSpot(id, { ...spotOf(id), x: clamp(c.x / SW, LO, HI), y: clamp(c.y / SH, LO, HI) });
+    });
+    apply();
+    seen.forEach((c, id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.removeProperty("--w-push");
+      el.style.removeProperty("--w-shift");
+      const r = canvasRect(el);
+      const now = centre(r);
+      const fix = { ...r, left: r.left + (c.x - now.x), top: r.top + (c.y - now.y) };
+      const sp = spotFromRect(id, fix, spotOf(id));
+      setSpot(id, sp);
+      place(el, sp);
+    });
+    return true;
+  }
+
+  function reflow() {
+    if (drag) return;
+    if (LAYOUTS[S().homeLayout]?.flow) apply();
+    else guardTop();
+  }
+
+  function setLayout(name, { silent = false } = {}) {
+    const preset = LAYOUTS[name];
+    if (!preset) return;
+    if (!silent) mark();
+    S().homeLayout = name;
+    store().pins = JSON.parse(JSON.stringify(preset.pins || {}));
+    Object.entries(preset.spots).forEach(([id, v]) =>
+      setSpot(id, { x: v[0], y: v[1], s: v[2], w: v[3] ?? null }),
+    );
+    const al = alignStore();
+    ITEMS.forEach(({ id }) => {
+      const want = preset.aligns?.[id];
+      al[id] = ALIGNS.includes(want) ? want : "center";
+    });
+    if (preset.stack) {
+      Object.entries(STACK_PREVIEW).forEach(([id, v]) =>
+        setSpot(id, { x: v[0], y: v[1], s: v[2], w: preset.stack.width?.[id] ?? v[3] ?? null }),
+      );
+      if (!preset.spots.homeTodos) setSpot("homeTodos", { x: 0.5, y: 0.72, s: 1 });
+    }
+    save();
+    apply();
+    optionsRail(editing);
+  }
+
+  const STACK_PREVIEW = {
+    clockWidget: [0.5, 0.315, 1],
+    greetingWidget: [0.5, 0.413, 1],
+    navSearchBar: [0.5, 0.497, 1, 0.4963],
+    homePinned: [0.5, 0.608, 1],
+  };
+
+  function previewSpots(l) {
+    const spots = l.stack ? { ...STACK_PREVIEW, ...l.spots } : { ...l.spots };
+    Object.entries(l.pins || {}).forEach(([id, [px, py]]) => {
+      const v = spots[id];
+      if (!v) return;
+      const [, sh] = shapeOf(id);
+      const h = sh * (v[2] || 1);
+      const x = px === "r" ? 1 - v[0] : v[0];
+      const y = py === "b" ? 1 - v[1] - h / 2 : py === "t" ? v[1] + h / 2 : v[1];
+      spots[id] = [x, y, v[2], v[3]];
+    });
+    return spots;
+  }
+
+  const layoutList = () =>
+    Object.entries(LAYOUTS).map(([id, l]) => ({
+      id,
+      label: l.label,
+      hint: l.hint,
+      spots: previewSpots(l),
+      aligns: l.aligns || {},
+      pins: l.pins || {},
+    }));
+
+  const SHAPES = {
+    clockWidget: [0.3, 0.17],
+    greetingWidget: [0.22, 0.06],
+    homeWeather: [0.1, 0.05],
+    homeDate: [0.14, 0.05],
+    navSearchBar: [0.42, 0.07],
+    homePinned: [0.34, 0.08],
+    homeTodos: [0.26, 0.08],
+  };
+  const shapeOf = (id) => SHAPES[id] || [0.2, 0.07];
+  const anchorOf = (id, pins) => {
+    const px = pins?.[id]?.[0];
+    return px === "l" ? 0 : px === "r" ? 1 : 0.5;
+  };
+
+  const groupIds = () =>
+    picked.size > 1 && picked.has(selected) ? [...picked] : [selected];
+
+  const metrics = () => ({
+    w: SW,
+    h: SH,
+    pitchX: SW / COLS,
+    pitchY: SH / ROWS,
+  });
+
+  function snapLines(exceptIds) {
+    const m = metrics();
+    const xs = [m.w / 2];
+    const ys = [m.h / 2];
+    for (let c = 0; c <= COLS; c++) xs.push(c * m.pitchX);
+    for (let r = 0; r <= ROWS; r++) ys.push(r * m.pitchY);
+    liveItems().forEach((i) => {
+      if (exceptIds.includes(i.id)) return;
+      const el = document.getElementById(i.id);
+      if (!el) return;
+      const b = canvasRect(el);
+      xs.push(b.left, b.left + b.width / 2, b.left + b.width);
+      ys.push(b.top, b.top + b.height / 2, b.top + b.height);
+    });
+    return { xs, ys };
+  }
+
+  function edgeVar(name, fallback) {
+    if (drag?.edges && name in drag.edges) return drag.edges[name] || fallback;
+    return parseFloat(getComputedStyle(stage()).getPropertyValue(name)) || fallback;
+  }
+
+  function barRects() {
+    if (drag?.bar) return drag.bar;
+    const bar = document.querySelector(".et-topbar");
+    const vh = window.innerHeight;
+    return bar ? [...bar.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width && r.height && r.top < vh / 2) : [];
+  }
+
+  function safeTop(rect) {
+    const root = stage();
+    if (!root) return -Infinity;
+    const sr = drag?.stageRect || root.getBoundingClientRect();
+    const left = sr.left + rect.left * zoomNow;
+    const right = left + rect.width * zoomNow;
+    const over = barRects().filter((r) => r.left < right && left < r.right);
+    if (!over.length) return -Infinity;
+    return (Math.max(...over.map((r) => r.bottom)) + TOP_CLEARANCE - sr.top) / zoomNow;
+  }
+
+  function spotFromRect(id, rect, base) {
+    const [px, py] = pinOf(id);
+    const X = rect.left + rect.width * anchorFor(id);
+    const Y = rect.top + rect.height * (py === "t" ? 0 : py === "b" ? 1 : 0.5);
+    const x = px === "l" ? (X - edgeVar("--edge-l", 0)) / REF_W
+      : px === "r" ? (edgeVar("--edge-r", SW) - X) / REF_W : X / SW;
+    const y = py === "t" ? (Y - edgeVar("--edge-t", 0)) / REF_H
+      : py === "b" ? (edgeVar("--edge-b", SH) - Y) / REF_H : Y / SH;
+    return { ...base, x: clamp(x, LO, HI), y: clamp(y, LO, HI) };
+  }
+
+  let tipEl = null;
+  function sizeTip(text, clientX, clientY) {
+    if (!text) {
+      tipEl?.remove();
+      tipEl = null;
+      return;
+    }
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "et-grid-tip";
+      document.body.appendChild(tipEl);
+    }
+    tipEl.textContent = text;
+    tipEl.style.transform = `translate(${Math.round(clientX + 16)}px, ${Math.round(clientY + 18)}px)`;
+  }
+
+  function unionBox(boxes) {
+    const l = Math.min(...boxes.map((b) => b.left));
+    const t = Math.min(...boxes.map((b) => b.top));
+    const r = Math.max(...boxes.map((b) => b.left + b.width));
+    const btm = Math.max(...boxes.map((b) => b.top + b.height));
+    return { left: l, top: t, width: r - l, height: btm - t };
+  }
+
+  function measureDrag() {
+    const css = getComputedStyle(stage());
+    drag.edges = Object.fromEntries(["--edge-l", "--edge-r", "--edge-t", "--edge-b"].map((k) => [k, parseFloat(css.getPropertyValue(k)) || 0]));
+    drag.stageRect = stage().getBoundingClientRect();
+    drag.bar = null;
+    drag.bar = barRects();
+    drag.from = Object.fromEntries(drag.ids.map((gid) => [gid, spotOf(gid)]));
+    drag.boxes = Object.fromEntries(drag.ids.map((gid) => [gid, canvasRect(document.getElementById(gid))]));
+    drag.box = drag.boxes[drag.id];
+    drag.union = unionBox(Object.values(drag.boxes));
+  }
+
+  function startDrag(e, mode, id) {
+    if (S().layoutLocked) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const group = groupIds().filter(Boolean);
+    const ids = mode === "move" || (group.length > 1 && group.includes(id)) ? group : [id];
+    drag = { id, mode, ids, m: metrics(), start: toCanvas(e.clientX, e.clientY), moved: false, result: null };
+    measureDrag();
+    ids.forEach((gid) => document.getElementById(gid)?.classList.add("is-dragging"));
+    stage()?.classList.add("has-drag");
+    document.body.dataset.dragMode = mode;
+    try {
+      e.target.setPointerCapture?.(e.pointerId);
+    } catch {}
+  }
+
+  let dragEvent = null;
+  let dragRaf = 0;
+  function moveDrag(e) {
+    if (!drag) return;
+    dragEvent = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey };
+    if (!dragRaf) dragRaf = requestAnimationFrame(flushDrag);
+  }
+
+  function snapTo(value, offsets, candidates) {
+    let best = null;
+    offsets.forEach((off) => candidates.forEach((c) => {
+      const d = Math.abs(c - (value + off));
+      if (d <= SNAP / zoomNow && (!best || d < best.d)) best = { d, at: c - off, line: c };
+    }));
+    return best;
+  }
+
+  function flushDrag() {
+    dragRaf = 0;
+    const e = dragEvent;
+    if (!drag || !e) return;
+    const at = toCanvas(e.clientX, e.clientY);
+    let dx = at.x - drag.start.x;
+    let dy = at.y - drag.start.y;
+    if (!drag.moved && Math.hypot(dx, dy) * zoomNow < 3) return;
+    if (!drag.moved) {
+      if (freezeStack()) measureDrag();
+      drag.ids.forEach((gid) => {
+        const node = document.getElementById(gid);
+        node?.style.removeProperty("--w-push");
+        node?.style.removeProperty("--w-shift");
+      });
+    }
+    drag.moved = true;
+    const { mode, ids, boxes, union } = drag;
+    const result = {};
+
+    if (mode === "move") {
+      if (e.shiftKey) {
+        if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      const shown = [];
+      const m = drag.m;
+      if (e.ctrlKey || e.metaKey) {
+        dx = Math.round((union.left + dx) / m.pitchX) * m.pitchX - union.left;
+        dy = Math.round((union.top + dy) / m.pitchY) * m.pitchY - union.top;
+      } else if (!e.altKey) {
+        const lines = snapLines(ids);
+        const sx = snapTo(union.left + dx, [0, union.width / 2, union.width], lines.xs);
+        const sy = snapTo(union.top + dy, [0, union.height / 2, union.height], lines.ys);
+        if (sx) {
+          dx = sx.at - union.left;
+          shown.push({ x: sx.line });
+        }
+        if (sy) {
+          dy = sy.at - union.top;
+          shown.push({ y: sy.line });
+        }
+      }
+      ids.forEach((gid) => {
+        const b = boxes[gid];
+        const floor = safeTop({ ...b, left: b.left + dx });
+        if (b.top + dy < floor) dy = floor - b.top;
+      });
+      guides(shown);
+      ids.forEach((gid) => {
+        const b = boxes[gid];
+        result[gid] = spotFromRect(gid, { ...b, left: b.left + dx, top: b.top + dy }, drag.from[gid]);
+      });
+      sizeTip("", 0, 0);
+    } else if ((mode === "e" || mode === "w") && WIDE.has(drag.id) && ids.length === 1) {
+      const b = boxes[drag.id];
+      const sp = drag.from[drag.id];
+      const fixed = e.altKey ? b.left + b.width / 2 : mode === "e" ? b.left : b.left + b.width;
+      let edge = b.left + (mode === "e" ? b.width : 0) + dx;
+      const hit = snapTo(edge, [0], snapLines(ids).xs);
+      guides(hit ? [{ x: hit.line }] : null);
+      if (hit) edge = hit.at;
+      const w0 = sp.w || b.width / (REF_W * sp.s);
+      const width = clamp(Math.abs(edge - fixed) * (e.altKey ? 2 : 1), b.width * (MIN_W / w0), b.width * (MAX_W / w0));
+      const left = e.altKey ? fixed - width / 2 : mode === "e" ? fixed : fixed - width;
+      const w = clamp(w0 * (width / b.width), MIN_W, MAX_W);
+      result[drag.id] = spotFromRect(drag.id, { ...b, left, width }, { ...sp, w });
+      sizeTip(`${Math.round(width)} px wide`, e.clientX, e.clientY);
+    } else {
+      const ox = mode.includes("e") ? 1 : mode.includes("w") ? -1 : 0;
+      const oy = mode.includes("s") ? 1 : mode.includes("n") ? -1 : 0;
+      const cx = union.left + union.width / 2;
+      const cy = union.top + union.height / 2;
+      const F = e.altKey
+        ? { x: cx, y: cy }
+        : {
+            x: ox ? (ox > 0 ? union.left : union.left + union.width) : cx,
+            y: oy ? (oy > 0 ? union.top : union.top + union.height) : cy,
+          };
+      const v = { x: ox ? drag.start.x - F.x : 0, y: oy ? drag.start.y - F.y : 0 };
+      const len2 = v.x * v.x + v.y * v.y || 1;
+      let r = ((at.x - F.x) * v.x + (at.y - F.y) * v.y) / len2;
+      const edgeX = ox > 0 ? union.left + union.width : union.left;
+      const edgeY = oy > 0 ? union.top + union.height : union.top;
+      if (!(e.ctrlKey || e.metaKey)) {
+        const lines = snapLines(ids);
+        const hits = [];
+        if (ox && Math.abs(edgeX - F.x) > 1) {
+          const sx = snapTo(F.x + (edgeX - F.x) * r, [0], lines.xs);
+          if (sx) hits.push({ r: (sx.line - F.x) / (edgeX - F.x), g: { x: sx.line }, d: sx.d });
+        }
+        if (oy && Math.abs(edgeY - F.y) > 1) {
+          const sy = snapTo(F.y + (edgeY - F.y) * r, [0], lines.ys);
+          if (sy) hits.push({ r: (sy.line - F.y) / (edgeY - F.y), g: { y: sy.line }, d: sy.d });
+        }
+        hits.sort((a, b) => a.d - b.d);
+        if (hits[0]) r = hits[0].r;
+        guides(hits[0] ? [hits[0].g] : null);
+      } else guides(null);
+      const lead = drag.from[drag.id];
+      let s = clamp(lead.s * r, MIN_S, MAX_S);
+      if (e.ctrlKey || e.metaKey) s = Math.round(s * 10) / 10;
+      const ratio = s / lead.s;
+      const scaledBoxes = Object.fromEntries(ids.map((gid) => {
+        const b = boxes[gid];
+        return [gid, { left: F.x + (b.left - F.x) * ratio, top: F.y + (b.top - F.y) * ratio, width: b.width * ratio, height: b.height * ratio }];
+      }));
+      const lift = Math.max(0, ...Object.values(scaledBoxes).map((b) => safeTop(b) - b.top));
+      ids.forEach((gid) => {
+        const sp = drag.from[gid];
+        const b = scaledBoxes[gid];
+        result[gid] = spotFromRect(gid, { ...b, top: b.top + lift }, { ...sp, s: clamp(sp.s * ratio, MIN_S, MAX_S) });
+      });
+      sizeTip(`${Math.round(s * 100)}%`, e.clientX, e.clientY);
+    }
+
+    drag.result = result;
+    Object.entries(result).forEach(([gid, sp]) => {
+      const node = document.getElementById(gid);
+      if (node) place(node, sp);
+    });
+    if (picked.size > 1) paintGroupBox();
+  }
+
+  function endDrag(commit) {
+    if (!drag) return;
+    if (dragRaf) {
+      cancelAnimationFrame(dragRaf);
+      dragRaf = 0;
+      if (commit) flushDrag();
+    }
+    const d = drag;
+    drag = null;
+    dragEvent = null;
+    d.ids.forEach((gid) => document.getElementById(gid)?.classList.remove("is-dragging"));
+    stage()?.classList.remove("has-drag");
+    delete document.body.dataset.dragMode;
+    guides(null);
+    sizeTip("", 0, 0);
+
+    if (commit && d.moved && d.result) {
+      mark();
+      S().homeLayout = "";
+      Object.entries(d.result).forEach(([gid, sp]) => setSpot(gid, sp));
+      save();
+    } else {
+      d.ids.forEach((gid) => {
+        const el = document.getElementById(gid);
+        if (el && d.from[gid]) place(el, d.from[gid]);
+      });
+    }
+
+    selected = d.id;
+    paintChrome();
+    guardTop();
+    optionsRail(editing);
+  }
+
+  const cancelDrag = () => endDrag(false);
+
+  function paintGroupBox() {
+    const root = stage();
+    if (!root) return;
+    let box = document.getElementById("gridGroupBox");
+    const ids = editing && picked.size > 1 ? [...picked].filter((id) => document.getElementById(id)) : [];
+    root.classList.toggle("has-group", ids.length > 1);
+    if (ids.length < 2) {
+      box?.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "gridGroupBox";
+      box.className = "et-grid-group";
+      setSafeHTML(box, HANDLES.map((h) => `<span class="et-grid-handle et-grid-${h}" data-resize="${h}" aria-hidden="true"></span>`).join(""));
+      root.appendChild(box);
+    }
+    const rs = ids.map((id) => canvasRect(document.getElementById(id)));
+    const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top));
+    const r = Math.max(...rs.map((x) => x.left + x.width)), b = Math.max(...rs.map((x) => x.top + x.height));
+    Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
+  }
+
+  function paintPicked() {
+    stage()
+      ?.querySelectorAll("[data-grid-item]")
+      .forEach((el) => {
+        el.classList.toggle(
+          "is-selected",
+          el.dataset.gridItem === selected || picked.has(el.dataset.gridItem),
+        );
+        el.classList.toggle("is-lead", el.dataset.gridItem === selected);
+      });
+    paintGroupBox();
+  }
+
+  function nudge(ids, dx, dy, resize) {
+    const m = metrics();
+    mark();
+    freezeStack();
+    S().homeLayout = "";
+    ids.filter(Boolean).forEach((id) => {
+      const sp = spotOf(id);
+      if (!sp) return;
+      if (resize)
+        setSpot(id, {
+          ...sp,
+          s: clamp(sp.s + (dx + dy) * 0.05, MIN_S, MAX_S),
+        });
+      else
+        setSpot(id, {
+          ...sp,
+          x: clamp(sp.x + (dx * m.pitchX) / m.w, LO, HI),
+          y: clamp(sp.y + (dy * m.pitchY) / m.h, LO, HI),
+        });
+    });
+    save();
+    apply();
+    optionsRail(editing);
+  }
+
+  function onWidgetsChanged() {
+    const live = S().homeLayout;
+    if (live && LAYOUTS[live]) {
+      setLayout(live, { silent: true });
+      return;
+    }
+    liveItems().forEach((item) => {
+      if (!store().spots[item.id])
+        setSpot(item.id, { x: item.def[0], y: item.def[1], s: item.def[2] });
+    });
+    save();
+    apply();
+  }
+
+  function migrate() {
+    const g = store();
+    const s = S();
+    if (Number(s.pinsColumns) > 1) {
+      s.pinsColumns = 0;
+      save();
+    }
+    if ((Number(g.v) || 0) < LAYOUT_VERSION) {
+      g.v = LAYOUT_VERSION;
+      if (!LAYOUTS[s.homeLayout]) s.homeLayout = "centre";
+      save();
+      return true;
+    }
+    return false;
+  }
+
+  function reveal() {
+    const html = document.documentElement;
+    const done = () => {
+      html.classList.remove("grid-booting");
+      ["tl", "tr", "bl", "br"].forEach((c) => html.classList.remove(`boot-corner-${c}`));
+    };
+    if (!html.classList.contains("grid-booting")) return done();
+    const fonts = document.fonts?.ready || Promise.resolve();
+    Promise.race([fonts, new Promise((r) => setTimeout(r, 1200))]).then(() => {
+      apply();
+      const started = performance.now();
+      let last = "";
+      let still = 0;
+      const geometry = () =>
+        ITEMS.map(({ id }) => {
+          const el = document.getElementById(id);
+          if (!el || getComputedStyle(el).display === "none") return "-";
+          const b = el.getBoundingClientRect();
+          return `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)}`;
+        }).join("|");
+      const check = () => {
+        const now = geometry();
+        still = now === last ? still + 1 : 0;
+        last = now;
+        if (still >= 3 || performance.now() - started > 1500) return done();
+        setTimeout(check, 40);
+      };
+      check();
+    });
+  }
+
+  function init() {
+    const root = stage();
+    if (!root) return;
+    const fresh = migrate();
+
+    root.addEventListener("pointerdown", (e) => {
+      if (!editing || e.button !== 0) return;
+      const host = e.target.closest("[data-grid-item]");
+
+      const groupHandle = e.target.closest("#gridGroupBox [data-resize]");
+      if (groupHandle && selected) {
+        e.preventDefault();
+        startDrag(e, groupHandle.dataset.resize, selected);
+        return;
+      }
+      if (!host) {
+        e.preventDefault();
+        const at = toCanvas(e.clientX, e.clientY);
+        band = { x: at.x, y: at.y, add: e.shiftKey || e.ctrlKey || e.metaKey };
+        if (!band.add) {
+          picked = new Set();
+          selected = "";
+          paintPicked();
+        }
+        try {
+          root.setPointerCapture(e.pointerId);
+        } catch {}
+        return;
+      }
+
+      e.preventDefault();
+      const id = host.dataset.gridItem;
+      const handle = e.target.closest("[data-resize]");
+
+      if (!handle && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        if (picked.has(id)) picked.delete(id);
+        else picked.add(id);
+        selected = id;
+        paintChrome();
+        paintPicked();
+        optionsRail(true);
+        return;
+      }
+
+      if (!picked.has(id)) picked = new Set([id]);
+      selected = id;
+      paintChrome();
+      paintPicked();
+      optionsRail(true);
+      startDrag(e, handle ? handle.dataset.resize : "move", id);
+    });
+
+    root.addEventListener("pointermove", (e) => {
+      if (band) {
+        const at = toCanvas(e.clientX, e.clientY);
+        const rect = {
+          left: Math.min(band.x, at.x),
+          right: Math.max(band.x, at.x),
+          top: Math.min(band.y, at.y),
+          bottom: Math.max(band.y, at.y),
+        };
+        if (rect.right - rect.left < 4 && rect.bottom - rect.top < 4) return;
+        marquee(rect);
+        const next = new Set(band.add ? picked : []);
+        liveItems().forEach((it) => {
+          const el = document.getElementById(it.id);
+          if (el && hits(rect, el)) next.add(it.id);
+        });
+        picked = next;
+        if (picked.size && !picked.has(selected)) selected = [...picked][0];
+        paintPicked();
+        return;
+      }
+      moveDrag(e);
+    });
+
+    const endBand = () => {
+      if (!band) return false;
+      band = null;
+      marquee(null);
+      paintChrome();
+      paintPicked();
+      optionsRail(true);
+      return true;
+    };
+
+    const finish = (commit) => {
+      if (endBand()) return;
+      endDrag(commit);
+    };
+    root.addEventListener("pointerup", () => finish(true));
+    root.addEventListener("pointercancel", () => finish(false));
+    root.addEventListener("lostpointercapture", () => finish(true));
+
+    root.addEventListener("keydown", (e) => {
+      if (!editing) return;
+      const host = e.target.closest("[data-grid-item]");
+      if (!host) return;
+      const map = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+      };
+      const step = map[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const ids = groupIds().filter(Boolean);
+      nudge(ids.length ? ids : [host.dataset.gridItem], step[0], step[1], e.shiftKey);
+      requestAnimationFrame(() =>
+        document
+          .getElementById(host.dataset.gridItem)
+          ?.focus({ preventScroll: true }),
+      );
+    });
+
+    root.addEventListener("contextmenu", (e) => {
+      const host = e.target.closest("[data-grid-item]");
+      if (!editing && !(host?.dataset.gridItem === "homePinned" && !e.target.closest(".dock-pin-wrap, .dock-pin-boards, .dock-pin-add, a, button"))) return;
+      if (!host || typeof ContextMenu === "undefined") return;
+      const id = host.dataset.gridItem;
+      const item = byId(id);
+      if (!item) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (editing) {
+        selected = id;
+        picked = new Set([id]);
+        paintChrome();
+        optionsRail(true);
+      }
+      const icon = (d) =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+      const hints = {
+        clockWidget: "Style, font, colour and size",
+        greetingWidget: "Name, size and colour",
+        homeWeather: "City, units and style",
+        homeDate: "Colour and placement",
+        navSearchBar: "Search engines",
+        homePinned: "Layout, titles and opacity",
+        homeTodos: "What shows on Home",
+      };
+      const s = S();
+      const dateOn = s.widgets?.date === true;
+      const weatherOn = s.widgets?.weather === true;
+      const dateJoined = dateOn && s.dateWithClock !== false;
+      const weatherJoined = weatherOn && s.weatherWithDate !== false;
+      const splitIcon = icon('<path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 4v16"/>');
+      const join = [];
+      if (id === "clockWidget" && dateOn) join.push({ label: dateJoined ? "Separate the date" : "Join the date to the clock", icon: splitIcon, onClick: () => window.ControlDock?.setJoined("date", !dateJoined) });
+      if ((id === "clockWidget" && dateJoined) || id === "homeDate" || id === "homeWeather") {
+        if (weatherOn) join.push({ label: weatherJoined ? "Separate the weather" : "Join the weather to the date", icon: splitIcon, onClick: () => window.ControlDock?.setJoined("weather", !weatherJoined) });
+      }
+      if (id === "homeDate" && dateOn) join.push({ label: "Join the date to the clock", icon: splitIcon, onClick: () => window.ControlDock?.setJoined("date", true) });
+      if (id === "homePinned") {
+        const col = Number(s.pinsColumns) === 1;
+        const per = [2, 3].includes(Number(s.pinsPer)) ? Number(s.pinsPer) : 0;
+        const tick = (on) => (on ? icon('<path d="M20 6 9 17l-5-5"/>') : icon(""));
+        const set = (k, v) => () => window.ControlDock?.setPinLayout(k, v);
+        join.push(
+          { label: "In a row", icon: tick(!col), onClick: set("flow", "row") },
+          { label: "In a column", icon: tick(col), onClick: set("flow", "column") },
+          { separator: true },
+          { label: "Fit automatically", icon: tick(!per), onClick: set("per", 0) },
+          { label: col ? "2 per column" : "2 per row", icon: tick(per === 2), onClick: set("per", 2) },
+          { label: col ? "3 per column" : "3 per row", icon: tick(per === 3), onClick: set("per", 3) },
+          { separator: true },
+          { label: s.pinTitles === "show" ? "Hide titles" : "Show titles", icon: icon('<path d="M4 7V5h16v2M9 19h6M12 5v14"/>'), onClick: set("titles", s.pinTitles === "show" ? "hide" : "show") },
+        );
+      }
+      ContextMenu.openList(e.clientX, e.clientY, [
+        ...join,
+        ...(join.length ? [{ separator: true }] : []),
+        {
+          label: "Settings",
+          hint: hints[id] || "Options for this widget",
+          icon: icon(
+            '<path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+          ),
+          onClick: () => window.ControlDock?.openWidget(id),
+        },
+        { separator: true },
+        {
+          label: "Remove",
+          hint: "Hide it from Home. You can undo.",
+          danger: true,
+          icon: icon(
+            '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+          ),
+          onClick: () => window.ControlDock?.removeWidget(id),
+        },
+      ], { variant: "widget", title: item.label });
+    });
+
+    root.addEventListener(
+      "click",
+      (e) => {
+        if (!editing) return;
+        if (!e.target.closest("[data-grid-item]")) return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
+
+    let modal = null;
+    let lastPointer = { x: innerWidth / 2, y: innerHeight / 2 };
+    document.addEventListener("pointermove", (e) => {
+      lastPointer = { x: e.clientX, y: e.clientY };
+      if (!modal) return;
+      const { cx, cy, ids, from, startAngle, startDist, kind } = modal;
+      if (kind === "r") {
+        let delta = (Math.atan2(e.clientY - cy, e.clientX - cx) - startAngle) * (180 / Math.PI);
+        if (e.ctrlKey || e.metaKey) delta = Math.round(delta / 15) * 15;
+        ids.forEach((id) => {
+          const deg = Math.round(((from[id].rot + delta + 540) % 360) - 180);
+          S().homeRotation[id] = deg;
+          const el = document.getElementById(id);
+          if (el) place(el, spotOf(id));
+        });
+      } else {
+        const ratio = Math.hypot(e.clientX - cx, e.clientY - cy) / startDist;
+        ids.forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) place(el, { ...from[id].sp, s: clamp(from[id].sp.s * ratio, MIN_S, MAX_S) });
+          modal.ratio = ratio;
+        });
+      }
+    }, { passive: true });
+
+    const endModal = (commit) => {
+      if (!modal) return;
+      const m = modal;
+      modal = null;
+      document.body.classList.remove("grid-transforming");
+      if (commit) {
+        mark();
+        if (m.kind === "s" && m.ratio)
+          m.ids.forEach((id) => setSpot(id, { ...m.from[id].sp, s: clamp(m.from[id].sp.s * m.ratio, MIN_S, MAX_S) }));
+        S().homeLayout = "";
+        save();
+      } else {
+        m.ids.forEach((id) => {
+          S().homeRotation[id] = m.from[id].rot;
+          const el = document.getElementById(id);
+          if (el) place(el, m.from[id].sp);
+        });
+      }
+      StorageManager.saveSettings();
+      paintChrome();
+    };
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!modal) return;
+      e.preventDefault();
+      e.stopPropagation();
+      endModal(e.button === 0);
+    }, true);
+
+    document.addEventListener("keydown", (e) => {
+      if (!editing) return;
+
+      const key = (e.key || "").toLowerCase();
+      const typingHere = e.target.closest?.("input, textarea, select, [contenteditable='true'], .et-set-panel");
+      if (modal) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endModal(false); }
+        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); endModal(true); }
+        return;
+      }
+      if (!typingHere && !drag && selected && (key === "r" || key === "s") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        freezeStack();
+        const ids = groupIds().filter(Boolean);
+        if (!S().homeRotation) S().homeRotation = {};
+        const boxes = ids.map((id) => document.getElementById(id)?.getBoundingClientRect()).filter(Boolean);
+        if (!boxes.length) return;
+        const cx = (Math.min(...boxes.map((b) => b.left)) + Math.max(...boxes.map((b) => b.right))) / 2;
+        const cy = (Math.min(...boxes.map((b) => b.top)) + Math.max(...boxes.map((b) => b.bottom))) / 2;
+        const p = lastPointer;
+        modal = {
+          kind: key,
+          ids,
+          cx,
+          cy,
+          startAngle: Math.atan2(p.y - cy, p.x - cx),
+          startDist: Math.max(24, Math.hypot(p.x - cx, p.y - cy)),
+          from: Object.fromEntries(ids.map((id) => [id, { sp: { ...spotOf(id) }, rot: Number(S().homeRotation[id]) || 0 }])),
+        };
+        document.body.classList.add("grid-transforming");
+        ToastSystem?.info?.(key === "r" ? "Rotate: move the mouse, click to apply, Esc to cancel" : "Scale: move the mouse, click to apply, Esc to cancel", 2500);
+        return;
+      }
+      if (!typingHere && !drag && selected && e.key.startsWith("Arrow") && !e.target.closest?.("[data-grid-item]")) {
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (step) {
+          e.preventDefault();
+          nudge(groupIds().filter(Boolean), step[0], step[1], e.shiftKey);
+          return;
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) {
+        const wantRedo = key === "y" || e.shiftKey;
+        e.preventDefault();
+        e.stopPropagation();
+        const done = wantRedo ? redo() : undo();
+        ToastSystem?.info?.(
+          done
+            ? wantRedo
+              ? "Redid that"
+              : "Undid that"
+            : wantRedo
+              ? "Nothing to redo"
+              : "Nothing to undo",
+          1600,
+        );
+        return;
+      }
+
+      const typing = e.target.closest?.("input, textarea, select, [contenteditable='true']");
+      if (!typing && !drag && (e.key === "Delete" || e.key === "Backspace") && selected) {
+        e.preventDefault();
+        const ids = groupIds().filter(Boolean);
+        (ids.length ? ids : [selected]).forEach((id) => window.ControlDock?.removeWidget?.(id));
+        selected = liveItems().find((i) => !ids.includes(i.id))?.id || "";
+        picked = new Set(selected ? [selected] : []);
+        paintChrome();
+        return;
+      }
+      if (!typing && e.key === "Enter" && !e.target.closest?.("button, a")) {
+        e.preventDefault();
+        window.ControlDock?.stopArranging?.();
+        return;
+      }
+      if (!typing && e.key === "Tab" && !e.target.closest?.(".et-set-panel")) {
+        const live = liveItems().map((i) => i.id);
+        if (live.length) {
+          e.preventDefault();
+          const at = live.indexOf(selected);
+          selected = live[(at + (e.shiftKey ? -1 : 1) + live.length) % live.length];
+          picked = new Set([selected]);
+          paintChrome();
+          document.getElementById(selected)?.focus?.({ preventScroll: true });
+        }
+        return;
+      }
+
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (drag) cancelDrag();
+      else if (band) {
+        band = null;
+        marquee(null);
+      } else if (picked.size > 1) {
+        picked = new Set(selected ? [selected] : []);
+        paintPicked();
+      } else if (window.ControlDock?.stopArranging) window.ControlDock.stopArranging();
+      else setEditing(false);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancelDrag();
+    });
+    window.addEventListener("blur", cancelDrag);
+
+    if (typeof ResizeObserver === "function" && view())
+      new ResizeObserver(() => applyZoom()).observe(view());
+
+    window.addEventListener("resize", () => {
+      cancelDrag();
+      applyZoom();
+      if (editing && isCompact()) setEditing(false);
+      else if (editing) optionsRail(true);
+    });
+    new MutationObserver(() => {
+      if (!document.body.classList.contains("view-home") && editing)
+        setEditing(false);
+      else applyZoom();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("et:theme-applied", applyZoom);
+    window.addEventListener("pageshow", applyZoom);
+    document.fonts?.ready?.then(() => {
+      reflow();
+      guardTop();
+    });
+    document.fonts?.addEventListener?.("loadingdone", () => {
+      reflow();
+      guardTop();
+    });
+
+    if (typeof ResizeObserver === "function") {
+      const heights = new Map();
+      let queued = false;
+      const run = () => {
+        if (!queued) return;
+        queued = false;
+        reflow();
+      };
+      const watch = new ResizeObserver((entries) => {
+        let moved = false;
+        entries.forEach((en) => {
+          const h = Math.round(en.contentRect.height * 2) / 2;
+          if (heights.get(en.target) !== h) moved = true;
+          heights.set(en.target, h);
+        });
+        if (!moved || queued) return;
+        queued = true;
+        requestAnimationFrame(run);
+        setTimeout(run, 50);
+      });
+      ["clockWidget", "greetingWidget", "navSearchBar", "homePinned", "homeTodos"]
+        .map((id) => document.getElementById(id))
+        .filter(Boolean)
+        .forEach((el) => watch.observe(el));
+    }
+
+    const STACKED = ["clockWidget", "greetingWidget", "navSearchBar", "homePinned", "homeTodos"];
+    let lastHeights = "";
+    const heightsNow = () =>
+      STACKED.map((id) => document.getElementById(id)?.offsetHeight ?? 0).join(",");
+    let settleQueued = false;
+    const settleSoon = () => {
+      if (settleQueued) return;
+      settleQueued = true;
+      setTimeout(() => {
+        settleQueued = false;
+        guardTop();
+      }, 0);
+    };
+    const contentWatch = new MutationObserver(() => {
+      const now = heightsNow();
+      if (now !== lastHeights) {
+        lastHeights = now;
+        setTimeout(reflow, 0);
+      }
+      settleSoon();
+    });
+    ["clockWidget", "greetingWidget"]
+      .map((id) => document.getElementById(id))
+      .filter(Boolean)
+      .forEach((el) =>
+        contentWatch.observe(el, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ["class", "hidden"],
+        }),
+      );
+    lastHeights = heightsNow();
+    window.addEventListener("focus", applyZoom);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) applyZoom();
+    });
+
+    apply();
+    if (fresh) setLayout(S().homeLayout, { silent: true });
+    reveal();
+
+    const resume = () => {
+      if (!S().layoutLocked && !editing) setEditing(true);
+    };
+    const welcome = document.getElementById("welcomeScreen");
+    if (welcome)
+      new MutationObserver(() => welcome.hidden && resume()).observe(welcome, {
+        attributes: true,
+        attributeFilter: ["hidden"],
+      });
+    document.addEventListener("et:view-changed", (e) => {
+      if (e.detail?.tab === "home") requestAnimationFrame(resume);
+    });
+    resume();
+    requestAnimationFrame(resume);
+  }
+
+  function setPlacement(id, prop, value) {
+    if (!byId(id) || !["x", "y", "s", "w"].includes(prop) || !Number.isFinite(value)) return;
+    if (prop === "x" || prop === "y") {
+      freezeStack();
+      S().homeLayout = "";
+      delete pinStore()[id];
+    }
+    const sp = spotOf(id);
+    sp[prop] = value;
+    setSpot(id, sp);
+    save();
+    apply();
+  }
+
+  return {
+    init,
+    spotOf,
+    setPlacement,
+    apply,
+    setLayout,
+    setEditing,
+    onWidgetsChanged,
+    reflow,
+    alignOf,
+    setAlign,
+    placeAt,
+    layoutList,
+    shapeOf,
+    anchorOf,
+  };
+})();

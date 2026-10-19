@@ -4,14 +4,6 @@ const WidgetsRenderer = (() => {
   let clockInterval = null;
   let lastClockKey = "";
 
-  const CLOCK_POSITIONS = [
-    "center",
-    "top-left",
-    "top-right",
-    "bottom-left",
-    "bottom-right",
-  ];
-
   const WEATHER_TTL = 30 * 60 * 1000;
   const weatherCache = {
     read() {
@@ -51,6 +43,31 @@ const WidgetsRenderer = (() => {
     if (clockInterval) clockInterval();
     clockInterval = visibleInterval(updateClock, 1000);
   }
+  const CLOCK_STYLES = ["classic", "seconds", "stacked", "hands"];
+  const clockStyleOf = (s) =>
+    CLOCK_STYLES.includes(s.clockStyle) ? s.clockStyle : "classic";
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  function analogClockHtml(now) {
+    const sec = now.getSeconds();
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+    const hand = (deg, len, width, cls) =>
+      `<line class="${cls}" x1="50" y1="50" x2="50" y2="${50 - len}" stroke-width="${width}" stroke-linecap="round" transform="rotate(${deg} 50 50)"/>`;
+    const ticks = Array.from({ length: 12 }, (_, i) =>
+      `<line class="clock-tick" x1="50" y1="7" x2="50" y2="${i % 3 ? 12 : 15}" stroke-width="${i % 3 ? 1.6 : 2.8}" stroke-linecap="round" transform="rotate(${i * 30} 50 50)"/>`,
+    ).join("");
+    return `<svg class="clock-analog" viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="clock-face" cx="50" cy="50" r="46" fill="none" stroke-width="2.4"/>
+      ${ticks}
+      ${hand(hr * 30, 24, 5, "clock-hand clock-hand-hour")}
+      ${hand(min * 6, 34, 3.2, "clock-hand clock-hand-min")}
+      ${hand(sec * 6, 37, 1.4, "clock-hand clock-hand-sec")}
+      <circle class="clock-pin" cx="50" cy="50" r="3.2"/>
+    </svg>`;
+  }
+
   function updateClock(force) {
     const dateEl = $("clockDate");
     const timeEl = $("clockTime");
@@ -62,7 +79,9 @@ const WidgetsRenderer = (() => {
     const hour12 = pref === true ? true : pref === false ? false : undefined;
 
     const nameVal = capitalName(StorageManager.getSettings().displayName);
-    const key = `${now.getHours()}:${now.getMinutes()}|${hour12}|${now.toDateString()}|${nameVal}`;
+    const style = clockStyleOf(StorageManager.getSettings());
+    const ticks = style === "seconds" || style === "hands";
+    const key = `${now.getHours()}:${now.getMinutes()}${ticks ? ":" + now.getSeconds() : ""}|${style}|${hour12}|${now.toDateString()}|${nameVal}`;
     if (!force && key === lastClockKey) return;
     lastClockKey = key;
 
@@ -82,11 +101,18 @@ const WidgetsRenderer = (() => {
       greetingEl.textContent = fullText;
     }
 
-    dateEl.textContent = new Intl.DateTimeFormat(undefined, {
+    const dateParts = new Intl.DateTimeFormat(undefined, {
       weekday: "long",
       month: "short",
       day: "numeric",
-    }).format(now);
+    }).formatToParts(now);
+    const dateText = dateParts.map((p) => p.value).join("");
+    if (dateEl.textContent !== dateText) {
+      setSafeHTML(dateEl, dateParts.map((p) =>
+        `<span class="${p.type === "weekday" ? "clock-day" : "clock-date-part"}">${escapeHtml(p.value)}</span>`,
+      ).join(""));
+      requestAnimationFrame(fitClockSpacing);
+    }
 
     const parts = new Intl.DateTimeFormat(undefined, {
       hour: "2-digit",
@@ -104,12 +130,37 @@ const WidgetsRenderer = (() => {
       ":",
       '<span class="clock-colon" aria-hidden="true">:</span>',
     );
-    setSafeHTML(
-      timeEl,
-      period
-        ? `<span class="clock-digits">${formattedMain}</span><span class="clock-ampm">${escapeHtml(period)}</span>`
-        : `<span class="clock-digits">${formattedMain}</span>`,
-    );
+    if (style === "hands") {
+      setSafeHTML(timeEl, analogClockHtml(now));
+      timeEl.setAttribute("aria-label", main + (period ? ` ${period}` : ""));
+      return;
+    }
+    timeEl.removeAttribute("aria-label");
+
+    const ampm = period
+      ? `<span class="clock-ampm">${escapeHtml(period)}</span>`
+      : "";
+
+    if (style === "stacked") {
+      const [hh, mm] = main.split(":");
+      setSafeHTML(
+        timeEl,
+        `<span class="clock-digits clock-stacked"><span>${escapeHtml(hh || "")}</span><span>${escapeHtml(mm || "")}</span></span>${ampm}`,
+      );
+      return;
+    }
+
+    if (style === "seconds") {
+      const withSecs = `${main}:${pad2(now.getSeconds())}`;
+      const formatted = escapeHtml(withSecs).replace(
+        /:/g,
+        '<span class="clock-colon" aria-hidden="true">:</span>',
+      );
+      setSafeHTML(timeEl, `<span class="clock-digits">${formatted}</span>${ampm}`);
+      return;
+    }
+
+    setSafeHTML(timeEl, `<span class="clock-digits">${formattedMain}</span>${ampm}`);
   }
 
   function capitalName(raw) {
@@ -330,6 +381,7 @@ const WidgetsRenderer = (() => {
           ${optionsHtml}
         </div>
         <input type="text" class="et-search-input" id="nsbInput" aria-label="Search or type a URL" placeholder="${hintFor(currentEngineKey)}" autocomplete="off" spellcheck="false" />
+        <kbd class="et-search-kbd" aria-hidden="true">Ctrl K</kbd>
         <button class="et-search-submit" id="nsbSearchBtn" type="button" title="Search" aria-label="Search" tabindex="-1">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
@@ -357,6 +409,20 @@ const WidgetsRenderer = (() => {
       const pill = logoBtn.closest(".et-search-pill") || bar;
       const options = () => [...menu.querySelectorAll(".et-search-opt")];
 
+      const placeMenu = () => {
+        const anchor = pill.getBoundingClientRect();
+        const scale = anchor.height / (pill.offsetHeight || anchor.height) || 1;
+        menu.style.maxHeight = "";
+        const natural = menu.scrollHeight * scale;
+        const gap = 12;
+        const below = window.innerHeight - anchor.bottom - gap;
+        const above = anchor.top - gap;
+        const up = natural > below && above > below;
+        menu.classList.toggle("is-up", up);
+        const room = Math.max(120, up ? above : below);
+        if (natural > room) menu.style.maxHeight = `${Math.floor(room / scale)}px`;
+      };
+
       const openMenu = (hold = false) => {
         if (closeTimeout) clearTimeout(closeTimeout);
 
@@ -369,6 +435,7 @@ const WidgetsRenderer = (() => {
         }
         held = held || hold;
         menu.classList.add("open");
+        placeMenu();
         if (pill) pill.classList.add("menu-open");
         logoBtn.setAttribute("aria-expanded", "true");
         logoBtn.classList.add("active");
@@ -449,7 +516,6 @@ const WidgetsRenderer = (() => {
           closeMenu(true);
         }
       });
-
 
       menu.addEventListener("click", (e) => {
         if (e.target.closest('[data-act="edit-engines"]')) {
@@ -617,6 +683,7 @@ const WidgetsRenderer = (() => {
     let active = -1;
     let timer = null;
     let controller = null;
+    const cache = new Map();
 
     const close = () => {
       list.hidden = true;
@@ -630,13 +697,13 @@ const WidgetsRenderer = (() => {
         .filter(Boolean)
         .join(", ");
 
-    const highlight = (i) => {
+    const highlight = (i, scroll = false) => {
       active = i;
       list.querySelectorAll(".et-city-opt").forEach((el, n) => {
         const on = n === i;
         el.classList.toggle("is-active", on);
         el.setAttribute("aria-selected", String(on));
-        if (on) el.scrollIntoView({ block: "nearest" });
+        if (on && scroll) el.scrollIntoView({ block: "nearest" });
       });
       if (i >= 0) input.setAttribute("aria-activedescendant", `${listId}-${i}`);
       else input.removeAttribute("aria-activedescendant");
@@ -682,7 +749,18 @@ const WidgetsRenderer = (() => {
       onPick?.({ city: r.name, place: r });
     };
 
+    const searching = () => {
+      setSafeHTML(list, `<div class="et-city-empty">Searching…</div>`);
+      list.hidden = false;
+    };
+
     const search = async (q) => {
+      const key = q.toLowerCase();
+      if (cache.has(key)) {
+        results = cache.get(key);
+        paint();
+        return;
+      }
       controller?.abort();
       controller = new AbortController();
       const lang = String(navigator.language || "en").slice(0, 2).toLowerCase();
@@ -702,6 +780,7 @@ const WidgetsRenderer = (() => {
           seen.add(id);
           return true;
         });
+        cache.set(key, results);
         paint();
       } catch (e) {
         if (e?.name !== "AbortError") close();
@@ -717,7 +796,14 @@ const WidgetsRenderer = (() => {
         close();
         return;
       }
-      timer = setTimeout(() => search(q), 250);
+      const key = q.toLowerCase();
+      const narrowed = results.filter((r) => r.name.toLowerCase().startsWith(key));
+      if (cache.has(key)) return search(q);
+      if (narrowed.length) {
+        results = narrowed;
+        paint();
+      } else searching();
+      timer = setTimeout(() => search(q), 120);
     });
 
     input.addEventListener("keydown", (e) => {
@@ -725,7 +811,7 @@ const WidgetsRenderer = (() => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const step = e.key === "ArrowDown" ? 1 : -1;
-        highlight((active + step + results.length) % results.length);
+        highlight((active + step + results.length) % results.length, true);
       } else if (e.key === "Enter" && active >= 0) {
         e.preventDefault();
         e.stopPropagation();
@@ -753,6 +839,13 @@ const WidgetsRenderer = (() => {
     const weatherEl = $("weatherWidget");
     if (!weatherEl) return;
 
+    weatherEl.setAttribute("role", "button");
+    weatherEl.tabIndex = 0;
+    weatherEl.onkeydown = (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      weatherEl.click();
+    };
     weatherEl.onclick = () => {
       const s = StorageManager.getSettings();
       showCustomModal(
@@ -778,6 +871,7 @@ const WidgetsRenderer = (() => {
           ToastSystem.success(`Weather set to ${val}`);
           return true;
         },
+        "Use city",
       );
       const input = $("dlgCity");
 
@@ -788,7 +882,7 @@ const WidgetsRenderer = (() => {
 
     const settings = StorageManager.getSettings();
     if (!settings.weatherCity) {
-      setSafeHTML(weatherEl, `${weatherIcon(0, true).svg} <span>Set City</span>`);
+      setSafeHTML(weatherEl, `${weatherIcon(0, true).svg} <span class="et-weather-empty">Add your city</span>`);
       return;
     }
     const unit = settings.weatherUnit === "f" ? "f" : "c";
@@ -807,7 +901,7 @@ const WidgetsRenderer = (() => {
     if (!cleanCity) {
       setSafeHTML(
         weatherEl,
-        `${weatherIcon(0, true).svg} <span>Set City in Settings</span>`,
+        `${weatherIcon(0, true).svg} <span class="et-weather-empty">Add your city</span>`,
       );
       return;
     }
@@ -914,7 +1008,9 @@ const WidgetsRenderer = (() => {
       "aria-label",
       `${label}, ${temp}${unitSymbol} in ${name}. Change city`,
     );
-    setSafeHTML(weatherEl, `${svg} <span>${temp}${unitSymbol}</span>`);
+    const stacked = settings.weatherStyle === "stacked";
+    const city = String(name || "").split(",")[0].trim();
+    setSafeHTML(weatherEl, `${svg}<span>${temp}${stacked ? "°" : unitSymbol}</span>${stacked && city ? `<span class="et-wx-city">${escapeHtml(city)}</span>` : ""}`);
   }
 
   function applyWidgetVisibility() {
@@ -922,7 +1018,7 @@ const WidgetsRenderer = (() => {
     const w = s.widgets || {};
     const clock = $("clockWidget");
     const cornerLeft = $("homeCornerLeft");
-    const cornerRight = $("homeCornerRight");
+    const weatherHost = $("homeWeather");
     const search = $("navSearchBar");
     const weather = $("weatherWidget");
     const pinned = $("homePinned");
@@ -931,94 +1027,58 @@ const WidgetsRenderer = (() => {
     if (clock) clock.style.display = w.clock !== false ? "" : "none";
     const greetingEl = $("clockGreeting");
     if (greetingEl) greetingEl.style.display = w.greeting === false ? "none" : "";
+    if ($("greetingWidget")) $("greetingWidget").style.display = w.greeting === false ? "none" : "";
     if (search) search.style.display = w.navSearch !== false ? "" : "none";
     if (weather) weather.style.display = w.weather ? "" : "none";
 
-    if (cornerLeft) cornerLeft.classList.toggle("is-off", w.date !== true);
-    if (cornerRight) cornerRight.classList.toggle("is-off", !w.weather);
+    const dateInline = s.dateWithClock !== false && w.clock !== false;
+    const dateEl = $("clockDate");
+    const dateHost = $("homeDate");
+    if (dateEl && cornerLeft && dateHost) {
+      const target = dateInline ? cornerLeft : dateHost;
+      if (dateEl.parentElement !== target) target.appendChild(dateEl);
+    }
+    if (dateEl) dateEl.style.display = w.date === true ? "" : "none";
+    if (cornerLeft) cornerLeft.classList.toggle("is-off", !(w.date === true && dateInline));
+    if (dateHost) dateHost.style.display = w.date === true && !dateInline ? "" : "none";
+    const inline = s.weatherWithDate !== false && w.clock !== false && (dateInline || w.date !== true);
+    const withDetachedDate = s.weatherWithDate !== false && w.date === true && !dateInline;
+    const meta = $("clockMeta");
+    let cornerRight = $("homeCornerRight");
+    if (!cornerRight && meta) {
+      cornerRight = document.createElement("span");
+      cornerRight.className = "et-home-corner et-home-corner-right";
+      cornerRight.id = "homeCornerRight";
+      meta.appendChild(cornerRight);
+    }
+    if (weather && cornerRight && weatherHost) {
+      const target = inline ? cornerRight : withDetachedDate ? dateHost : weatherHost;
+      if (weather.parentElement !== target) target.appendChild(weather);
+    }
+    if (cornerRight) cornerRight.classList.toggle("is-off", !(inline && w.weather));
+    if (weatherHost) weatherHost.style.display = w.weather && !inline && !withDetachedDate ? "" : "none";
     if (workspace)
       workspace.style.display = w.workspace !== false ? "" : "none";
     [
       ["sessionsBtn", "library"],
+      ["gmailShortcut", "gmail"],
       ["pomoToggleBtn", "focusTimer"],
       ["searchSideBtn", "palette"],
     ].forEach(([id, key]) => {
       const btn = $(id);
-      if (btn) btn.style.display = w[key] !== false ? "" : "none";
+      const shown = key === "palette" ? w.palette === true : w[key] !== false;
+      if (btn) btn.style.display = shown ? "" : "none";
     });
     const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards === false;
-    if (pinned) pinned.style.display = dockEmpty ? "none" : "flex";
+    if (pinned) pinned.style.display = dockEmpty ? "none" : pinned.dataset.display || "flex";
     document.body.classList.toggle("hide-pinned-home", dockEmpty);
-    const pinsPos = ["left", "right", "bottom"].includes(s.pinsPosition)
-      ? s.pinsPosition
-      : "center";
-    ["center", "left", "right", "bottom"].forEach((p) =>
-      document.body.classList.toggle(`pins-pos-${p}`, p === pinsPos),
-    );
-
-    const pinsEl = $("homePinned");
-    const homeView = $("homeView");
-    const centreCol = document.querySelector("#homeView > .et-home-center");
-    if (pinsEl && homeView && centreCol) {
-      if (pinsPos === "center") {
-        if (pinsEl.parentElement !== centreCol)
-          centreCol.insertBefore(pinsEl, $("homeTodos"));
-      } else if (pinsEl.parentElement !== homeView) {
-        homeView.appendChild(pinsEl);
-      }
-    }
-
-    measureDock();
-    watchDock();
-
-    const raw = s.clockPosition === "corner" ? "bottom-left" : s.clockPosition;
-    const pos = CLOCK_POSITIONS.includes(raw) ? raw : "center";
-    CLOCK_POSITIONS.forEach((p) =>
-      document.body.classList.toggle(`clock-pos-${p}`, p === pos),
-    );
-
-    document.body.classList.toggle("clock-pos-fixed", pos !== "center");
-    placeClockBlock(pos !== "center");
+    document.body.classList.add("clock-pos-center");
 
     applyClockAppearance(s);
 
+    if (typeof HomeGrid !== "undefined") HomeGrid.apply();
+
     updateClock(true);
-  }
-
-  function measureDock() {
-    const pins = $("homePinned");
-    const home = document.documentElement;
-    if (!pins) return;
-    const sideDocked =
-      document.body.classList.contains("pins-pos-left") ||
-      document.body.classList.contains("pins-pos-right");
-    if (!sideDocked || pins.style.display === "none") {
-      home.style.removeProperty("--pins-dock-w");
-      return;
-    }
-    home.style.setProperty(
-      "--pins-dock-w",
-      `${Math.round(pins.getBoundingClientRect().width)}px`,
-    );
-  }
-
-  let dockWatched = false;
-  function watchDock() {
-    if (dockWatched) return;
-    const pins = $("homePinned");
-    if (!pins || typeof ResizeObserver !== "function") return;
-    dockWatched = true;
-
-    new ResizeObserver(() => measureDock()).observe(pins);
-  }
-
-  function placeClockBlock(docked) {
-    const app = document.querySelector(".app");
-    const centre = $("homeWidgets");
-    const clock = $("clockWidget");
-    const target = docked ? app : centre;
-    if (clock && target && clock.parentElement !== target)
-      target.appendChild(clock);
   }
 
   function applyClockAppearance(s) {
@@ -1027,33 +1087,117 @@ const WidgetsRenderer = (() => {
     root.setProperty("--clock-font", face.stack);
     root.setProperty("--clock-weight", String(face.weight));
     root.setProperty("--clock-tracking", face.spacing);
+    ["clock", "greeting", "date", "weather", "tasks"].forEach((part) => {
+      const stored = s[`${part}Shadow`];
+      const v = stored === "auto" ? "soft" : ["off", "soft", "strong", "inner", "engraved"].includes(stored) ? stored : "off";
+      const color = /^#[0-9a-f]{6}$/i.test(s[`${part}ShadowColor`] || "") ? s[`${part}ShadowColor`] : "#000000";
+      const { r, g, b } = Contrast.toRgb(color);
+      const rgb = `${r}, ${g}, ${b}`;
+      const shadow = v === "off" ? "none"
+        : v === "soft" ? `drop-shadow(0 0 18px rgba(${rgb}, 0.32))`
+        : v === "strong" ? `drop-shadow(0 2px 2px rgba(${rgb}, 0.5)) drop-shadow(0 8px 18px rgba(${rgb}, 0.4))`
+        : "none";
+      root.setProperty(`--${part}-inner-rgb`, rgb);
+      root.setProperty(`--${part}-shadow`, shadow);
+      ["off", "soft", "strong", "inner", "engraved"].forEach((k) =>
+        document.body.classList.toggle(`shadow-${part}-${k}`, v === k),
+      );
+    });
+    document.body.classList.toggle("clock-solid", s.clockFill !== "gradient");
+    [
+      ["greetingFont", "--greeting-font", "has-greeting-font"],
+      ["weatherFont", "--weather-font", "has-weather-font"],
+      ["tasksFont", "--tasks-font", "has-tasks-font"],
+    ].forEach(([key, prop, cls]) => {
+      root.setProperty(prop, clockFont(s[key]).stack);
+      document.body.classList.add(cls);
+    });
 
-    const custom = /^#[0-9a-f]{6}$/i.test(s.clockColor || "")
-      ? s.clockColor
-      : "";
+    document.body.classList.toggle("weather-style-stacked", s.weatherStyle === "stacked");
+    document.body.classList.toggle("tasks-bare", s.tasksBackdrop !== "on");
+    const presetInk = window.SettingsShared?.presetColours?.(s, true)?.ink || "";
+    const ground = window.SettingsShared?.inkGround?.(s);
+    const guard = (c) => window.SettingsShared?.guardInk?.(c, 45, s, ground) || c;
+    const accentText = () => {
+      const inline = document.documentElement.style;
+      const v = (inline.getPropertyValue("--accent-wp") || inline.getPropertyValue("--accent-ink") || inline.getPropertyValue("--accent-color")).trim();
+      return /^#[0-9a-f]{6}$/i.test(v) ? guard(v) : presetInk;
+    };
+    const custom = s.clockFill === "accent"
+      ? accentText()
+      : /^#[0-9a-f]{6}$/i.test(s.clockColor || "")
+        ? guard(s.clockColor)
+        : presetInk;
     if (custom) root.setProperty("--clock-color", custom);
     else root.removeProperty("--clock-color");
+
+    const grad = window.SettingsShared?.clockGradient?.(s) || s.clockGradient;
+    const hex = (v) => /^#[0-9a-f]{6}$/i.test(v || "");
+    const gradOn =
+      s.clockFill === "gradient" && grad && hex(grad.from) && hex(grad.to);
+    if (gradOn) {
+      root.setProperty(
+        "--clock-gradient",
+        `linear-gradient(${Number.isFinite(Number(grad.angle)) ? Number(grad.angle) : 90}deg, ${grad.from}, ${grad.to})`,
+      );
+    } else {
+      root.removeProperty("--clock-gradient");
+    }
+    document.body.classList.toggle("clock-gradient", !!gradOn);
+
+    const style = CLOCK_STYLES.includes(s.clockStyle) ? s.clockStyle : "classic";
+    CLOCK_STYLES.forEach((v) =>
+      document.body.classList.toggle(`clock-style-${v}`, v === style),
+    );
 
     const scale = Number.isFinite(s.clockScale)
       ? Math.min(130, Math.max(60, s.clockScale))
       : 100;
     root.setProperty("--clock-scale", String(scale / 100));
     const pct = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 100) / 100;
-    root.setProperty("--greeting-scale", String(pct(s.greetingScale, 70, 150)));
-    root.setProperty("--meta-scale", String(pct(s.metaScale, 70, 150)));
+    root.setProperty("--greeting-scale", String(pct(s.greetingScale, 28, 450)));
+    root.setProperty("--meta-scale", "1");
+    root.setProperty("--weather-scale", "1");
 
     [
       ["greetingColor", "--greeting-color", "has-greeting-color"],
-      ["metaColor", "--meta-color", "has-meta-color"],
+      ["clockColor", "--meta-color", "has-meta-color"],
+      ["dayColor", "--day-color", "has-day-color"],
+      ["dateColor", "--date-color", "has-date-color"],
+      ["weatherColor", "--weather-color", "has-weather-color"],
+      ["tasksColor", "--tasks-color", "has-tasks-color"],
     ].forEach(([key, prop, cls]) => {
-      const val = /^#[0-9a-f]{6}$/i.test(s[key] || "") ? s[key] : "";
+      const part = { greetingColor: "greeting", weatherColor: "weather" }[key];
+      const followsClock = part && (window.SettingsShared?.widgetFill(part, s) || "solid") === "clock";
+      const val = followsClock ? custom
+        : key === "clockColor" && s.clockFill === "accent" ? custom
+        : /^#[0-9a-f]{6}$/i.test(s[key] || "") ? (key === "tasksColor" ? s[key] : guard(s[key]))
+        : key === "tasksColor" ? ""
+        : ["greetingColor", "clockColor", "weatherColor"].includes(key) ? presetInk : "";
       if (val) root.setProperty(prop, val);
       else root.removeProperty(prop);
       document.body.classList.toggle(cls, !!val);
     });
 
+    ["greeting", "weather", "date"].forEach((part) => {
+      const fill = window.SettingsShared?.widgetFill(part, s) || "solid";
+      const follows = fill === "clock";
+      const gradient = window.SettingsShared?.widgetGradient(part, s);
+      const useGradient = (fill === "gradient" || (follows && gradOn)) && gradient && hex(gradient.from) && hex(gradient.to);
+      const color = follows ? custom : hex(s[`${part}Color`]) ? s[`${part}Color`] : part === "date" ? custom : presetInk;
+      if (color) root.setProperty(`--${part}-color`, color);
+      else root.removeProperty(`--${part}-color`);
+      if (useGradient) root.setProperty(`--${part}-gradient`, `linear-gradient(${Math.min(360, Math.max(0, Number(gradient.angle) || 0))}deg, ${gradient.from}, ${gradient.to})`);
+      else root.removeProperty(`--${part}-gradient`);
+      document.body.classList.toggle(`${part}-gradient`, !!useGradient);
+      document.body.classList.toggle(`${part}-solid`, fill === "solid");
+      document.body.classList.toggle(`${part}-follow-clock`, follows);
+    });
+
     watchClockSpacing();
     fitClockSpacing();
+
+    if (typeof HomeGrid !== "undefined") HomeGrid.reflow?.();
   }
 
   const inkCanvas = document.createElement("canvas").getContext("2d");
@@ -1061,6 +1205,7 @@ const WidgetsRenderer = (() => {
   function inkBands(el, sample) {
     const cs = getComputedStyle(el);
     inkCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    if ("letterSpacing" in inkCanvas) inkCanvas.letterSpacing = cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing;
     const m = inkCanvas.measureText(sample);
     const ascent = m.fontBoundingBoxAscent;
     const descent = m.fontBoundingBoxDescent;
@@ -1068,10 +1213,12 @@ const WidgetsRenderer = (() => {
     const lineHeight = parseFloat(cs.lineHeight);
     const line = Number.isFinite(lineHeight) ? lineHeight : ascent + descent;
     const baseline = (line - (ascent + descent)) / 2 + ascent;
-    const box = el.getBoundingClientRect().height || line;
+    const box = el.offsetHeight || line;
     return {
       top: Math.max(0, baseline - m.actualBoundingBoxAscent),
       bottom: Math.max(0, box - baseline - m.actualBoundingBoxDescent),
+      left: Math.max(0, -m.actualBoundingBoxLeft),
+      right: Math.max(0, m.width - m.actualBoundingBoxRight),
     };
   }
 
@@ -1085,11 +1232,24 @@ const WidgetsRenderer = (() => {
     if (clockInk) {
       clock.style.setProperty("--clock-ink-top", `${clockInk.top.toFixed(1)}px`);
       clock.style.setProperty("--clock-ink-bottom", `${clockInk.bottom.toFixed(1)}px`);
+      clock.style.setProperty("--clock-ink-left", `${clockInk.left.toFixed(1)}px`);
+      clock.style.setProperty("--clock-ink-right", `${clockInk.right.toFixed(1)}px`);
     }
 
     const greetInk = greeting ? inkBands(greeting, "H") : null;
     if (greetInk)
       clock.style.setProperty("--greeting-ink-top", `${greetInk.top.toFixed(1)}px`);
+
+    const meta = $("clockMeta");
+    const metaW = meta?.offsetWidth || 0;
+    const timeW = time.offsetWidth;
+    const digital = !document.body.classList.contains("clock-style-hands") && !document.body.classList.contains("clock-style-stacked");
+    if (!digital) clock.style.removeProperty("--meta-fit");
+    else if (metaW && timeW) {
+      const was = parseFloat(clock.style.getPropertyValue("--meta-fit")) || 1;
+      const fit = Math.min(1, timeW / (metaW / was));
+      if (Math.abs(fit - was) > 0.01) clock.style.setProperty("--meta-fit", fit.toFixed(3));
+    }
   }
 
   let clockSpacingWatched = false;
@@ -1099,7 +1259,7 @@ const WidgetsRenderer = (() => {
 
     if (typeof ResizeObserver === "function") {
       const observer = new ResizeObserver(() => fitClockSpacing());
-      [$("clockTime"), $("clockGreeting")].forEach((el) => el && observer.observe(el));
+      [$("clockTime"), $("clockGreeting"), $("clockMeta")].forEach((el) => el && observer.observe(el));
     }
     document.fonts?.addEventListener?.("loadingdone", fitClockSpacing);
   }
@@ -1117,6 +1277,7 @@ const WidgetsRenderer = (() => {
     attachCityPicker,
     searchWeb,
     engineName,
+    clockStyleOf,
   };
 })();
 
@@ -1151,27 +1312,9 @@ const WelcomeScreen = (() => {
     screen.hidden = false;
 
     const sync = () => {
-      button.disabled = false;
-      button.textContent = input.value.trim() ? "Continue" : "Skip";
-      button.append(chevron());
-    };
-    const chevron = () => {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("width", "15");
-      svg.setAttribute("height", "15");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("fill", "none");
-      svg.setAttribute("stroke", "currentColor");
-      svg.setAttribute("stroke-width", "2.5");
-      svg.setAttribute("stroke-linecap", "round");
-      svg.setAttribute("aria-hidden", "true");
-      const p = document.createElementNS(
-        "http://www.w3.org/2000/svg",
-        "polyline",
-      );
-      p.setAttribute("points", "9 18 15 12 9 6");
-      svg.appendChild(p);
-      return svg;
+      const named = !!input.value.trim();
+      button.textContent = named ? "Continue" : "Skip for now";
+      button.classList.toggle("is-skip", !named);
     };
 
     input.addEventListener("input", sync);

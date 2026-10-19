@@ -10,56 +10,108 @@
           <span class="help-item-title">${title}</span>
           ${kbd ? `<span class="help-kbd">${kbd}</span>` : ""}
         </div>
-        <div class="help-item-body">${body}</div>
+        ${body ? `<div class="help-item-body">${body}</div>` : ""}
       </div>`;
 
     return `
       <div class="st-container">
-
-        <div class="st-group-title">Save a page from anywhere</div>
-        <div class="st-card help-card">
-          ${item("Instant save", "Press the shortcut on any site and the page goes straight into your <b>Inbox</b> board. No popup appears. A green tick flashes on the toolbar icon so you know it saved.", "Alt+Shift+S")}
-          ${item("Right-click save", "Right-click any page or link and choose <b>Save to EshaalTab</b>.")}
-          ${item("Choose a board", "Click the EshaalTab toolbar icon when you want to choose where the current page is saved.")}
-          <div class="st-hint">You can rebind the shortcut at any time from <b>chrome://extensions/shortcuts</b>.</div>
+        <div class="st-card help-card help-tour">
+          <div class="help-tour-copy">
+            <div class="help-item-title">New here, or just updated?</div>
+            <div class="help-item-body">A one-minute tour of Home shows where everything is.</div>
+          </div>
+          <button type="button" class="st-action-btn primary" id="stTourBtn">Show me around</button>
         </div>
 
-        <div class="st-group-title">Boards and bookmarks</div>
+        <div class="st-group-title">Save pages</div>
         <div class="st-card help-card">
-          ${item("Add and organise", "Open the <b>Boards</b> tab, then use <b>+ Add link</b> or <b>+ Add board</b>. You can drag boards and links to rearrange them, including from one board to another.")}
-          ${item("Pin to Home", "Right-click any link on a board and choose <b>Pin to Home</b>. You can also click <b>Add pin</b> on the Home screen to create a link and pin it in one step. Home holds up to five pins, and each one opens with a single click.")}
-          ${item("Unpin", "Hover a pinned link on Home and click the small x, or right-click it. Either way you get an undo option.")}
-          ${item("Open all in tabs", "A board menu has <b>Open all in tabs</b>, which reopens every link in that board at once. This is handy for getting back to a saved session.")}
-          ${item("Reorder without dragging", "The same menu has <b>Move up</b> and <b>Move down</b> if you would rather not drag.")}
+          ${item("Save to Inbox", "Press the shortcut on any site.", "Alt+Shift+S")}
+          ${item("Right-click", "Choose <b>Save to EshaalTab</b> on a page or link.")}
+          ${item("Pick a board", "Click the EshaalTab toolbar icon.")}
         </div>
 
-        <div class="st-group-title">Quick search</div>
+        <div class="st-group-title">Boards and pins</div>
         <div class="st-card help-card">
-          ${item("Open the palette", "Search your <b>open tabs</b>, <b>bookmarks</b> and <b>history</b> together in one list. Use the arrow keys to move and Enter to open.", "Ctrl / ⌘ + K")}
-          ${item("Slash commands", "Type <b>/</b> to run a quick action: <b>/focus</b>, <b>/stash</b>, <b>/new</b>, <b>/notes</b>, <b>/mode</b>, <b>/wall</b>, <b>/import</b>, <b>/settings</b>.")}
-          ${item("Stash your tabs", "<b>/stash</b> moves every open tab into a new board and closes them, which clears a crowded window in one step.")}
+          ${item("Add", "<b>+ Add link</b> or <b>+ Add board</b> on the Boards page. Drag to reorder.")}
+          ${item("Pin to Home", "Right-click a link and choose <b>Pin to Home</b>. Up to 8.")}
+          ${item("Open all", "Board menu → <b>Open all in tabs</b>.")}
         </div>
 
-        <div class="st-group-title">Focus, notes and tasks</div>
-        <div class="st-card help-card">
-          ${item("Pomodoro timer", "Click the timer icon on Home, or type <b>/focus</b>, to start a session. Choose a preset or use the wheel for a custom duration, switching between hour/minute and minute/second entry when needed. Space starts and pauses it, R resets it, and finished sessions are counted for the day.")}
-          ${item("Notes and tasks", "The <b>Notes</b> tab is a scratchpad that saves as you type, and you can export it as a .txt file. Tasks live in your notes now: the checklist button in the note toolbar turns lines into tick boxes, and clicking a box marks it done.")}
+        <details class="help-shortcuts">
+          <summary class="st-group-title">Keyboard shortcuts</summary>
+          <p class="st-hint">On a Mac, use ⌘ instead of Ctrl.</p>
+          <div class="help-keys-grid">
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Everywhere</div>
+          ${item("Quick search", "", "Ctrl K")}
+          ${item("Go to Home, Boards, Notes", "", "Ctrl 1 / 2 / 3")}
+          ${item("Save the page you're on", "", "Alt Shift S")}
+          ${item("Close a dialog or menu", "", "Esc")}
         </div>
 
-        <div class="st-group-title">Make it yours</div>
-        <div class="st-card help-card">
-          ${item("Quick Settings", "Control Home visibility, choose a preset, set Light, Dark or System mode, and add a wallpaper by upload or URL. Fresh installs begin with one AI Tools board - ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek and more.")}
-          ${item("Customize", "Adjust wallpaper fit and position, interface strength, fonts, clock and text appearance, search engines, weather and other detailed controls. Performance mode reduces motion and visual effects on slower devices.")}
-          ${item("Accent colours", "The accent colours buttons, highlights and the tint behind your boards. Reset it any time to follow your base colour again.")}
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Quick search</div>
+          ${item("Move through results", "", "↑ ↓")}
+          ${item("Jump 5 results", "", "PgUp PgDn")}
+          ${item("First or last result", "", "Ctrl Home / End")}
+          ${item("Open", "", "Enter")}
+          ${item("Open in a new tab", "", "Ctrl Enter")}
+          ${item("Commands", "", "/")}
         </div>
 
-        <div class="st-group-title">Your data</div>
-        <div class="st-card help-card">
-          ${item("Backup and restore", "In <b>Privacy &amp; data</b> you can export a full JSON backup, including locally stored wallpapers, restore one, or import bookmarks from Chrome or from a CSV or JSON file. Duplicate cleanup keeps the first copy of a repeated URL.")}
-          ${item("What leaves your browser", "Your boards and notes stay on your device. There is no EshaalTab account, analytics service or server. A search is sent only when you submit it to your chosen search or AI provider. A wallpaper URL contacts that site when you add it. <b>Load icons from the web</b> is off by default and contacts Google and DuckDuckGo when enabled. Weather contacts Open-Meteo after you set a city.")}
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Notes</div>
+          ${item("Bold, italic, underline", "", "Ctrl B / I / U")}
+          ${item("Save now", "", "Ctrl S")}
+          ${item("Indent a list item", "", "Tab")}
+          ${item("Outdent", "", "Shift Tab")}
+          ${item("Earlier versions of a note", "", "Alt Shift ↑ / ↓")}
+          ${item("Open a link", "", "Ctrl click")}
+          ${item("Switch Notes, Tasks, Clipboard", "", "← →")}
+          ${item("Move through the list", "", "↑ ↓")}
+          ${item("Delete the selected note", "", "Delete")}
         </div>
+
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Calendar</div>
+          ${item("Move between days", "", "Arrow keys")}
+          ${item("New task on that day", "", "Enter")}
+        </div>
+
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Focus timer</div>
+          ${item("Start or pause", "", "Space")}
+          ${item("Reset", "", "R")}
+        </div>
+
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Arrange Home</div>
+          ${item("Move", "", "Arrow keys")}
+          ${item("Resize", "", "Shift arrows")}
+          ${item("Rotate or scale", "", "R / S")}
+          ${item("Undo, redo", "", "Ctrl Z / Ctrl Y")}
+          ${item("Select several", "", "Shift click")}
+          ${item("Keep to one direction", "", "Shift drag")}
+          ${item("Resize from the centre", "", "Alt resize")}
+          ${item("Snap to the grid", "", "Ctrl drag")}
+          ${item("Move without guides", "", "Alt drag")}
+          ${item("Hide the widget", "", "Delete")}
+          ${item("Finish", "", "Enter")}
+        </div>
+
+          </div>
+        </details>
       </div>`;
   }
 
-  S.registerTab("help", { render: () => renderHelp(), bind: () => {} });
+  S.registerTab("help", {
+    render: () => renderHelp(),
+    bind: () => {
+      const hints = [...document.querySelectorAll(".help-kbd")].filter((el) => /^Alt.?Shift.?S$/.test(el.textContent.trim()));
+      const api = typeof chrome !== "undefined" ? chrome : null;
+      api?.commands?.getAll?.((cmds) => {
+        const save = (cmds || []).find((c) => c.name === "save-current-tab");
+        if (!save) return;
+        hints.forEach((hint) => (hint.textContent = save.shortcut || "Not set: choose one at chrome://extensions/shortcuts"));
+      });
+      $("stTourBtn")?.addEventListener("click", () => {
+        S.closeSideSheet?.();
+        setTimeout(() => Tour.start(), 250);
+      });
+    },
+  });
 })();

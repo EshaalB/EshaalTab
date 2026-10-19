@@ -86,14 +86,6 @@
   font-display: swap;
   src: url("../fonts/orbitron-700.woff2") format("woff2");
 }
-@font-face {
-  font-family: "Orbitron";
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-  src: url("../fonts/orbitron-800.woff2") format("woff2");
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -102,17 +94,8 @@
 
 body {
   color: var(--text);
-  font-family: var(
-    --font-app,
-    "Inter",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    Arial,
-    sans-serif
-  );
+  --font-default: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font-app, var(--font-default));
   min-height: 100vh;
   background: var(--page-bg);
   overflow: hidden;
@@ -143,6 +126,12 @@ body.font-handwriting .sr-sub {
   font-style: normal;
 }
 
+:where(#homeView .et-grid-stage) > .et-grid-item {
+  font-family: var(--font-default);
+  letter-spacing: normal;
+  font-weight: normal;
+}
+
 :focus {
   outline: none;
 }
@@ -159,7 +148,7 @@ body.font-handwriting .sr-sub {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--text-dim) !important;
+  color: color-mix(in srgb, currentColor 45%, transparent) !important;
   font-weight: 400 !important;
   opacity: 1 !important;
   text-shadow: none !important;
@@ -193,7 +182,7 @@ textarea::placeholder {
 }
 
 :root {
-  --shadow-tint: color-mix(in srgb, var(--accent-color, #6366f1) 22%, #020617);
+  --shadow-tint: color-mix(in srgb, var(--accent-color) 22%, #020617);
   --shadow-contact: color-mix(in srgb, var(--shadow-tint) 14%, transparent);
   --shadow-ambient: color-mix(in srgb, var(--shadow-tint) 22%, transparent);
 
@@ -224,7 +213,7 @@ textarea::placeholder {
 
   --accent-fill: var(--accent-color);
 
-  --board-rgb: 255, 255, 255;
+  --board-rgb: 20, 27, 40;
   --board-opacity: 0.08;
   --board-border: transparent;
   --board-text: rgba(255, 255, 255, 0.9);
@@ -233,10 +222,10 @@ textarea::placeholder {
   --board-text-hover: #fff;
   --board-hover-bg: rgba(255, 255, 255, 0.06);
 
-  --surface: rgba(255, 255, 255, 0.06);
+  --surface: rgba(148, 163, 184, 0.07);
   --surface-card: rgba(var(--board-rgb), var(--board-opacity, 0.08));
-  --surface-2: rgba(255, 255, 255, 0.09);
-  --surface-3: rgba(255, 255, 255, 0.14);
+  --surface-2: rgba(148, 163, 184, 0.1);
+  --surface-3: rgba(148, 163, 184, 0.16);
 
   --topbar-opacity: var(--board-opacity, 0.08);
   --notes-opacity: var(--board-opacity, 0.08);
@@ -245,15 +234,15 @@ textarea::placeholder {
   --surface-notes: rgba(var(--board-rgb), var(--notes-opacity));
   --surface-search: rgba(var(--board-rgb), var(--search-opacity));
 
-  --text: rgba(255, 255, 255, 0.95);
-  --text-dim: rgba(255, 255, 255, 0.86);
-  --text-faint: rgba(255, 255, 255, 0.35);
-  --border-soft: rgba(255, 255, 255, 0.12);
-  --border-strong: rgba(255, 255, 255, 0.22);
+  --text: rgba(241, 245, 249, 0.94);
+  --text-dim: rgba(203, 213, 225, 0.78);
+  --text-faint: rgba(148, 163, 184, 0.6);
+  --border-soft: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.26);
   --track: rgba(255, 255, 255, 0.18);
 
 
-  --surface-base: #090a0f;
+  --surface-base: #0b0f17;
 
   --search-surface: color-mix(
     in srgb,
@@ -263,16 +252,16 @@ textarea::placeholder {
   --search-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
   --search-shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.3);
 
-  --surface-panel: rgba(255, 255, 255, 0.05);
-  --surface-panel-2: rgba(255, 255, 255, 0.08);
+  --surface-panel: rgba(148, 163, 184, 0.06);
+  --surface-panel-2: rgba(148, 163, 184, 0.1);
   --border-tactile: 1px solid var(--border-soft);
 
-  --panel-rgb: 17, 19, 24;
+  --panel-rgb: 15, 20, 30;
   --panel-opacity: 1;
   --panel: rgba(var(--panel-rgb), var(--panel-opacity));
   --panel-solid: rgb(var(--panel-rgb));
-  --panel-border: rgba(255, 255, 255, 0.1);
-  --panel-hover: rgba(255, 255, 255, 0.06);
+  --panel-border: rgba(148, 163, 184, 0.12);
+  --panel-hover: rgba(148, 163, 184, 0.1);
 
   --menu-bg: var(--panel-solid);
   --menu-border: var(--panel-border);
@@ -281,14 +270,14 @@ textarea::placeholder {
 
   --knob: #ffffff;
 
-  --font-display: "Bricolage Grotesque", var(--font-app, Inter), system-ui, sans-serif;
+  --font-display: "Akzidenz-Grotesk Pro", "Akzidenz-Grotesk", "Akzidenz Grotesk", "AkzidenzGrotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --menu-active-bg: color-mix(in srgb, var(--accent-color) 18%, transparent);
   --menu-active-ink: var(--accent-ink, var(--accent-color));
 
   --scrim: rgba(0, 0, 0, 0.65);
 
-  --page-bg: #090a0f;
+  --page-bg: #0b0f17;
 
 
   --danger: #dc2626;
@@ -344,6 +333,7 @@ textarea::placeholder {
   --warning-text: #fbbf24;
 
   --z-raised: 10;
+  --z-arrange: 40;
   --z-sticky: 100;
   --z-topbar: 200;
   --z-dropdown: 300;
@@ -386,7 +376,7 @@ textarea {
 }
 
 body.theme-light {
-  --shadow-tint: color-mix(in srgb, var(--accent-color, #6366f1) 25%, #0f172a);
+  --shadow-tint: color-mix(in srgb, var(--accent-color) 25%, #0f172a);
   --shadow-contact: color-mix(in srgb, var(--shadow-tint) 7%, transparent);
   --shadow-ambient: color-mix(in srgb, var(--shadow-tint) 14%, transparent);
 
@@ -434,7 +424,6 @@ body.theme-light {
   --track: rgba(0, 0, 0, 0.2);
 
   --panel-rgb: 255, 255, 255;
-  --panel-opacity: 1;
   --panel: rgba(var(--panel-rgb), var(--panel-opacity));
   --panel-solid: rgb(var(--panel-rgb));
   --panel-border: rgba(0, 0, 0, 0.12);

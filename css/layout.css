@@ -48,12 +48,6 @@ body:is(.view-boards, .view-notes) #photo-bg::after {
   opacity: 1;
 }
 
-body.wp-baked #photo-bg::after {
-  background-image: var(--wp-page-img);
-  filter: none;
-  transform: none;
-}
-
 body:is(.view-boards, .view-notes) #video-bg.active {
   --wp-layer-scale: var(--wp-page-scale, 1.04);
   filter: blur(var(--wp-page-blur, 8px));
@@ -248,8 +242,8 @@ body.loaded .app {
 }
 
 .et-topbar-btn {
-  width: calc(44px * var(--ui-scale));
-  height: calc(44px * var(--ui-scale));
+  width: calc(40px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
   border-radius: var(--r-md);
   display: flex;
   align-items: center;
@@ -279,8 +273,8 @@ body.theme-light .et-topbar-btn {
 }
 
 .et-topbar-btn svg {
-  width: calc(27px * var(--ui-scale));
-  height: calc(27px * var(--ui-scale));
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
   stroke-width: 2px;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -295,8 +289,9 @@ body.theme-light .et-topbar-btn {
   transform: scale(0.9);
 }
 
-.et-main-tab {
-  min-height: calc(44px * var(--ui-scale));
+.et-main-tab,
+.et-topbar-link {
+  min-height: calc(40px * var(--ui-scale));
   padding: 6px calc(13px * var(--ui-scale));
   border: none;
   background: transparent;
@@ -313,23 +308,29 @@ body.theme-light .et-topbar-btn {
   justify-content: center;
   position: relative;
   white-space: nowrap;
+  text-decoration: none;
 }
 
-.et-main-tab:hover {
+.et-main-tab:hover,
+.et-topbar-link:hover {
   color: var(--accent-ink, var(--accent-color));
   background: none;
 }
 
-.et-main-tab:not(.active) {
+.et-main-tab:not(.active),
+.et-topbar-link {
   opacity: 0.88;
 }
 
-body.solid-mode .et-main-tab:not(.active) {
+body.solid-mode .et-main-tab:not(.active),
+body.solid-mode .et-topbar-link {
   opacity: 1;
 }
 
 .et-main-tab:not(.active):hover,
-.et-main-tab:not(.active):focus-visible {
+.et-main-tab:not(.active):focus-visible,
+.et-topbar-link:hover,
+.et-topbar-link:focus-visible {
   opacity: 1;
 }
 
@@ -383,16 +384,19 @@ body.wallpaper-mode .et-main-tab.active:hover {
   color: var(--wp-ink, #fff) !important;
 }
 
-body.wallpaper-mode .et-main-tab:hover {
+body.wallpaper-mode .et-main-tab:hover,
+body.wallpaper-mode .et-topbar-link:hover {
   color: var(--wp-ink, #fff) !important;
   background: rgba(var(--wp-ink-rgb, 255, 255, 255), 0.12);
 }
 
-body.theme-light .et-main-tab:not(.active) {
+body.theme-light .et-main-tab:not(.active),
+body.theme-light .et-topbar-link {
   color: var(--text-dim, #475569);
 }
 
-body.theme-light .et-main-tab:not(.active):hover {
+body.theme-light .et-main-tab:not(.active):hover,
+body.theme-light .et-topbar-link:hover {
   color: var(--text, #0f172a) !important;
   background: none !important;
 }
@@ -417,16 +421,19 @@ body.theme-light .et-main-tab:not(.active):hover {
 
 .et-welcome {
   position: fixed;
-  inset: 0;
+  left: 50%;
+  bottom: 28px;
   z-index: var(--z-overlay);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-6);
-
-  background: rgba(8, 10, 14, 0.82);
-  backdrop-filter: blur(24px) saturate(115%);
-  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, calc(100vw - 32px));
+  padding: 16px 16px 16px 20px;
+  border-radius: var(--r-lg);
+  background: var(--menu-bg);
+  color: var(--text);
+  box-shadow: var(--e3);
+  transform: translateX(-50%);
   animation: et-welcome-in var(--dur-3) var(--ease-out) both;
 }
 
@@ -437,105 +444,87 @@ body.theme-light .et-main-tab:not(.active):hover {
 @keyframes et-welcome-in {
   from {
     opacity: 0;
+    transform: translate(-50%, 12px);
   }
 }
 
-.et-welcome-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  width: min(560px, 100%);
-  gap: var(--sp-3);
-}
-
-.et-welcome-mark {
-  border-radius: 50%;
-  margin-bottom: var(--sp-6);
-  box-shadow: 0 6px 24px -8px rgba(0, 0, 0, 0.5);
-}
-
 .et-welcome-title {
-  font-family: var(--font-display);
   margin: 0;
-  font-size: clamp(28px, 4vw, 46px);
+  font-family: var(--font-display);
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  color: #fff;
-  text-wrap: balance;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.et-welcome-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .et-welcome-input {
-  width: min(420px, 100%);
-  margin-top: var(--sp-4);
-  padding: var(--sp-2) var(--sp-2) var(--sp-3);
-  border: none;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.85);
-  border-radius: 0;
-  background: none;
-  color: #fff;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text);
   font-family: inherit;
-  font-size: clamp(24px, 3vw, 36px);
+  font-size: 15px;
   font-weight: 500;
-  text-align: center;
-  caret-color: #fff;
   transition: border-color var(--dur-2) var(--ease-out);
 }
 
 .et-welcome-input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--text-faint);
 }
 
 .et-welcome-input:focus {
-  border-bottom-color: #fff;
-}
-
-.et-welcome-hint {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.82);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+  outline: none;
+  border-color: var(--accent-color);
 }
 
 .et-welcome-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: var(--sp-5);
-  padding: 11px 22px;
+  flex: none;
+  height: 40px;
+  padding: 0 18px;
   border: none;
   border-radius: var(--r-pill);
-  background: #fff;
-  color: #111;
+  background: var(--accent-color);
+  color: #fff;
   font-family: inherit;
-  font-size: var(--fs-sm);
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition:
-    transform var(--dur-1) var(--ease-out),
-    opacity var(--dur-1) var(--ease-out);
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 
-.et-welcome-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-  transform: none;
+.et-welcome-btn.is-skip {
+  background: transparent;
+  color: var(--text-dim);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+}
+
+.et-welcome-btn.is-skip:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .et-welcome-btn:focus-visible,
 .et-welcome-input:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .et-welcome,
-  .et-welcome-btn:hover {
+  .et-welcome {
     animation: none;
-    transform: none;
   }
 }
 
@@ -603,33 +592,6 @@ body.performance-mode .app::before {
   justify-content: center;
   gap: var(--sp-4);
   flex-wrap: wrap;
-}
-
-@keyframes et-home-zoom {
-  from {
-    opacity: 0;
-    transform: scale(0.965);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-body.home-intro .et-home-center {
-  transform-origin: 50% 42%;
-  animation: et-home-zoom 150ms var(--ease-out) backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @keyframes et-home-zoom {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
 }
 
 body.performance-mode .et-home-center {
@@ -739,7 +701,6 @@ body.wallpaper-mode.widgets-plate .et-home-todos {
 body.wallpaper-mode .et-home-todo-text {
   opacity: 1;
 }
-
 
 html.is-lite body.wallpaper-mode .et-home-todos,
 body.performance-mode.wallpaper-mode .et-home-todos {
@@ -907,31 +868,6 @@ body.clock-pos-center .et-home-time{
   justify-content: center;
 }
 
-body.clock-pos-fixed .et-home-clock {
-  position: fixed;
-  inset: auto;
-  z-index: 10;
-  max-width: min(46vw, 520px);
-  padding: 0;
-  margin: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  --clock-size: clamp(60px, 10vw, calc(160px * var(--ui-scale)));
-}
-
-body.clock-pos-fixed .clock-digits,
-body.clock-pos-fixed .clock-ampm {
-  color: var(--clock-color, var(--text));
-}
-
-body.clock-pos-fixed .et-home-greeting {
-  font-size: clamp(17px, 1.7vw, 23px);
-  font-weight: 600;
-  color: var(--text);
-  opacity: 0.95;
-}
-
 body:not(.view-home) .et-home-clock {
   display: none;
 }
@@ -966,134 +902,6 @@ body.wallpaper-mode .et-home-meta {
       rgba(var(--wp-shadow-rgb, 0, 0, 0), calc(var(--wp-shadow-opacity, 0.6) * 0.5));
 }
 
-body.clock-pos-top-left .et-home-meta,
-body.clock-pos-bottom-left .et-home-meta {
-  justify-content: flex-start;
-}
-
-body.clock-pos-top-right .et-home-meta,
-body.clock-pos-bottom-right .et-home-meta {
-  justify-content: flex-end;
-}
-
-body.clock-pos-top-left .et-home-time,
-body.clock-pos-bottom-left .et-home-time {
-  margin-left: -0.06em;
-}
-
-body.clock-pos-top-right .et-home-time,
-body.clock-pos-bottom-right .et-home-time {
-  margin-right: -0.06em;
-}
-
-body.clock-pos-top-left .et-home-clock,
-body.clock-pos-bottom-left .et-home-clock {
-  left: var(--sp-4);
-  align-items: flex-start;
-  text-align: left;
-}
-
-body.clock-pos-top-left .et-home-greeting,
-body.clock-pos-top-left .et-home-time,
-body.clock-pos-bottom-left .et-home-greeting,
-body.clock-pos-bottom-left .et-home-time{
-  text-align: left;
-  justify-content: flex-start;
-}
-
-body.clock-pos-top-right .et-home-clock,
-body.clock-pos-bottom-right .et-home-clock {
-  right: var(--sp-4);
-  align-items: flex-end;
-  text-align: right;
-}
-
-body.clock-pos-top-right .et-home-greeting,
-body.clock-pos-top-right .et-home-time,
-body.clock-pos-bottom-right .et-home-greeting,
-body.clock-pos-bottom-right .et-home-time{
-  text-align: right;
-  justify-content: flex-end;
-}
-
-body.clock-pos-top-left .et-top-left {
-  position: fixed;
-  bottom: 15px;
-  left: var(--sp-4);
-  z-index: var(--z-topbar);
-  padding: 0;
-  margin: 0;
-}
-
-body.clock-pos-top-right .et-top-right {
-  position: fixed;
-  bottom: 15px;
-  right: var(--sp-4);
-  z-index: var(--z-topbar);
-  padding: 0;
-  margin: 0;
-}
-
-body.clock-pos-top-left .et-view,
-body.clock-pos-top-right .et-view {
-  padding-bottom: calc(15px + 44px);
-}
-
-body.clock-pos-top-left .et-home-clock {
-  top: 15px;
-  left: var(--sp-4);
-}
-
-body.clock-pos-top-right .et-home-clock {
-  top: 15px;
-  right: var(--sp-4);
-}
-
-body.clock-pos-bottom-left .et-home-clock,
-body.clock-pos-bottom-right .et-home-clock {
-  bottom: 15px;
-}
-
-body.clock-pos-bottom-left .et-toast-container,
-body.clock-pos-bottom-right .et-toast-container {
-  bottom: calc(15px + 30px);
-}
-
-body.clock-pos-bottom-right .et-toast-container {
-  right: auto;
-  left: 15px;
-  align-items: flex-start;
-}
-
-@media (max-width: 900px) {
-  body.clock-pos-fixed .et-home-clock {
-    position: relative;
-    inset: auto;
-    max-width: none;
-    align-items: center;
-    text-align: center;
-    margin: 0 auto;
-  }
-
-  body.clock-pos-fixed .et-home-greeting,
-  body.clock-pos-fixed .et-home-time,
-  body.clock-pos-top-left .et-top-left,
-  body.clock-pos-top-right .et-top-right {
-    position: static;
-    padding: 0;
-    margin: 0;
-  }
-
-  body.clock-pos-top-left .et-view,
-  body.clock-pos-top-right .et-view {
-    padding-bottom: 0;
-  }
-
-  body.clock-pos-bottom-right .et-toast-container {
-    bottom: var(--sp-6);
-  }
-}
-
 @supports (color: oklch(from red l max(c, 0.14) h)) {
   body.wallpaper-mode {
     --accent-on-wp: oklch(
@@ -1114,7 +922,9 @@ body.wallpaper-mode #navSearchBar {
 
 body.wallpaper-mode .et-main-tab,
 body.wallpaper-mode.theme-light .et-main-tab:not(.active),
-body.wallpaper-mode .et-main-tab:not(.active) {
+body.wallpaper-mode .et-main-tab:not(.active),
+body.wallpaper-mode .et-topbar-link,
+body.wallpaper-mode.theme-light .et-topbar-link {
   color: var(--wp-ink, #fff);
   text-shadow:
     0 1px 2px
@@ -1124,7 +934,8 @@ body.wallpaper-mode .et-main-tab:not(.active) {
 }
 
 body.solid-mode .et-main-tab,
-body.solid-mode .et-main-tab:not(.active) {
+body.solid-mode .et-main-tab:not(.active),
+body.solid-mode .et-topbar-link {
   color: var(--accent-ink, var(--text));
   text-shadow: none;
 }
@@ -1464,7 +1275,6 @@ body.wallpaper-mode.pins-plate .dock-pin:focus-visible .dock-pin-icon {
 }
 
 body.solid-mode .dock-pin-icon {
-  background: var(--pin-tile-bg, #ffffff);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 18%, transparent);
@@ -1534,7 +1344,7 @@ body.icon-duotone .dock-pin:focus-visible .dock-pin-fav {
 }
 
 body.wallpaper-mode.pins-plate .dock-pin-add .dock-pin-icon {
-  background: rgba(var(--plate-rgb), calc(var(--pins-opacity, 0.5) * 0.45)) !important;
+  background: rgba(var(--plate-rgb), calc(var(--pins-opacity, 0.5) * 0.45));
 }
 
 .dock-pin-add .dock-pin-icon {
@@ -1542,7 +1352,7 @@ body.wallpaper-mode.pins-plate .dock-pin-add .dock-pin-icon {
   border: 1.5px solid
     color-mix(
       in srgb,
-      var(--accent-on-wp, var(--accent-ink, #6366f1)) 72%,
+      var(--accent-on-wp, var(--accent-ink)) 72%,
       transparent
     ) !important;
   color: var(--accent-on-wp, var(--accent-ink, inherit)) !important;
@@ -1558,7 +1368,7 @@ body.wallpaper-mode.pins-plate .dock-pin-add .dock-pin-icon {
 .dock-pin-add:hover .dock-pin-icon {
   background: color-mix(
     in srgb,
-    var(--accent-ink, #6366f1) 20%,
+    var(--accent-ink) 20%,
     rgba(var(--wp-ink-rgb, 255, 255, 255), 0.14)
   ) !important;
   border-style: solid !important;
@@ -1577,12 +1387,13 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add .dock-pin-icon {
 body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
   background: color-mix(
     in srgb,
-    var(--accent-ink, #6366f1) 14%,
+    var(--accent-ink) 14%,
     rgba(15, 23, 42, 0.05)
   ) !important;
 }
 
-.dock-pin-add .dock-pin-icon svg {
+.dock-pin-add .dock-pin-icon svg,
+.dock-pin-boards .dock-pin-icon svg {
   width: calc(22px * var(--ui-scale));
   height: calc(22px * var(--ui-scale));
 }
@@ -1622,24 +1433,18 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
 }
 
 .toast-msg {
-  --toast-tone: var(--accent-color, #6366f1);
+  --toast-tone: var(--accent-color);
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: start;
   gap: var(--sp-3);
   width: 100%;
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  position: relative;
+  overflow: hidden;
+  padding: 14px var(--sp-3) 14px calc(var(--sp-4) + 4px);
   border-radius: var(--r-md);
-
-  background:
-    linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--toast-tone) 12%, transparent),
-      transparent 62%
-    ),
-    var(--panel-solid, var(--panel));
-  border: 1px solid
-    color-mix(in srgb, var(--toast-tone) 22%, var(--panel-border));
+  background: var(--panel-solid, var(--panel));
+  border: 1px solid var(--panel-border, var(--border-soft));
   color: var(--text);
   font-size: var(--fs-sm);
   box-shadow: var(--e2);
@@ -1652,22 +1457,26 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
     opacity var(--dur-2) var(--ease-out);
 }
 
+.toast-msg::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 4px;
+  background: var(--toast-tone);
+}
+
 .toast-msg.is-exiting {
   transform: translateY(6px);
   opacity: 0;
-}
-
-.toast-msg.has-progress {
-  position: relative;
-  overflow: hidden;
 }
 
 .toast-progress {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 3px;
-  background: var(--toast-tone);
+  height: 2px;
+  background: color-mix(in srgb, var(--toast-tone) 55%, transparent);
   transform-origin: left center;
   animation: toast-life var(--toast-life, 3000ms) linear forwards;
   pointer-events: none;
@@ -1697,7 +1506,7 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
 }
 .toast-msg.info,
 .toast-msg.loading {
-  --toast-tone: var(--accent-color, #6366f1);
+  --toast-tone: var(--accent-ink, var(--accent-color));
 }
 
 .toast-icon {
@@ -1705,17 +1514,17 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  margin-top: 1px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--r-pill);
-  background: var(--toast-tone);
-  color: #fff;
+  background: color-mix(in srgb, var(--toast-tone) 16%, transparent);
+  color: var(--toast-tone);
 }
 
 .toast-icon svg {
   width: 14px;
   height: 14px;
+  stroke-width: 2.6;
 }
 
 .toast-msg.loading .toast-icon svg {
@@ -1768,7 +1577,9 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
 }
 
 .toast-msg .toast-action-btn {
-  color: var(--toast-tone);
+  color: var(--accent-ink, var(--text));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .toast-msg .toast-dismiss-btn {
@@ -1906,22 +1717,10 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
     padding: 12px;
   }
 
-  .et-notes-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    max-width: 100%;
-    height: auto;
-    min-height: 100%;
-  }
-
   .et-notes-notepad-col {
     min-height: min(560px, max(280px, calc(100dvh - 220px)));
   }
 
-  .et-notes-clipboard-col {
-    min-height: 0;
-    max-height: min(300px, 40dvh);
-  }
 }
 
 @media (min-width: 561px) and (max-width: 768px) {
@@ -1950,7 +1749,8 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
     height: 34px;
   }
 
-  .et-main-tab {
+  .et-main-tab,
+  .et-topbar-link {
     padding: 6px 12px;
   }
   .et-home-clock {
@@ -2030,8 +1830,8 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
   }
 
   .et-topbar-btn svg {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
   }
 
   .et-main-tabs,
@@ -2043,9 +1843,13 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
 
   .et-main-tab {
     flex: 1;
+    text-align: center;
+  }
+
+  .et-main-tab,
+  .et-topbar-link {
     min-height: 44px;
     padding: 6px 8px;
-    text-align: center;
   }
 
   .et-view-home.active {
@@ -2092,10 +1896,6 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
     min-height: min(480px, calc(100dvh - 200px));
   }
 
-  .et-notes-clipboard-col {
-    min-height: 0;
-    max-height: min(260px, 38dvh);
-  }
 }
 
 @media (max-width: 360px) {
@@ -2106,41 +1906,13 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
     width: 40px;
     height: 40px;
   }
-  .et-main-tab {
+  .et-main-tab,
+  .et-topbar-link {
     font-size: 12px;
   }
   .et-home-greeting {
     font-size: var(--fs-sm);
   }
-}
-
-.et-top-right #topSettingsBtn {
-  width: calc(44px * var(--ui-scale));
-  height: calc(44px * var(--ui-scale));
-  margin-left: calc(var(--sp-3) * var(--ui-scale));
-  border: none;
-  box-shadow: none;
-  position: relative;
-}
-
-.et-top-right #topSettingsBtn::before {
-  content: "";
-  position: absolute;
-  left: calc((var(--sp-3) * var(--ui-scale) / 2) * -1 - 0.5px);
-  top: 50%;
-  width: 1px;
-  height: calc(20px * var(--ui-scale));
-  transform: translateY(-50%);
-  background: var(--border-soft);
-}
-
-.et-top-right #topSettingsBtn svg {
-  width: calc(27px * var(--ui-scale));
-  height: calc(27px * var(--ui-scale));
-}
-
-body.wallpaper-mode .et-top-right #topSettingsBtn::before {
-  background: rgba(var(--wp-ink-rgb, 255, 255, 255), 0.22);
 }
 
 body.wallpaper-mode.theme-light {
@@ -2149,19 +1921,18 @@ body.wallpaper-mode.theme-light {
 }
 
 body.wallpaper-mode .et-top-left,
-body.wallpaper-mode .et-main-tabs,
-body.wallpaper-mode .et-top-right {
+body.wallpaper-mode .et-main-tabs {
   padding: 0;
   border-radius: var(--r-pill);
 }
 
-body.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-right) :is(.et-topbar-btn, .et-main-tab) {
+body.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-right) :is(.et-topbar-btn, .et-main-tab, .et-topbar-link) {
   border-radius: var(--r-pill);
 }
 
 body.wallpaper-mode.topbar-plate .et-top-left,
 body.wallpaper-mode.topbar-plate .et-main-tabs,
-body.wallpaper-mode.topbar-plate .et-top-right {
+body.wallpaper-mode.topbar-plate .et-topbar-link {
   background: rgba(var(--plate-rgb), calc(var(--topbar-opacity, 0.5) * 0.65));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -2175,22 +1946,21 @@ body.wallpaper-mode.topbar-plate .et-topbar-btn,
 body.wallpaper-mode.topbar-plate .et-topbar-btn svg,
 body.wallpaper-mode.topbar-plate .et-main-tab,
 body.wallpaper-mode.topbar-plate .et-main-tab:hover,
-body.wallpaper-mode.topbar-plate .et-main-tab.active:hover {
+body.wallpaper-mode.topbar-plate .et-main-tab.active:hover,
+body.wallpaper-mode.topbar-plate .et-topbar-link,
+body.wallpaper-mode.topbar-plate .et-topbar-link:hover {
   color: var(--plate-ink) !important;
   text-shadow: none;
 }
 
-body.wallpaper-mode.topbar-plate .et-main-tab:hover {
+body.wallpaper-mode.topbar-plate .et-main-tab:hover,
+body.wallpaper-mode.topbar-plate .et-topbar-link:hover {
   background: color-mix(in srgb, var(--plate-ink) 10%, transparent);
 }
 
 body.wallpaper-mode.topbar-plate .et-topbar-btn svg {
   stroke: var(--plate-ink);
   filter: none;
-}
-
-body.wallpaper-mode.topbar-plate .et-top-right #topSettingsBtn::before {
-  background: color-mix(in srgb, var(--plate-ink) 25%, transparent);
 }
 
 body.wallpaper-mode .dock-pin-icon {
@@ -2215,7 +1985,9 @@ body.wallpaper-mode .et-top-left:not(:has(> .et-topbar-btn:not([style*="none"]))
 }
 
 html.is-lite body.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-right),
-body.performance-mode.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-right) {
+body.performance-mode.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-right),
+html.is-lite body.wallpaper-mode .et-topbar-link,
+body.performance-mode.wallpaper-mode .et-topbar-link {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -2224,7 +1996,7 @@ body.performance-mode.wallpaper-mode :is(.et-top-left, .et-main-tabs, .et-top-ri
   margin-block: auto;
 }
 
-body.has-greeting-color #clockWidget .et-home-greeting {
+body.has-greeting-color :is(#clockWidget .et-home-greeting, #greetingWidget) {
   color: var(--greeting-color);
 }
 
@@ -2241,9 +2013,14 @@ body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline, .et-weat
     clamp(6px, var(--clock-size) * var(--clock-scale, 1) * 0.1, 22px) +
       var(--clock-ink-top, 0px)
   );
-  font-size: calc(clamp(12px, calc(var(--clock-size) * 0.13), 16px) * var(--meta-scale, 1));
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  justify-content: flex-start;
+  gap: 0.9em;
+  font-size: calc(
+    clamp(16px, calc(var(--clock-size) * 0.2), 28px) * var(--meta-scale, 1) *
+      var(--clock-scale, 1) * var(--meta-fit, 1)
+  );
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 #clockWidget .et-home-time {
@@ -2357,10 +2134,6 @@ body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline, .et-weat
   box-shadow: inset 0 -2px 0 var(--accent-color);
 }
 
-.et-todo-m-row.is-done {
-  opacity: 0;
-}
-
 .et-todo-m-grip {
   display: grid;
   place-items: center;
@@ -2436,70 +2209,6 @@ body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline, .et-weat
   padding: 16px;
   text-align: center;
   color: var(--text-dim);
-}
-
-body.pins-pos-left #homePinned,
-body.pins-pos-right #homePinned,
-body.pins-pos-bottom #homePinned {
-  position: absolute;
-  z-index: 5;
-  width: auto;
-  margin: 0;
-  flex-wrap: nowrap;
-  gap: calc(8px * var(--ui-scale));
-  animation: none !important;
-}
-
-body.pins-pos-left #homePinned,
-body.pins-pos-right #homePinned {
-  top: 50%;
-  flex-direction: column;
-  max-width: none;
-  max-height: calc(100% - 48px);
-  transform: translateY(-50%);
-}
-
-body.pins-pos-left #homePinned {
-  left: calc(20px * var(--ui-scale));
-}
-
-body.pins-pos-right #homePinned {
-  right: calc(20px * var(--ui-scale));
-}
-
-body.pins-pos-bottom #homePinned {
-  position: static;
-  left: auto;
-  bottom: auto;
-  transform: none;
-  max-width: min(100%, calc(100% - 24px));
-  margin-block: clamp(20px, 5.5vh, 64px) auto;
-}
-
-body.pins-pos-bottom .et-view-home.active {
-  padding-bottom: clamp(8px, 1.2vh, 18px);
-}
-
-body.pins-pos-bottom .et-view-home.active > .et-home-center {
-  margin-block: auto 0;
-}
-
-body:is(.pins-pos-left, .pins-pos-right) .dock-pin-icon {
-  width: calc(38px * var(--ui-scale));
-  height: calc(38px * var(--ui-scale));
-}
-
-body:is(.pins-pos-left, .pins-pos-right) .dock-pin-fav {
-  width: calc(19px * var(--ui-scale));
-  height: calc(19px * var(--ui-scale));
-}
-
-body:is(.pins-pos-left, .pins-pos-right) #homePinned {
-  gap: calc(6px * var(--ui-scale));
-}
-
-body:is(.pins-pos-left, .pins-pos-right) .dock-pin-label {
-  display: none;
 }
 
 body.solid-mode .et-wx [fill] {
@@ -2597,4 +2306,342 @@ html.is-lite body .et-view.active {
 
 html.is-lite body.home-intro .et-home-center {
   animation: none;
+}
+
+#clockWidget[data-align="center"] .et-home-meta {
+  justify-content: center;
+}
+
+#clockWidget[data-align="right"] .et-home-meta {
+  justify-content: flex-end;
+}
+
+body.has-greeting-font #greetingWidget {
+  font-family: var(--greeting-font);
+}
+
+body.has-weather-font .et-weather-inline {
+  font-family: var(--weather-font);
+}
+
+#clockWidget :is(.et-home-date, .et-weather-inline) {
+  font-weight: 700;
+  color: var(--clock-color, var(--text));
+}
+
+body.wallpaper-mode #clockWidget :is(.et-home-date, .et-weather-inline) {
+  color: var(--clock-color, var(--wp-ink, #ffffff));
+}
+
+.et-home-pinned > .dock-pin-boards {
+  margin-left: calc(8px * var(--ui-scale));
+}
+
+.dock-pin-boards .dock-pin-icon,
+body.solid-mode .dock-pin-boards .dock-pin-icon {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor calc(var(--pins-opacity, 0.5) * 90%), transparent);
+}
+
+body.icon-duotone:not(.wallpaper-mode) .dock-pin-wrap .dock-pin-icon {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+#homeDate .et-home-date {
+  display: block;
+  font-weight: 700;
+  font-size: calc(clamp(16px, calc(var(--clock-size) * 0.2), 28px) * var(--clock-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--clock-color, var(--text));
+}
+
+body.wallpaper-mode #homeDate .et-home-date {
+  color: var(--clock-color, var(--wp-ink, #ffffff));
+}
+
+body.has-meta-color #homeDate .et-home-date {
+  color: var(--meta-color);
+}
+
+#homeWeather .et-weather-inline {
+  font-size: calc(clamp(16px, calc(var(--clock-size) * 0.2), 28px) * var(--clock-scale, 1));
+  font-weight: 700;
+}
+
+.et-home-pinned > .dock-pin-add:not(:only-child) {
+  margin-left: calc(12px * var(--ui-scale));
+}
+
+.et-home-pinned.is-column > .dock-pin-boards {
+  margin-left: 0;
+  margin-top: calc(8px * var(--ui-scale));
+}
+
+.et-home-pinned.is-column > .dock-pin-add:not(:only-child) {
+  left: 50%;
+  top: 100%;
+  margin-left: 0;
+  margin-top: calc(12px * var(--ui-scale));
+  transform: translateX(-50%);
+}
+
+.et-home-pinned:is(.has-fixed-cols, .has-fixed-rows) > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  transform: none;
+  justify-self: center;
+  align-self: center;
+}
+
+.et-home-pinned:is(.has-fixed-cols, .has-fixed-rows) > .dock-pin-add:not(:only-child) {
+  opacity: 0.6;
+}
+
+body.shadow-clock-off :is(#clockTime, #clockTime *) {
+  text-shadow: none !important;
+}
+
+body.shadow-clock-soft :is(#clockTime, #clockTime *) {
+  text-shadow:
+    0 1px 2px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22),
+    0 2px 12px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22) !important;
+}
+
+body.shadow-clock-strong :is(#clockTime, #clockTime *) {
+  text-shadow:
+    0 2px 4px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.5),
+    0 4px 24px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.45) !important;
+}
+
+body.shadow-greeting-off :is(#greetingWidget, #greetingWidget *) {
+  text-shadow: none !important;
+}
+
+body.shadow-greeting-soft :is(#greetingWidget, #greetingWidget *) {
+  text-shadow:
+    0 1px 2px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22),
+    0 2px 12px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22) !important;
+}
+
+body.shadow-greeting-strong :is(#greetingWidget, #greetingWidget *) {
+  text-shadow:
+    0 2px 4px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.5),
+    0 4px 24px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.45) !important;
+}
+
+body.shadow-date-off :is(#clockDate) {
+  text-shadow: none !important;
+}
+
+body.shadow-date-soft :is(#clockDate) {
+  text-shadow:
+    0 1px 2px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22),
+    0 2px 12px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22) !important;
+}
+
+body.shadow-date-strong :is(#clockDate) {
+  text-shadow:
+    0 2px 4px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.5),
+    0 4px 24px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.45) !important;
+}
+
+body.shadow-weather-off :is(.et-weather-inline, .et-weather-inline *) {
+  text-shadow: none !important;
+}
+
+body.shadow-weather-soft :is(.et-weather-inline, .et-weather-inline *) {
+  text-shadow:
+    0 1px 2px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22),
+    0 2px 12px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22) !important;
+}
+
+body.shadow-weather-strong :is(.et-weather-inline, .et-weather-inline *) {
+  text-shadow:
+    0 2px 4px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.5),
+    0 4px 24px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.45) !important;
+}
+
+body:is(.clock-style-hands, .clock-style-stacked) #clockWidget .et-home-time {
+  margin-block: 0 !important;
+}
+
+html.home-compact .et-view-home.active {
+  justify-content: safe center;
+}
+
+body.has-tasks-color #homeTodos {
+  color: var(--tasks-color);
+}
+
+body.has-tasks-font #homeTodos {
+  font-family: var(--tasks-font);
+}
+
+body.shadow-tasks-off :is(#homeTodos, #homeTodos *) {
+  text-shadow: none !important;
+}
+
+body.shadow-tasks-soft :is(#homeTodos, #homeTodos *) {
+  text-shadow:
+    0 1px 2px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22),
+    0 2px 12px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.22) !important;
+}
+
+body.shadow-tasks-strong :is(#homeTodos, #homeTodos *) {
+  text-shadow:
+    0 2px 4px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.5),
+    0 4px 24px rgba(var(--wp-shadow-rgb, 0, 0, 0), 0.45) !important;
+}
+
+.et-weather-inline:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+  border-radius: var(--r-xs);
+}
+
+.et-weather-empty {
+  font-weight: 400;
+  opacity: 0.72;
+}
+
+.et-weather-inline:hover .et-weather-empty {
+  opacity: 1;
+}
+
+.et-home-pinned > .dock-pin-add:not(:only-child) {
+  position: relative;
+  left: auto;
+  top: auto;
+  margin: 0;
+  transform: none;
+}
+
+.et-home-pinned > .dock-pin-add:not(:only-child):hover,
+.et-home-pinned > .dock-pin-add:focus-visible {
+  opacity: 1;
+}
+
+body.wallpaper-mode .dock-pin-wrap .dock-pin-icon {
+  background: rgba(var(--plate-rgb, 0, 0, 0), calc(var(--pins-opacity, 0.5) * 0.65));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff calc(var(--pins-opacity, 0.5) * 28%), transparent);
+}
+
+.dock-pin {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dock-pin-label {
+  max-width: 72px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--wp-ink, var(--text));
+  text-align: center;
+}
+
+#weatherWidget {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+}
+
+#weatherWidget svg.et-wx {
+  width: 1.05em;
+  height: 1.05em;
+  overflow: visible;
+}
+
+.et-wx :is(path, circle, g) {
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.7px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.et-wx g {
+  stroke-width: 1.85px;
+}
+
+.et-home-pinned.has-titles {
+  align-items: flex-start;
+  row-gap: calc(10px * var(--ui-scale));
+}
+
+.et-home-pinned.has-titles > .dock-pin-wrap {
+  height: auto;
+}
+
+.et-home-pinned.has-titles .dock-pin {
+  display: flex;
+  height: auto;
+}
+
+.et-home-pinned.has-titles .dock-pin-icon {
+  flex-shrink: 0;
+}
+
+.et-home-pinned.has-titles > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
+  align-self: start;
+}
+
+.et-home-pinned.has-titles > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
+  height: calc(52px * var(--ui-scale));
+}
+
+body.wallpaper-mode {
+  --accent-on-wp: var(--accent-wp);
+}
+
+html body #homeView .clock-ampm {
+  font-size: 0.2em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+
+body.weather-style-stacked #weatherWidget {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-items: center;
+  column-gap: 0.28em;
+  row-gap: 0.05em;
+}
+
+body.weather-style-stacked #weatherWidget > svg.et-wx {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+body.weather-style-stacked #weatherWidget > span:not(.et-wx-city) {
+  font-size: 1.35em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+body.weather-style-stacked #weatherWidget > .et-wx-city {
+  grid-column: 1 / -1;
+  font-size: 0.72em;
+  line-height: 1.2;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+html:not(.home-compact) #homeView #clockTime {
+  position: relative;
+}
+
+html:not(.home-compact) body:not(.clock-style-stacked) #homeView #clockTime .clock-ampm {
+  position: absolute;
+  left: 100%;
+  bottom: 0.2em;
+  margin-left: 0.12em;
+  transform: none;
+  white-space: nowrap;
 }

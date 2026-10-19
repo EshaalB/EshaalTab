@@ -129,7 +129,64 @@ const NotesRenderer = (() => {
     const area = $("notesArea");
     if (!area) return;
     setSafeHTML(area, NoteHTML.toEditor(stored));
+    linkify(area);
     refreshEmpty();
+  }
+
+  const URL_SRC = String.raw`\b(?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)\]}'’]`;
+
+  function linkify(root, keepCaret = false) {
+    const sel = keepCaret ? getSelection() : null;
+    const caretNode = sel?.rangeCount ? sel.focusNode : null;
+    const caretOffset = sel?.rangeCount ? sel.focusOffset : 0;
+    const probe = new RegExp(URL_SRC, "i");
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) =>
+        n.parentElement?.closest("a, code, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    const nodes = [];
+    while (walker.nextNode()) if (probe.test(walker.currentNode.data)) nodes.push(walker.currentNode);
+    let changed = false;
+    for (const node of nodes) {
+      const text = node.data;
+      const pieces = [];
+      let last = 0;
+      for (const m of text.matchAll(new RegExp(URL_SRC, "gi"))) {
+        const end = m.index + m[0].length;
+        if (node === caretNode && caretOffset === end) continue;
+        if (m.index > last) pieces.push([document.createTextNode(text.slice(last, m.index)), last]);
+        const a = document.createElement("a");
+        a.href = /^www\./i.test(m[0]) ? `https://${m[0]}` : m[0];
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = m[0];
+        pieces.push([a, m.index]);
+        last = end;
+      }
+      if (!pieces.length) continue;
+      pieces.push([document.createTextNode(text.slice(last)), last]);
+      changed = true;
+      let restore = null;
+      if (node === caretNode) {
+        const [el, start] = pieces.filter(([, st]) => st <= caretOffset).pop();
+        const target = el.nodeType === 3 ? el : el.firstChild;
+        restore = [target, Math.min(caretOffset - start, target.length)];
+      }
+      node.replaceWith(...pieces.map(([el]) => el));
+      if (restore) {
+        const r = document.createRange();
+        r.setStart(restore[0], restore[1]);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    }
+    return changed;
+  }
+
+  function openNoteLink(a) {
+    const href = a?.getAttribute("href");
+    if (href && /^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
   }
 
   function refreshEmpty() {
@@ -139,7 +196,9 @@ const NotesRenderer = (() => {
     area.classList.toggle("is-empty", blank);
   }
 
-  function commitEdit() {
+  let todoRefresh = null;
+
+  function commitEdit(fromTyping = false) {
     const area = $("notesArea");
     if (!area) return;
     dirty = true;
@@ -157,16 +216,9 @@ const NotesRenderer = (() => {
       updateStats(NotesManager.get());
       warnTruncated();
     }
-  }
-
-  function caretAtStart() {
-    const area = $("notesArea");
-    const sel = window.getSelection();
-    if (!area || !sel || !sel.isCollapsed || !sel.rangeCount) return false;
-    const probe = document.createRange();
-    probe.selectNodeContents(area);
-    probe.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
-    return probe.toString().length === 0;
+    clearTimeout(todoRefresh);
+    if (fromTyping) todoRefresh = setTimeout(() => HomeRenderer.renderTodos(), 400);
+    else HomeRenderer.renderTodos();
   }
 
   function placeCaret(atEnd) {
@@ -268,7 +320,7 @@ const NotesRenderer = (() => {
 
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed) {
-      ToastSystem.info("Select some text first.");
+      ToastSystem.info("Select text first");
       return;
     }
 
@@ -289,6 +341,7 @@ const NotesRenderer = (() => {
 
     absorbInlineColors(group);
     tidyRedundantNone(group);
+    window.getSelection()?.collapseToEnd();
     commitEdit();
     updateSwatches();
   }
@@ -315,6 +368,57 @@ const NotesRenderer = (() => {
       }
       if (!overriding) clearGroupClasses(el, group);
     }
+  }
+
+  function clearFormatting() {
+    const area = $("notesArea");
+    if (!area) return;
+    area.focus();
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || !area.contains(sel.anchorNode)) return;
+    const inArea = (n) => n && n !== area && area.contains(n);
+    const el = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+    const run = (cmd, val = null) => {
+      try {
+        document.execCommand(cmd, false, val);
+      } catch {}
+    };
+
+    if (sel.isCollapsed) {
+      let at = sel.anchorNode;
+      if (at.nodeType === 1 && sel.anchorOffset > 0) {
+        at = at.childNodes[sel.anchorOffset - 1];
+        while (at?.lastChild) at = at.lastChild;
+      }
+      let outer = null;
+      for (let n = el(at); inArea(n) && /^(B|STRONG|I|EM|U|S|SPAN|FONT|MARK|CODE)$/.test(n.tagName); n = n.parentElement) outer = n;
+      if (outer) {
+        const r = sel.getRangeAt(0).cloneRange();
+        if (!outer.contains(r.startContainer)) r.setStartAfter(outer);
+        r.setEndAfter(outer);
+        const rest = r.extractContents();
+        const gap = document.createTextNode("​");
+        outer.after(gap);
+        if (rest.textContent) gap.after(rest);
+        const caret = document.createRange();
+        caret.setStart(gap, 1);
+        caret.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(caret);
+      }
+    } else {
+      run("removeFormat");
+      run("unlink");
+      clearColorClassesInSelection();
+    }
+
+    const block = el(sel.anchorNode)?.closest("h1, h2, h3, h4, h5, h6, blockquote, pre");
+    if (inArea(block)) run("formatBlock", "div");
+    const list = el(sel.anchorNode)?.closest("ul, ol");
+    if (inArea(list) && !list.classList.contains("et-note-checklist")) run(list.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
+
+    commitEdit();
+    updateSwatches();
   }
 
   function clearColorClassesInSelection() {
@@ -625,7 +729,7 @@ const NotesRenderer = (() => {
     if (!note) return;
 
     if (NotesManager.list().length < 2) {
-      ToastSystem.info("The notepad always keeps at least one note.");
+      ToastSystem.info("This is your only note. Add another note before deleting it.");
       return;
     }
 
@@ -644,19 +748,15 @@ const NotesRenderer = (() => {
       ToastSystem.info("Note deleted");
     };
 
-    if (note.text.trim()) {
-      showCustomModal(
-        "Delete note?",
-        `<p class="dialog-message">“${escapeHtml(note.title)}” has content. This cannot be undone.</p>`,
-        () => {
-          doDelete();
-          return true;
-        },
-        "Delete",
-      );
-    } else {
-      doDelete();
-    }
+    showCustomModal(
+      "Delete note?",
+      `<p class="dialog-message">“${escapeHtml(NotesManager.titleOf(note))}” will be deleted. This cannot be undone.</p>`,
+      () => {
+        doDelete();
+        return true;
+      },
+      "Delete",
+    );
   }
 
   function createNote() {
@@ -696,11 +796,7 @@ const NotesRenderer = (() => {
       case "checklist":
         return toggleChecklist();
       case "clearFormat":
-        exec("removeFormat");
-
-        clearColorClassesInSelection();
-        commitEdit();
-        updateSwatches();
+        clearFormatting();
         return;
       case "textColor":
         return openColorMenu("fg", viaKeyboard);
@@ -740,7 +836,7 @@ const NotesRenderer = (() => {
 
     if (cmd === "cut") {
       if (!selection) {
-        ToastSystem.info("Select some text to cut.");
+        ToastSystem.info("Select text first");
         return;
       }
       try {
@@ -759,7 +855,7 @@ const NotesRenderer = (() => {
       try {
         text = await navigator.clipboard.readText();
       } catch {
-        ToastSystem.info("Clipboard read was blocked. Press Ctrl+V instead.");
+        ToastSystem.info("Paste blocked. Press Ctrl+V instead.");
         return;
       }
       if (!text) return;
@@ -932,69 +1028,688 @@ const NotesRenderer = (() => {
     renderTabs();
   }
 
-  function renderTabs() {
-    const strip = $("notesTabs");
-    if (!strip) return;
-    const notes = NotesManager.list();
-    const activeId = NotesManager.getActiveId();
-    const atLimit = notes.length >= NotesManager.MAX_TABS;
+  let sideMode = "notes";
+  let clipSelected = "";
+  let calCursor = new Date();
+  let calSelected = "";
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const parseDay = (key) => {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const fmt = (d, opts) => new Intl.DateTimeFormat(undefined, opts).format(d);
+  const timeOf = (due) => (due.length > 10 ? due.slice(11) : "");
+
+  const shortDate = (ts) => (ts ? fmt(new Date(ts), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  const longDate = (ts) =>
+    ts ? fmt(new Date(ts), { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+  const clipTitle = (c) => c.title || c.text.trim().split("\n")[0].slice(0, 60) || "Empty snippet";
+
+  const settings = () => StorageManager.getSettings();
+  const tasksView = () => (settings().tasksView === "calendar" ? "calendar" : "list");
+  const calView = () => (["week", "day"].includes(settings().tasksCal) ? settings().tasksCal : "month");
+  const setPref = (key, value) => {
+    settings()[key] = value;
+    StorageManager.saveSettings();
+  };
+
+  function setSideMode(mode) {
+    if (!["notes", "tasks", "clips"].includes(mode)) mode = "notes";
+    if (sideMode === "notes" && mode !== "notes") commitCurrent();
+    sideMode = mode;
+    setPref("notesSide", mode);
+    renderTabs();
+  }
+
+  function renderHead() {
+    const active = NotesManager.list().find((n) => n.id === NotesManager.getActiveId());
+    const date = $("notesDate");
+    if (date) date.textContent = longDate(active?.updatedAt);
+  }
+
+  function refreshActiveRow() {
+    if (sideMode !== "notes") return;
+    const row = $("notesSideList")?.querySelector(".et-side-item.is-active");
+    const note = NotesManager.list().find((n) => n.id === NotesManager.getActiveId());
+    if (!row || !note) return;
+    const first = ($("notesArea")?.innerText || "").split(String.fromCharCode(10)).map((l) => l.trim()).find(Boolean);
+    const title = note.tasks ? "Tasks" : first ? first.slice(0, 40) : "New note";
+    const t = row.querySelector(".et-side-title");
+    if (t && t.textContent !== title) t.textContent = title;
+  }
+
+  function dueText(due) {
+    const d = parseDay(due.slice(0, 10));
+    const days = Math.round((d - parseDay(todayKey())) / 86400000);
+    const day =
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : fmt(d, { day: "numeric", month: "short" });
+    return timeOf(due) ? `${day}, ${timeOf(due)}` : day;
+  }
+
+  function isOverdue(due) {
+    const at = due.length > 10 ? new Date(due) : new Date(parseDay(due).getTime() + 86400000 - 1);
+    return at < new Date();
+  }
+
+  function tasksOn(key) {
+    return HomeRenderer.collectTodos()
+      .filter((t) => t.due && t.due.slice(0, 10) === key)
+      .sort((a, b) => timeOf(a.due).localeCompare(timeOf(b.due)));
+  }
+
+  function taskRow(t, cls = "et-side-item et-side-task") {
+    return `<div class="${cls}" role="option" data-key="${escapeHtml(t.key)}" tabindex="-1">
+      <button type="button" class="et-side-check" data-done="${escapeHtml(t.key)}" aria-label="Done: ${escapeHtml(t.text)}" data-no-tooltip></button>
+      <span class="et-side-title">${t.due && timeOf(t.due) ? `<b class="et-task-time">${escapeHtml(timeOf(t.due))}</b> ` : ""}${escapeHtml(t.text)}</span>
+    </div>`;
+  }
+
+  function addTask(text, due = "") {
+    const clean = String(text || "").trim();
+    if (!clean) return false;
+    commitCurrent();
+    if (!NotesManager.addChecklistItem(clean, NotesManager.tasksNoteId(), due)) {
+      ToastSystem.info("The Tasks note is full. Finish a few tasks first.");
+      return false;
+    }
+    syncFromStore();
+    HomeRenderer.renderTodos?.();
+    renderTabs();
+    return true;
+  }
+
+  function openAddTask(dateKey = tasksView() === "calendar" ? calSelected || todayKey() : "") {
+    $("taskDialog")?.remove();
+    const returnTo = document.activeElement;
+    const now = new Date();
+    let picked = dateKey ? parseDay(dateKey) : null;
+    const base = picked || now;
+    let shown = new Date(base.getFullYear(), base.getMonth(), 1);
+    const overlay = document.createElement("div");
+    overlay.id = "taskDialog";
+    overlay.className = "dialog-overlay et-task-dialog";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "taskDialogTitle");
+    const opt = (v, label, sel) => `<option value="${v}"${sel ? " selected" : ""}>${label}</option>`;
+    const months = Array.from({ length: 12 }, (_, m) => fmt(new Date(2000, m, 1), { month: "long" }));
+    const years = Array.from({ length: 7 }, (_, i) => now.getFullYear() - 1 + i);
+    setSafeHTML(
+      overlay,
+      `<div class="et-task-card">
+        <div class="et-task-card-head">
+          <h3 id="taskDialogTitle">New task</h3>
+          <button type="button" class="et-task-close" data-task-close aria-label="Close" data-no-tooltip>&times;</button>
+        </div>
+        <input type="text" class="et-task-title" id="taskTitleInp" maxlength="500" placeholder="Title" aria-label="Title" required />
+        <div class="et-task-label-row">
+          <span>Date <span class="et-task-optional">(optional)</span></span>
+          <button type="button" class="et-task-clear" id="taskClearDate" data-no-tooltip>No date</button>
+        </div>
+        <div class="et-task-cal">
+        <div class="et-task-pick-head">
+          <select class="et-task-select" id="taskMonthSel" aria-label="Month">${months.map((m, i) => opt(i, m, false)).join("")}</select>
+          <select class="et-task-select" id="taskYearSel" aria-label="Year">${years.map((y) => opt(y, y, false)).join("")}</select>
+        </div>
+        <div class="et-task-days" id="taskDays" role="grid" aria-label="Date"></div>
+        </div>
+        <div class="et-task-time-row">
+          <span>Time <span class="et-task-optional">(optional)</span></span>
+          <span class="et-task-time-pick">
+            <select class="et-task-select" id="taskHourSel" aria-label="Hour">${opt("", "--", true)}${Array.from({ length: 24 }, (_, h) => opt(h, pad2(h), false)).join("")}</select>
+            <span aria-hidden="true">:</span>
+            <select class="et-task-select" id="taskMinSel" aria-label="Minute" disabled>${Array.from({ length: 12 }, (_, i) => opt(i * 5, pad2(i * 5), i === 0)).join("")}</select>
+          </span>
+        </div>
+        <button type="button" class="st-action-btn primary et-task-save" id="taskSaveBtn">Save</button>
+      </div>`,
+    );
+    document.body.appendChild(overlay);
+
+    const paintDays = () => {
+      $("taskMonthSel").value = String(shown.getMonth());
+      $("taskYearSel").value = String(shown.getFullYear());
+      const lead = (shown.getDay() + 6) % 7;
+      const count = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+      const today = todayKey();
+      const sel = picked ? dayKey(picked) : "";
+      const focusKey = sel || dayKey(new Date(shown.getFullYear(), shown.getMonth(), Math.min(now.getDate(), count)));
+      const heads = Array.from({ length: 7 }, (_, i) => `<span class="et-task-dow">${escapeHtml(fmt(new Date(2024, 0, 1 + i), { weekday: "short" }).slice(0, 2).toUpperCase())}</span>`).join("");
+      const blanks = '<span class="et-task-blank"></span>'.repeat(lead);
+      const days = Array.from({ length: count }, (_, i) => {
+        const k = dayKey(new Date(shown.getFullYear(), shown.getMonth(), i + 1));
+        return `<button type="button" class="et-task-day${k === sel ? " is-picked" : ""}${k === today ? " is-today" : ""}" data-pick="${k}" tabindex="${k === focusKey ? 0 : -1}" aria-pressed="${k === sel}" data-no-tooltip>${i + 1}</button>`;
+      }).join("");
+      setSafeHTML($("taskDays"), heads + blanks + days);
+      $("taskClearDate").hidden = !picked;
+      $("taskHourSel").disabled = !picked;
+      $("taskMinSel").disabled = !picked || $("taskHourSel").value === "";
+    };
+    paintDays();
+
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      shieldNextClick();
+      overlay.remove();
+      if (returnTo && document.contains(returnTo)) returnTo.focus();
+    };
+    const save = () => {
+      if (closed) return;
+      const input = $("taskTitleInp");
+      const text = input.value.trim();
+      if (!text) {
+        input.setCustomValidity("Add a title first.");
+        input.reportValidity();
+        input.focus();
+        return;
+      }
+      if (!picked) {
+        if (addTask(text)) close();
+        return;
+      }
+      const key = dayKey(picked);
+      const hour = $("taskHourSel").value;
+      calSelected = key;
+      calCursor = new Date(picked);
+      if (addTask(text, hour === "" ? key : `${key}T${pad2(hour)}:${pad2($("taskMinSel").value)}`)) close();
+    };
+    const pick = (d, focus) => {
+      picked = d && picked && dayKey(d) === dayKey(picked) && !focus ? null : d;
+      if (d.getMonth() !== shown.getMonth() || d.getFullYear() !== shown.getFullYear()) shown = new Date(d.getFullYear(), d.getMonth(), 1);
+      paintDays();
+      if (focus) overlay.querySelector(`[data-pick="${dayKey(d)}"]`)?.focus();
+      else if (d) overlay.querySelector(`[data-pick="${dayKey(d)}"]`)?.focus();
+    };
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay || e.target.closest("[data-task-close]")) return close();
+      const day = e.target.closest("[data-pick]");
+      if (day) pick(parseDay(day.dataset.pick));
+      if (e.target.closest("#taskClearDate")) {
+        picked = null;
+        paintDays();
+      }
+      if (e.target.closest("#taskSaveBtn")) save();
+    });
+    overlay.addEventListener("change", (e) => {
+      if (e.target.id === "taskHourSel") $("taskMinSel").disabled = e.target.value === "";
+      if (e.target.id === "taskMonthSel" || e.target.id === "taskYearSel") {
+        shown = new Date(+$("taskYearSel").value, +$("taskMonthSel").value, 1);
+        const last = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+        if (picked) picked = new Date(shown.getFullYear(), shown.getMonth(), Math.min(picked.getDate(), last));
+        paintDays();
+      }
+    });
+    overlay.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        return close();
+      }
+      if (e.key === "Tab") return trapFocus(e, overlay);
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey || e.target.id === "taskTitleInp")) {
+        e.preventDefault();
+        return save();
+      }
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (step && e.target.closest("[data-pick]")) {
+        e.preventDefault();
+        const d = parseDay(e.target.closest("[data-pick]").dataset.pick);
+        d.setDate(d.getDate() + step);
+        pick(d, true);
+      }
+    });
+    $("taskTitleInp").addEventListener("input", (e) => e.target.setCustomValidity(""));
+    $("taskTitleInp").focus();
+  }
+
+  function viewTabs() {
+    const v = tasksView();
+    return `<div class="et-notes-seg et-side-tabs et-tasks-views" role="tablist" aria-label="Tasks view">
+      ${[["list", "List"], ["calendar", "Calendar"]]
+        .map(([k, label]) => `<button type="button" role="tab" class="et-notes-seg-btn${k === v ? " is-active" : ""}" data-tasks-view="${k}" aria-selected="${k === v}">${label}</button>`)
+        .join("")}
+    </div>`;
+  }
+
+  function renderTasksPane() {
+    const pane = $("notesTasksPane");
+    if (!pane) return;
+    const todos = HomeRenderer.collectTodos();
+    if (tasksView() === "list") {
+      const keep = $("tasksAddInput")?.value || "";
+      const hadFocus = document.activeElement?.id === "tasksAddInput";
+      setSafeHTML(
+        pane,
+        `${viewTabs()}<div class="et-tasks-head"><h2 class="et-tasks-title">Tasks</h2><span class="et-tasks-count">${todos.length ? `${todos.length} open` : ""}</span></div>
+        <div class="et-tasks-list" role="list">
+          ${
+            todos.length
+              ? todos
+                  .map(
+                    (t) => `<div class="et-tasks-row" role="listitem" data-key="${escapeHtml(t.key)}">
+              <button type="button" class="et-side-check" data-done="${escapeHtml(t.key)}" aria-label="Done: ${escapeHtml(t.text)}" data-no-tooltip></button>
+              <span class="et-tasks-text">${escapeHtml(t.text)}</span>
+              ${t.due ? `<span class="et-tasks-due${isOverdue(t.due) ? " is-overdue" : ""}">${escapeHtml(dueText(t.due))}</span>` : ""}
+              ${t.noteTitle !== "Tasks" ? `<button type="button" class="et-tasks-src" data-open-note="${escapeHtml(t.noteId)}" data-no-tooltip>${escapeHtml(t.noteTitle)}</button>` : ""}
+            </div>`,
+                  )
+                  .join("")
+              : ""
+          }
+        <form class="et-tasks-add et-tasks-row" id="tasksAddForm">
+          <input type="text" id="tasksAddInput" placeholder="New task" aria-label="New task; press Enter to save" maxlength="500" autocomplete="off" />
+        </form>
+        </div>`,
+      );
+      const input = $("tasksAddInput");
+      input.value = keep;
+      if (hadFocus) input.focus();
+      return;
+    }
+
+    const view = calView();
+    if (!calSelected) calSelected = todayKey();
+    const cur = new Date(calCursor.getFullYear(), calCursor.getMonth(), calCursor.getDate());
+    const mondayOf = (d) => {
+      const m = new Date(d);
+      m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+      return m;
+    };
+    let days = [];
+    let title = "";
+    if (view === "month") {
+      const start = mondayOf(new Date(cur.getFullYear(), cur.getMonth(), 1));
+      for (let i = 0; i < 42; i++) days.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+      title = fmt(cur, { month: "long", year: "numeric" });
+    } else if (view === "week") {
+      const start = mondayOf(cur);
+      for (let i = 0; i < 7; i++) days.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+      title = `${fmt(days[0], { day: "numeric", month: "short" })} – ${fmt(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
+    } else {
+      days = [cur];
+      title = fmt(cur, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+
+    const byDay = new Map();
+    todos.forEach((t) => {
+      if (!t.due) return;
+      const k = t.due.slice(0, 10);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(t);
+    });
+    byDay.forEach((list) => list.sort((a, b) => timeOf(a.due).localeCompare(timeOf(b.due))));
+
+    const today = todayKey();
+    const limit = view === "month" ? 3 : 50;
+    const cells = days
+      .map((d) => {
+        const k = dayKey(d);
+        const list = byDay.get(k) || [];
+        const cls = [
+          "et-cal-cell",
+          view === "month" && d.getMonth() !== cur.getMonth() ? "is-other" : "",
+          k === today ? "is-today" : "",
+          k === calSelected ? "is-selected" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const label = fmt(d, { weekday: "long", day: "numeric", month: "long" });
+        return `<div class="${cls}" role="gridcell" data-day="${k}" tabindex="${k === calSelected ? 0 : -1}" aria-selected="${k === calSelected}" aria-label="${escapeHtml(`${label}, ${list.length} task${list.length === 1 ? "" : "s"}`)}">
+          ${k === calSelected ? `<button type="button" class="et-cal-add" data-cal-add="${k}" aria-label="New task on ${escapeHtml(label)}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ""}
+          ${view === "month" ? `<span class="et-cal-num">${d.getDate()}</span>` : ""}
+          ${list
+            .slice(0, limit)
+            .map((t) => `<span class="et-cal-chip">${timeOf(t.due) ? `<b>${escapeHtml(timeOf(t.due))}</b> ` : ""}${escapeHtml(t.text)}</span>`)
+            .join("")}
+          ${list.length > limit ? `<span class="et-cal-more">+${list.length - limit} more</span>` : ""}
+          ${view === "day" && !list.length ? `<span class="et-side-empty">Nothing planned. Double-click to add a task.</span>` : ""}
+        </div>`;
+      })
+      .join("");
+    const heads =
+      view === "day"
+        ? ""
+        : days
+            .slice(0, 7)
+            .map((d) => `<span class="et-cal-dow">${escapeHtml(fmt(d, { weekday: "short" }))}${view === "week" ? ` ${d.getDate()}` : ""}</span>`)
+            .join("");
 
     setSafeHTML(
-      strip,
-      notes
-        .map(
-          (n) => `
-        <button
-          type="button"
-          class="et-notes-tab ${n.id === activeId ? "is-active" : ""}"
-          role="tab"
-          aria-selected="${n.id === activeId}"
-          data-id="${escapeHtml(n.id)}"
-          title="${escapeHtml(n.title)} (double-click to rename)"
-        >
-          <span class="et-notes-tab-label">${escapeHtml(n.title)}</span>
-          ${notes.length > 1 ? `<span class="et-notes-tab-close" role="button" aria-label="Delete ${escapeHtml(n.title)}">&times;</span>` : ""}
-        </button>`,
-        )
-        .join("") +
-        `<button type="button" class="et-notes-tab-add" id="notesTabAdd" ${atLimit ? "disabled" : ""} title="${atLimit ? `Limit is ${NotesManager.MAX_TABS} notes` : "New note"}">+</button>`,
+      pane,
+      `${viewTabs()}<div class="et-cal-bar">
+        <div class="et-cal-nav">
+          <button type="button" class="et-notes-tool" data-cal="prev" aria-label="Previous" data-no-tooltip>&#8249;</button>
+          <button type="button" class="et-notes-tool" data-cal="next" aria-label="Next" data-no-tooltip>&#8250;</button>
+          <button type="button" class="et-notes-tool et-notes-tool-label" data-cal="today" data-no-tooltip><span>Today</span></button>
+        </div>
+        <h2 class="et-cal-title">${escapeHtml(title)}</h2>
+        <div class="et-notes-seg et-side-tabs et-cal-views" role="tablist" aria-label="Calendar view">
+          ${["month", "week", "day"]
+            .map((v) => `<button type="button" role="tab" class="et-notes-seg-btn${v === view ? " is-active" : ""}" data-cal-view="${v}" aria-selected="${v === view}">${v[0].toUpperCase() + v.slice(1)}</button>`)
+            .join("")}
+        </div>
+      </div>
+      <div class="et-cal-grid is-${view}" role="grid" aria-label="${escapeHtml(title)}">${heads}${cells}</div>`,
     );
+  }
 
-    if (!tabsBound) {
-      tabsBound = true;
+  function moveCal(step) {
+    const view = calView();
+    const d = new Date(calCursor);
+    if (view === "month") d.setMonth(d.getMonth() + step, 1);
+    else d.setDate(d.getDate() + step * (view === "week" ? 7 : 1));
+    calCursor = d;
+    if (view !== "month") calSelected = dayKey(d);
+    renderTabs();
+  }
 
-      strip.addEventListener("click", (e) => {
-        if (e.target.closest("#notesTabAdd")) {
-          createNote();
-          return;
-        }
+  function selectDay(key, focus = false) {
+    calSelected = key;
+    const d = parseDay(key);
+    const cur = calCursor;
+    if (calView() !== "month" || d.getMonth() !== cur.getMonth() || d.getFullYear() !== cur.getFullYear()) calCursor = d;
+    renderTabs();
+    if (focus) $("notesTasksPane")?.querySelector(`[data-day="${key}"]`)?.focus();
+  }
 
-        const tab = e.target.closest(".et-notes-tab");
-        if (!tab) return;
-        const id = tab.dataset.id;
+  function renderClipPane() {
+    const editor = $("clipEditor");
+    if (!editor) return;
+    const item = ClipboardManager.getAll().find((c) => c.id === clipSelected);
+    const value = item ? item.text : "";
+    if (document.activeElement !== editor || editor.dataset.id !== (item?.id || "")) editor.value = value;
+    editor.dataset.id = item?.id || "";
+    const date = $("clipDate");
+    if (date) date.textContent = item ? longDate(item.timestamp) : "New snippet";
+    $("clipDeleteBtn")?.toggleAttribute("disabled", !item);
+  }
 
-        if (e.target.closest(".et-notes-tab-close")) {
-          e.stopPropagation();
+  function renderTabs() {
+    const list = $("notesSideList");
+    const foot = $("notesSideFoot");
+    if (!list || !foot) return;
+    if (!tabsBound) sideMode = settings().notesSide || "notes";
+    document.querySelectorAll(".et-notes-side .et-notes-seg-btn").forEach((b) => {
+      const on = b.dataset.side === sideMode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    const shell = list.closest(".et-notes-shell");
+    shell?.classList.toggle("is-clips", sideMode === "clips");
+    shell?.classList.toggle("is-tasks", sideMode === "tasks");
+    $("notesClipPane")?.toggleAttribute("hidden", sideMode !== "clips");
+    $("notesTasksPane")?.toggleAttribute("hidden", sideMode !== "tasks");
+    renderHead();
 
-          if (id === NotesManager.getActiveId()) commitCurrent();
-          deleteNote(id);
-          return;
-        }
-
-        switchTo(id);
-      });
-
-      strip.addEventListener("dblclick", (e) => {
-        const tab = e.target.closest(".et-notes-tab");
-        if (!tab) return;
-        const id = tab.dataset.id;
-        const note = NotesManager.list().find((n) => n.id === id);
-        if (!note) return;
-        showPrompt("Rename note", "Note name:", note.title, (val) => {
-          if (val && val.trim() && NotesManager.rename(id, val)) renderTabs();
-        });
-      });
+    if (sideMode === "notes") {
+      const notes = [...NotesManager.list()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const activeId = NotesManager.getActiveId();
+      list.setAttribute("aria-label", "Notes");
+      setSafeHTML(
+        list,
+        notes
+          .map((n) => {
+            const title = NotesManager.titleOf(n);
+            return `<div class="et-side-item${n.id === activeId ? " is-active" : ""}" role="option" aria-selected="${n.id === activeId}" data-id="${escapeHtml(n.id)}" tabindex="-1">
+          <span class="et-side-title">${escapeHtml(title)}</span>
+          <span class="et-side-meta"><span>${escapeHtml(shortDate(n.updatedAt))}</span></span>
+          <button type="button" class="et-side-del et-side-del-note" data-del="${escapeHtml(n.id)}" aria-label="Delete ${escapeHtml(title)}" data-no-tooltip>&times;</button>
+        </div>`;
+          })
+          .join(""),
+      );
+      const full = notes.length >= NotesManager.MAX_TABS;
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="notesTabAdd"${full ? " disabled" : ""}>New note</button>`);
+    } else if (sideMode === "tasks") {
+      const key = calSelected || todayKey();
+      const dayTasks = tasksOn(key);
+      list.setAttribute("aria-label", "Tasks for the selected day");
+      setSafeHTML(
+        list,
+        tasksView() === "list"
+          ? ""
+          : `<h3 class="et-side-day">${escapeHtml(fmt(parseDay(key), { day: "numeric", month: "long", year: "numeric" }))}</h3>
+        ${dayTasks.length ? dayTasks.map((t) => taskRow(t)).join("") : `<p class="et-side-empty">Nothing planned for this day.</p>`}`,
+      );
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="tasksAddBtn">New task</button>`);
+      renderTasksPane();
+    } else {
+      const snippets = ClipboardManager.getAll();
+      if (!snippets.some((c) => c.id === clipSelected)) clipSelected = "";
+      list.setAttribute("aria-label", "Clipboard");
+      setSafeHTML(
+        list,
+        snippets.length
+          ? snippets
+              .map(
+                (c) => `<div class="et-side-item${c.id === clipSelected ? " is-active" : ""}" role="option" aria-selected="${c.id === clipSelected}" data-clip="${escapeHtml(c.id)}" tabindex="-1">
+          <span class="et-side-title">${escapeHtml(clipTitle(c))}</span>
+          <span class="et-side-meta"><span>${escapeHtml(shortDate(c.timestamp))}</span></span>
+          <button type="button" class="et-side-del et-side-copy" data-copy="${escapeHtml(c.id)}" aria-label="Copy ${escapeHtml(clipTitle(c))}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        </div>`,
+              )
+              .join("")
+          : `<p class="et-side-empty">Paste anything on the right to keep it here.</p>`,
+      );
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="clipNewBtn">New snippet</button>`);
+      renderClipPane();
     }
+
+    if (tabsBound) return;
+    tabsBound = true;
+    bindSide(list, foot);
+  }
+
+  function copyText(text) {
+    ClipboardManager.copy(text).then((ok) => (ok ? ToastSystem.success("Copied") : ToastSystem.error("Could not copy")));
+  }
+
+  function finishTask(key, row) {
+    const item = HomeRenderer.collectTodos().find((t) => t.key === key);
+    HomeRenderer.completeTodo(item, row, () => {
+      syncFromStore();
+      renderTabs();
+    });
+  }
+
+  function bindSide(list, foot) {
+    const seg = document.querySelector(".et-notes-side .et-notes-seg");
+    seg?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-side]");
+      if (b) setSideMode(b.dataset.side);
+    });
+    seg?.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const order = ["notes", "tasks", "clips"];
+      const next = order[(order.indexOf(sideMode) + (e.key === "ArrowRight" ? 1 : 2)) % 3];
+      setSideMode(next);
+      document.querySelector(`.et-notes-seg-btn[data-side="${next}"]`)?.focus();
+    });
+    list.addEventListener("click", (e) => {
+      const del = e.target.closest("[data-del]");
+      if (del) {
+        e.stopPropagation();
+        if (del.dataset.del === NotesManager.getActiveId()) commitCurrent();
+        deleteNote(del.dataset.del);
+        return;
+      }
+      const copy = e.target.closest("[data-copy]");
+      if (copy) {
+        e.stopPropagation();
+        const item = ClipboardManager.getAll().find((c) => c.id === copy.dataset.copy);
+        if (item) copyText(item.text);
+        return;
+      }
+      const done = e.target.closest("[data-done]");
+      if (done) {
+        finishTask(done.dataset.done, done.closest(".et-side-item"));
+        return;
+      }
+      const row = e.target.closest(".et-side-item");
+      if (!row) return;
+      if (row.dataset.clip) {
+        clipSelected = row.dataset.clip;
+        renderTabs();
+      } else if (row.dataset.id) switchTo(row.dataset.id);
+    });
+    list.addEventListener("keydown", (e) => {
+      const rows = [...list.querySelectorAll(".et-side-item")];
+      if (!rows.length) return;
+      const at = rows.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        (rows[Math.max(0, Math.min(rows.length - 1, at + step))] || rows[0]).focus();
+      } else if (e.key === "Enter" && at >= 0) {
+        e.preventDefault();
+        const keep = rows[at].dataset.clip;
+        rows[at].click();
+        if (keep) list.querySelector(`[data-clip="${keep}"]`)?.focus();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && at >= 0 && rows[at].dataset.id) {
+        e.preventDefault();
+        deleteNote(rows[at].dataset.id);
+      }
+    });
+    foot.addEventListener("click", (e) => {
+      if (e.target.closest("#notesTabAdd")) createNote();
+      if (e.target.closest("#tasksAddBtn")) openAddTask();
+      if (e.target.closest("#clipNewBtn")) {
+        clipSelected = "";
+        renderTabs();
+        $("clipEditor")?.focus();
+      }
+    });
+
+    const pane = $("notesTasksPane");
+    pane?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = $("tasksAddInput");
+      if (!input) return;
+      const text = input.value;
+      input.value = "";
+      if (!addTask(text)) input.value = text;
+      $("tasksAddInput")?.focus();
+    });
+    pane?.addEventListener("click", (e) => {
+      const done = e.target.closest("[data-done]");
+      if (done) return finishTask(done.dataset.done, done.closest(".et-tasks-row"));
+      const src = e.target.closest("[data-open-note]");
+      if (src) {
+        setSideMode("notes");
+        switchTo(src.dataset.openNote);
+        $("notesArea")?.focus();
+        return;
+      }
+      const nav = e.target.closest("[data-cal]");
+      if (nav) {
+        if (nav.dataset.cal === "today") {
+          calCursor = new Date();
+          calSelected = todayKey();
+          renderTabs();
+        } else moveCal(nav.dataset.cal === "next" ? 1 : -1);
+        return;
+      }
+      const tv = e.target.closest("[data-tasks-view]");
+      if (tv) {
+        setPref("tasksView", tv.dataset.tasksView);
+        renderTabs();
+        return;
+      }
+      const v = e.target.closest("[data-cal-view]");
+      if (v) {
+        setPref("tasksCal", v.dataset.calView);
+        calCursor = parseDay(calSelected || todayKey());
+        renderTabs();
+        return;
+      }
+      const plus = e.target.closest("[data-cal-add]");
+      if (plus) return openAddTask(plus.dataset.calAdd);
+      const cell = e.target.closest("[data-day]");
+      if (cell && cell.dataset.day !== calSelected) selectDay(cell.dataset.day);
+    });
+    pane?.addEventListener("dblclick", (e) => {
+      const cell = e.target.closest("[data-day]");
+      if (cell) openAddTask(cell.dataset.day);
+    });
+    pane?.addEventListener("keydown", (e) => {
+      const cell = e.target.closest?.("[data-day]");
+      if (!cell) return;
+      const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: calView() === "month" ? -7 : 0, ArrowDown: calView() === "month" ? 7 : 0 };
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openAddTask(cell.dataset.day);
+      } else if (steps[e.key]) {
+        e.preventDefault();
+        const d = parseDay(cell.dataset.day);
+        d.setDate(d.getDate() + steps[e.key]);
+        selectDay(dayKey(d), true);
+      }
+    });
+
+    const editor = $("clipEditor");
+    let clipTimer = null;
+    editor?.addEventListener("input", () => {
+      const text = editor.value;
+      if (!clipSelected) {
+        if (!text.trim()) return;
+        const item = ClipboardManager.add(text);
+        if (!item) return;
+        item.text = text;
+        clipSelected = item.id;
+        renderTabs();
+        return;
+      }
+      clearTimeout(clipTimer);
+      clipTimer = setTimeout(() => {
+        ClipboardManager.update(clipSelected, editor.value);
+        const row = list.querySelector(".et-side-item.is-active .et-side-title");
+        const item = ClipboardManager.getAll().find((c) => c.id === clipSelected);
+        if (row && item) row.textContent = clipTitle(item);
+      }, 250);
+    });
+    editor?.addEventListener("blur", () => {
+      clearTimeout(clipTimer);
+      if (!clipSelected) return;
+      if (editor.value.trim()) ClipboardManager.update(clipSelected, editor.value);
+      else {
+        ClipboardManager.remove(clipSelected);
+        clipSelected = "";
+      }
+      StorageManager.saveImmediate();
+      if (sideMode === "clips") renderTabs();
+    });
+    $("clipCopyBtn")?.addEventListener("click", () => {
+      if (editor?.value.trim()) copyText(editor.value);
+      else ToastSystem.info("Nothing to copy yet");
+    });
+    $("clipPasteBtn")?.addEventListener("click", async () => {
+      let text = "";
+      try {
+        text = await navigator.clipboard.readText();
+      } catch {}
+      if (!text) {
+        editor?.focus();
+        ToastSystem.info(`Press ${/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}+V to paste`);
+        return;
+      }
+      editor.focus();
+      editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, "end");
+      editor.dispatchEvent(new Event("input"));
+    });
+    $("clipDeleteBtn")?.addEventListener("click", () => {
+      if (!clipSelected) return;
+      clearTimeout(clipTimer);
+      ClipboardManager.remove(clipSelected);
+      StorageManager.saveImmediate();
+      clipSelected = "";
+      renderTabs();
+      ToastSystem.info("Snippet deleted");
+    });
   }
 
   function runExport(format, message) {
@@ -1012,7 +1727,6 @@ const NotesRenderer = (() => {
     }
     renderTabs();
     applyFontSize();
-    ClipboardRenderer.render();
     if (!bound) {
       bound = true;
       bindToolbar();
@@ -1022,10 +1736,42 @@ const NotesRenderer = (() => {
         if (sessionStart === null) sessionStart = readEditor();
       });
 
-      area.addEventListener("input", () => {
-        commitEdit();
-        updateToolbarState();
+      let editTimer = null;
+      area.addEventListener("input", (e) => {
+        if (e.inputType === "insertText" && /\s/.test(e.data || "") || e.inputType === "insertParagraph") linkify(area, true);
+        dirty = true;
+        lastEditAt = Date.now();
+        refreshEmpty();
+        clearTimeout(editTimer);
+        editTimer = setTimeout(() => {
+          commitEdit(true);
+          refreshActiveRow();
+        }, 150);
       });
+
+      area.addEventListener("click", (e) => {
+        const a = e.target.closest("a[href]");
+        if (!a) return;
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) openNoteLink(a);
+      });
+
+      area.addEventListener("auxclick", (e) => {
+        const a = e.target.closest("a[href]");
+        if (!a || e.button !== 1) return;
+        e.preventDefault();
+        openNoteLink(a);
+      });
+
+      area.addEventListener("mouseover", (e) => {
+        const a = e.target.closest("a[href]");
+        if (a && !a.title) a.title = `${/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}+click to open`;
+      });
+
+      const linkMod = (e) => area.classList.toggle("is-link-mod", e.ctrlKey || e.metaKey);
+      document.addEventListener("keydown", linkMod);
+      document.addEventListener("keyup", linkMod);
+      window.addEventListener("blur", () => area.classList.remove("is-link-mod"));
 
       area.addEventListener("blur", () => {
         const html = readEditor();
@@ -1033,6 +1779,7 @@ const NotesRenderer = (() => {
         dirty = false;
         markSaved(true);
         commitSessionToHistory();
+        renderTabs();
       });
 
       area.addEventListener("paste", (e) => {
@@ -1048,12 +1795,27 @@ const NotesRenderer = (() => {
         } else if (text) {
           document.execCommand("insertText", false, text);
         }
+        linkify(area, true);
         commitEdit();
       });
 
       area.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          const node = getSelection()?.focusNode;
+          const a = (node?.nodeType === 3 ? node.parentElement : node)?.closest?.("a[href]");
+          if (a && area.contains(a)) {
+            e.preventDefault();
+            openNoteLink(a);
+            return;
+          }
+        }
         if ((e.ctrlKey || e.metaKey) && !e.altKey) {
           const key = e.key.toLowerCase();
+          if (key === "s") {
+            e.preventDefault();
+            $("notesSaveBtn")?.click();
+            return;
+          }
           if (key === "b" || key === "i" || key === "u") {
             e.preventDefault();
             runCommand(
@@ -1071,7 +1833,8 @@ const NotesRenderer = (() => {
           return;
         }
 
-        if (e.key === "ArrowUp" && caretAtStart()) {
+        const historyKey = e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey;
+        if (historyKey && e.key === "ArrowUp") {
           const hist = NotesManager.getHistory();
           if (!hist.length) return;
           e.preventDefault();
@@ -1082,7 +1845,7 @@ const NotesRenderer = (() => {
           dirty = true;
           updateStats(readEditor());
           markSaved(false);
-        } else if (e.key === "ArrowDown" && historyIndex !== -1) {
+        } else if (historyKey && e.key === "ArrowDown" && historyIndex !== -1) {
           e.preventDefault();
           historyIndex--;
           writeEditor(
@@ -1101,7 +1864,7 @@ const NotesRenderer = (() => {
         NotesManager.setImmediate(readEditor());
         commitSessionToHistory();
         markSaved(true);
-        ToastSystem.success("Notes saved");
+        ToastSystem.success("Saved");
       });
 
       $("notesExportBtn")?.addEventListener("click", (e) => {
@@ -1134,121 +1897,20 @@ const NotesRenderer = (() => {
     switchTo,
     applyFontSize,
     readEditor,
+    renderSide: () => renderTabs(),
   };
 })();
 
-const ClipboardRenderer = (() => {
-  let bound = false;
-
-  function render() {
-    const listEl = $("clipList");
-    const badgeEl = $("clipCountBadge");
-    if (!listEl) return;
-
-    const snippets = ClipboardManager.getAll();
-    if (badgeEl) badgeEl.textContent = `${snippets.length} saved`;
-
-    if (snippets.length === 0) {
-      setSafeHTML(
-        listEl,
-        `
-        <div class="et-clip-empty">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-          <span>No snippets saved yet. Paste a command or link above to save!</span>
-        </div>`,
-      );
-    } else {
-      setSafeHTML(
-        listEl,
-        snippets
-          .map(
-            (item) => `
-        <div class="et-clip-item" data-id="${item.id}">
-          <div class="et-clip-item-main" style="display:flex; flex-direction:column; gap:2px; flex:1; overflow:hidden;">
-            ${item.title ? `<span class="et-clip-item-title" style="font-weight:600; color:var(--text); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</span>` : ""}
-            <span class="et-clip-item-text" style="font-size:12px; color:var(--text-dim); font-family:monospace; word-break:break-all;">${escapeHtml(item.text)}</span>
-          </div>
-          <div class="et-clip-item-actions">
-            <button class="et-clip-copy-btn" data-no-tooltip aria-label="Copy snippet ${escapeHtml(item.title || item.label || item.text)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="16" height="16" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              <span>Copy</span>
-            </button>
-            <button class="et-clip-del-btn" title="Delete snippet" aria-label="Delete snippet ${escapeHtml(item.title || item.label || item.text)}">&times;</button>
-          </div>
-        </div>
-      `,
-          )
-          .join(""),
-      );
-    }
-
-    if (!bound) {
-      bound = true;
-      const titleInp = $("clipTitleInput");
-      const textInp = $("clipTextInput");
-      const addBtn = $("clipAddBtn");
-
-      function handleAdd() {
-        if (!textInp) return;
-        const text = textInp.value.trim();
-        const title = titleInp ? titleInp.value.trim() : "";
-        if (text) {
-          ClipboardManager.add(text, title, title);
-          StorageManager.saveImmediate();
-          textInp.value = "";
-          if (titleInp) titleInp.value = "";
-          render();
-          ToastSystem.success("Snippet added");
-        }
-      }
-
-      addBtn?.addEventListener("click", handleAdd);
-      textInp?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") handleAdd();
-      });
-      titleInp?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") textInp?.focus();
-      });
-
-      listEl.addEventListener("click", (e) => {
-        const copyBtn = e.target.closest(".et-clip-copy-btn");
-        if (copyBtn) {
-          const itemEl = copyBtn.closest(".et-clip-item");
-          const snippets = ClipboardManager.getAll();
-          const found = snippets.find((s) => s.id === itemEl.dataset.id);
-          if (found) {
-            ClipboardManager.copy(found.text);
-            copyBtn.classList.add("copied");
-            const txt = copyBtn.querySelector("span");
-            if (txt) txt.textContent = "Copied!";
-            setTimeout(() => {
-              copyBtn.classList.remove("copied");
-              if (txt) txt.textContent = "Copy";
-            }, 1500);
-            ToastSystem.success("Copied to clipboard");
-          }
-          return;
-        }
-
-        const delBtn = e.target.closest(".et-clip-del-btn");
-        if (delBtn) {
-          const itemEl = delBtn.closest(".et-clip-item");
-          ClipboardManager.remove(itemEl.dataset.id);
-          render();
-          ToastSystem.info("Snippet deleted");
-        }
-      });
-    }
-  }
-
-  return { render };
-})();
+const ClipboardRenderer = { render: () => NotesRenderer.renderSide() };
 
 const HomeRenderer = (() => {
   const TODO_LIMIT_SHORT = 3;
   const shortWindow = window.matchMedia("(max-height: 760px)");
   const visibleTodoLimit = () => {
-    return shortWindow.matches ? Math.min(3, TODO_LIMIT_SHORT) : 3;
+    const want = [3, 5, 7].includes(Number(StorageManager.getSettings().homeTaskCount))
+      ? Number(StorageManager.getSettings().homeTaskCount)
+      : 3;
+    return shortWindow.matches ? Math.min(want, Math.max(3, TODO_LIMIT_SHORT)) : want;
   };
   const MAX_TODO_ORDER = 500;
 
@@ -1376,6 +2038,17 @@ const HomeRenderer = (() => {
     return { date, label, matched, overdue: days < 0 };
   }
 
+  function scheduledDue(due) {
+    const date = new Date(due.length > 10 ? due : `${due}T23:59`);
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const now = new Date();
+    const days = Math.round((day - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    const dayLabel =
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(day);
+    const label = due.length > 10 ? `${dayLabel}, ${due.slice(11)}` : dayLabel;
+    return { date: day, label, matched: label, overdue: date < now };
+  }
+
   const todoOrderKey = (noteId, text) =>
     `${noteId}::${String(text).trim().toLowerCase()}`;
 
@@ -1404,8 +2077,9 @@ const HomeRenderer = (() => {
         seen.set(base, n + 1);
         items.push({
           noteId: note.id,
-          noteTitle: note.title,
+          noteTitle: NotesManager.titleOf(note),
           text: entry.text,
+          due: entry.due,
 
           index: entry.index,
           key: n ? `${base}#${n}` : base,
@@ -1436,6 +2110,38 @@ const HomeRenderer = (() => {
     return true;
   }
 
+  let todoDraft = "";
+
+  function createTodoComposer() {
+    const form = document.createElement("form");
+    form.className = "et-home-todo-compose";
+    setSafeHTML(form, `
+      <div class="et-home-todo-entry">
+        <input id="homeTodoInput" type="text" placeholder="Add a task" maxlength="500" aria-label="Add a task; press Enter to save" autocomplete="off" required />
+      </div>`);
+    const input = form.querySelector("input");
+    input.value = todoDraft;
+    input.addEventListener("input", () => { todoDraft = input.value; input.setCustomValidity(""); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) { input.setCustomValidity("Enter a to-do first."); input.reportValidity(); return; }
+      NotesRenderer.flushPending();
+      const previous = new Set(collectTodos().map((t) => t.key));
+      const note = NotesManager.addChecklistItem(input.value, NotesManager.tasksNoteId());
+      if (!note) { ToastSystem.info("The Tasks list is full. Finish a few tasks first."); return; }
+      const todos = collectTodos();
+      const added = todos.find((t) => t.noteId === note.id && !previous.has(t.key));
+      if (added) saveTodoOrder([added.key, ...todos.filter((t) => t.key !== added.key).map((t) => t.key)]);
+      todoDraft = "";
+      input.value = "";
+      NotesRenderer.syncFromStore();
+      renderTodos();
+      HomeGrid.onWidgetsChanged();
+      input.focus({ preventScroll: true });
+    });
+    return form;
+  }
+
   function renderTodos() {
     const wrap = $("homeTodos");
     if (!wrap) return;
@@ -1446,10 +2152,19 @@ const HomeRenderer = (() => {
       return;
     }
 
+    let content = wrap.querySelector(":scope > .et-home-todos-content");
+    if (!content) {
+      content = document.createElement("div");
+      content.className = "et-home-todos-content";
+      wrap.replaceChildren(content, createTodoComposer());
+    }
     const all = collectTodos();
     if (!all.length) {
-      wrap.style.display = "none";
-      wrap.replaceChildren();
+      wrap.style.display = "flex";
+      const label = document.createElement("div");
+      label.className = "et-home-todos-label";
+      label.textContent = "Today";
+      content.replaceChildren(label);
       return;
     }
 
@@ -1467,7 +2182,7 @@ const HomeRenderer = (() => {
     list.setAttribute("role", "list");
 
     items.forEach((item) => {
-      const due = parseDueDate(item.text);
+      const due = item.due ? scheduledDue(item.due) : parseDueDate(item.text);
 
       const row = document.createElement("div");
       row.className = `et-home-todo${pendingTodoDeletes.has(item.key) ? " is-striking" : ""}`;
@@ -1482,8 +2197,10 @@ const HomeRenderer = (() => {
       const open = document.createElement("button");
       open.type = "button";
       open.className = "et-home-todo-open";
-      open.title = due
-        ? `From "${item.noteTitle}" — read "${due.matched}" as ${due.label} (click to open)`
+      open.title = due && item.due
+        ? `From "${item.noteTitle}": due ${due.label} (click to open)`
+        : due
+        ? `From "${item.noteTitle}": read "${due.matched}" as ${due.label} (click to open)`
         : `From "${item.noteTitle}" (click to open)`;
       setSafeHTML(
         open,
@@ -1508,7 +2225,7 @@ const HomeRenderer = (() => {
     });
     frag.appendChild(list);
 
-    if (all.length > 1) {
+    if (all.length > items.length) {
       const hidden = all.length - items.length;
       const more = document.createElement("button");
       more.type = "button";
@@ -1522,7 +2239,7 @@ const HomeRenderer = (() => {
       frag.appendChild(more);
     }
 
-    wrap.replaceChildren(frag);
+    content.replaceChildren(frag);
     markClippedTodos(wrap);
   }
 
@@ -1535,7 +2252,7 @@ const HomeRenderer = (() => {
     showCustomModal(
       "Tasks",
       `
-      <p class="et-todo-modal-hint">The first ${visibleTodoLimit()} show on Home. Drag a task, or focus it and press Alt+Up or Alt+Down, to change the order.</p>
+      <p class="et-todo-modal-hint">The first ${visibleTodoLimit()} show on Home. Drag to reorder, or use Alt+Up/Down.</p>
       <div class="et-todo-modal-list" id="todoModalList" role="list" aria-label="Open tasks"></div>`,
       () => true,
       "Done",
@@ -1709,6 +2426,7 @@ const HomeRenderer = (() => {
       pendingTodoDeletes.delete(item.key);
       pending.toast?.dismiss();
       deleteTodoLine(item.key);
+      NotesRenderer.syncFromStore();
       finish();
     };
     const undo = () => {
@@ -1731,7 +2449,7 @@ const HomeRenderer = (() => {
   function showAddPinModal() {
     const boards = BoardManager.getAll();
     if (!boards.length) {
-      ToastSystem.info("Create a board first, then pin links to Home.");
+      ToastSystem.info("Create a board first");
       ViewController.show("boards");
       return;
     }
@@ -1741,12 +2459,12 @@ const HomeRenderer = (() => {
       `
       <div class="dialog-stack">
         <div class="dialog-field">
-          <label class="dialog-label" for="pinTitleInp">Title</label>
-          <input type="text" id="pinTitleInp" class="dialog-input" placeholder="Title" />
+          <label class="dialog-label" for="pinUrlInp">Link</label>
+          <input type="text" id="pinUrlInp" class="dialog-input" inputmode="url" placeholder="example.com" />
         </div>
         <div class="dialog-field">
-          <label class="dialog-label" for="pinUrlInp">URL</label>
-          <input type="text" id="pinUrlInp" class="dialog-input" placeholder="Website URL" />
+          <label class="dialog-label" for="pinTitleInp">Title (optional)</label>
+          <input type="text" id="pinTitleInp" class="dialog-input" placeholder="Uses the link if left empty" />
         </div>
       </div>`,
       () => {
@@ -1756,7 +2474,7 @@ const HomeRenderer = (() => {
         const url = urlEl.value.trim();
         if (!url) {
           markInvalid(urlEl, true);
-          showModalError("URL is required.");
+          showModalError("Enter a link, like example.com.");
           return false;
         }
 
@@ -1769,7 +2487,7 @@ const HomeRenderer = (() => {
         }
         if (BookmarkManager.togglePin(boardId, bm.id) === null) {
           ToastSystem.error(
-            `Home holds ${BookmarkManager.PIN_LIMIT} pins. Unpin one first.`,
+            `Home fits ${BookmarkManager.PIN_LIMIT} links. Unpin one, or keep the rest on a board.`,
           );
         } else {
           ToastSystem.success("Pinned to Home");
@@ -1779,7 +2497,7 @@ const HomeRenderer = (() => {
         BoardRenderer.renderBoards();
         return true;
       },
-      "Pin",
+      "Pin link",
     );
   }
 
@@ -1794,7 +2512,22 @@ const HomeRenderer = (() => {
       return;
     }
     const pinned = linksOn ? BookmarkManager.getPinned() : [];
-    wrap.style.display = "flex";
+    const oneColumn = Number(settings.pinsColumns) === 1;
+    const chosen = [2, 3].includes(Number(settings.pinsPer)) ? Number(settings.pinsPer) : 0;
+    const per = chosen || (oneColumn && pinned.length + 1 > 5 ? 5 : 0);
+    const byCols = !oneColumn && per > 0;
+    const byRows = oneColumn && per > 0;
+    wrap.dataset.display = oneColumn || byCols ? "grid" : "flex";
+    wrap.style.display = wrap.dataset.display;
+    wrap.classList.toggle("has-fixed-cols", (oneColumn && !per) || byCols);
+    wrap.classList.toggle("has-fixed-rows", byRows);
+    wrap.classList.toggle("is-column", oneColumn);
+    wrap.classList.toggle("has-titles", settings.pinTitles === "show");
+    if (byCols) wrap.style.setProperty("--pins-cols", String(per));
+    else if (oneColumn && !per) wrap.style.setProperty("--pins-cols", "1");
+    else wrap.style.removeProperty("--pins-cols");
+    if (byRows) wrap.style.setProperty("--pins-rows", String(per));
+    else wrap.style.removeProperty("--pins-rows");
 
     const frag = document.createDocumentFragment();
 
@@ -1855,7 +2588,7 @@ const HomeRenderer = (() => {
         <span class="dock-pin-icon">
           <img class="dock-pin-fav" ${faviconAttr(bm.url)} alt="" width="26" height="26" />
         </span>
-        <span class="dock-pin-label">${escapeHtml(pinName)}</span>
+        ${StorageManager.getSettings().pinTitles === "show" ? `<span class="dock-pin-label">${escapeHtml(pinName)}</span>` : ""}
       `,
       );
       wireFavicons(a);
@@ -1935,9 +2668,9 @@ const HomeRenderer = (() => {
     `,
     );
     add.addEventListener("click", showAddPinModal);
-    frag.appendChild(add);
     appendBoardsButton();
+    frag.appendChild(add);
     wrap.replaceChildren(frag);
   }
-  return { init, render, renderPinned, openTodoModal };
+  return { init, render, renderPinned, renderTodos, openTodoModal, showAddPinModal, collectTodos, completeTodo };
 })();

@@ -11,10 +11,12 @@ const NoteHTML = (() => {
 
   const ATTRS = {
     A: ["href", "target", "rel"],
-    LI: ["data-checked"],
+    LI: ["data-checked", "data-due"],
     UL: ["class"],
     SPAN: ["class"],
   };
+
+  const DUE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
   const COLOR_TOKENS = [
     "red",
@@ -55,6 +57,8 @@ const NoteHTML = (() => {
           child.removeAttribute(attr.name);
           continue;
         }
+        if (attr.name === "data-due" && !DUE_RE.test(attr.value))
+          child.removeAttribute("data-due");
         if (attr.name === "href" && !/^https?:\/\/|^mailto:/i.test(attr.value))
           child.removeAttribute("href");
         if (attr.name === "class") {
@@ -143,6 +147,7 @@ const NoteHTML = (() => {
         }
         const block = /^(P|DIV|H1|H2|H3|UL|OL|BLOCKQUOTE|PRE)$/.test(tag);
         const inner = walk(child);
+        if (block && out && !out.endsWith("\n")) out += "\n";
         out += block ? inner.replace(/\n*$/, "") + "\n" : inner;
       }
       return out;
@@ -152,6 +157,23 @@ const NoteHTML = (() => {
   }
 
   const CHECKLIST_ITEMS = "ul.et-note-checklist > li";
+
+  function appendChecklistItem(html, text, due = "") {
+    const root = document.createElement("div");
+    setSafeHTML(root, toEditor(html));
+    let list = root.lastElementChild;
+    if (list?.tagName !== "UL" || !list.classList.contains("et-note-checklist")) {
+      list = document.createElement("ul");
+      list.className = "et-note-checklist";
+      root.append(list);
+    }
+    const item = document.createElement("li");
+    item.dataset.checked = "false";
+    if (DUE_RE.test(due)) item.dataset.due = due;
+    item.textContent = text;
+    list.append(item);
+    return root.innerHTML;
+  }
 
   function pendingChecklistItems(html) {
     const doc = new DOMParser().parseFromString(
@@ -164,6 +186,7 @@ const NoteHTML = (() => {
         index,
         text: li.textContent.replace(/\s+/g, " ").trim(),
         checked: li.getAttribute("data-checked") === "true",
+        due: DUE_RE.test(li.getAttribute("data-due") || "") ? li.getAttribute("data-due") : "",
       }))
       .filter((item) => !item.checked && item.text);
   }
@@ -187,6 +210,7 @@ const NoteHTML = (() => {
     toEditor,
     toText,
     looksLikeHtml,
+    appendChecklistItem,
     pendingChecklistItems,
     removeChecklistItem,
   };

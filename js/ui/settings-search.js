@@ -9,8 +9,6 @@
     ["sites", "Search a site"],
   ];
 
-  const chevron = `<svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>`;
-
   function render(settings) {
     const engines = WidgetsRenderer.getEngines();
     const enabled =
@@ -23,8 +21,8 @@
       );
       if (!rows.length) return "";
       return `
-        <div class="st-eng-group" role="group" aria-label="${label}">
-          <div class="st-eng-group-title">${label}</div>
+        <section class="et-settings-section st-eng-group" role="group" aria-label="${label}">
+          <h3>${label}</h3>
           <div class="st-eng-grid">
             ${rows
               .map(([key, eng]) => {
@@ -39,23 +37,14 @@
               })
               .join("")}
           </div>
-        </div>`;
+        </section>`;
     }).join("");
 
     return `
       <div class="st-container">
-        <div class="st-accordion is-expanded" data-page="search">
-          <button class="st-accordion-header" type="button">
-            <span class="st-group-title">Engines in the menu</span>
-            ${chevron}
-          </button>
-          <div class="st-accordion-body">
-            <div class="st-card" id="stEngineList" style="display:flex; flex-direction:column; gap:14px;">
-              ${barHidden ? `<div class="st-hint">The search bar is hidden. Turn it on in Home page settings.</div>` : ""}
-              <div class="st-hint">Pick the engines you want in the search bar menu. Choose which one to use from the search bar itself.</div>
-              ${groups}
-            </div>
-          </div>
+        <div id="stEngineList" class="et-settings-search-grid" data-page="search">
+          ${barHidden ? `<div class="st-hint">The search bar is hidden. Turn it on in Home widgets.</div>` : ""}
+          ${groups}
         </div>
       </div>`;
   }

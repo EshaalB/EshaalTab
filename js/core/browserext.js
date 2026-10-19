@@ -1,7 +1,7 @@
 "use strict";
 
 const TabStash = (() => {
-  const isWeb = (t) => t && t.url && /^https?:\/\//i.test(t.url);
+  const isWebTab = (t) => isWeb(t?.url);
 
   async function stashCurrentWindow(closeAfter = true) {
     if (!(HAS_EXT && EXT.tabs)) {
@@ -10,10 +10,10 @@ const TabStash = (() => {
     }
     let tabs = [];
     try {
-      tabs = (await EXT.tabs.query({ currentWindow: true })).filter(isWeb);
+      tabs = (await EXT.tabs.query({ currentWindow: true })).filter(isWebTab);
     } catch {}
     if (!tabs.length) {
-      ToastSystem.info("No open web pages to stash.");
+      ToastSystem.info("No web pages are open");
       return null;
     }
 
@@ -91,7 +91,6 @@ const TabStash = (() => {
 })();
 
 const BrowserSearch = (() => {
-  const isWeb = (u) => u && /^https?:\/\//i.test(u);
 
   async function tabs(term) {
     if (!(HAS_EXT && EXT.tabs) || !term) return [];

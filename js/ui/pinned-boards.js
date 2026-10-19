@@ -111,9 +111,11 @@ const PinnedBoards = (() => {
     paint();
     panel.classList.add("open");
 
-    PopoverRegistry.position(panel, btn, {
-      width: Math.min(480, window.innerWidth - 48),
-    });
+    const width = Math.min(480, window.innerWidth - 48);
+    PopoverRegistry.position(panel, btn, { width });
+    const row = (document.getElementById("homePinned") || btn).getBoundingClientRect();
+    const left = row.left + row.width / 2 - width / 2;
+    panel.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8)))}px`;
     btn.setAttribute("aria-expanded", "true");
     if (focusInside)
       panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row")?.focus();

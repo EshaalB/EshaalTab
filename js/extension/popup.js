@@ -18,21 +18,6 @@ function collectBoards(d) {
   return [];
 }
 
-const hexToRgb = (hex) => {
-  let c = String(hex || "#6366f1").replace("#", "");
-  if (c.length === 3)
-    c = c
-      .split("")
-      .map((x) => x + x)
-      .join("");
-  const n = parseInt(c.slice(0, 6), 16);
-  return isNaN(n)
-    ? { r: 99, g: 102, b: 241 }
-    : { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-};
-
-const contrastText = (color) => Contrast.ink(color);
-
 function applyPopupTheme(settings) {
   const s = settings || {};
   const root = document.documentElement.style;
@@ -41,24 +26,39 @@ function applyPopupTheme(settings) {
     ? raw
     : /^#[0-9a-f]{8}$/i.test(raw)
       ? raw.slice(0, 7)
-      : "#6366f1";
+      : DEFAULT_ACCENT;
+  let live = null;
+  try {
+    live = JSON.parse(localStorage.getItem("et_popup_theme") || "null");
+  } catch {}
   const light =
-    s.mode === "light" ||
-    (s.mode === "system" &&
-      !window.matchMedia("(prefers-color-scheme: dark)").matches);
+    typeof live?.light === "boolean"
+      ? live.light
+      : s.mode === "light" ||
+        (s.mode === "system" &&
+          !window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   document.documentElement.style.colorScheme = light ? "light" : "dark";
 
   root.setProperty("--accent-color", accent);
-  root.setProperty("--accent-contrast", contrastText(accent));
+  root.setProperty("--accent-contrast", Contrast.ink(accent));
   root.setProperty("--accent-fill", accent);
   root.setProperty("--accent-ink", Contrast.readable(accent, light ? "#ffffff" : "#161b22"));
+  if (live?.accent) {
+    root.setProperty("--accent-color", live.accent);
+    if (live.contrast) root.setProperty("--accent-contrast", live.contrast);
+    if (live.ink) root.setProperty("--accent-ink", live.ink);
+    root.setProperty("--accent-fill", live.fill || live.accent);
+  }
+  const shape = cornerStyle(s.cornerRadius || "8px");
+  Object.entries(shape.vars).forEach(([k, v]) => root.setProperty(k, v));
+  root.setProperty("--radius", shape.vars["--r-sm"]);
   root.setProperty("--ok", light ? "#15803d" : "#4ade80");
   root.setProperty("--bad", light ? "#b91c1c" : "#f87171");
-  root.setProperty("--bg", light ? "#f8fafc" : "#0d1117");
-  root.setProperty("--page-bg", light ? "#f8fafc" : "#0d1117");
-  root.setProperty("--surface-base", light ? "#ffffff" : "#161b22");
-  root.setProperty("--surface-card", light ? "#ffffff" : "#161b22");
+  root.setProperty("--bg", light ? "#f8fafc" : "#0b0f17");
+  root.setProperty("--page-bg", light ? "#f8fafc" : "#0b0f17");
+  root.setProperty("--surface-base", light ? "#ffffff" : "#111827");
+  root.setProperty("--surface-card", light ? "#ffffff" : "#111827");
   root.setProperty("--surface-2", light ? "rgba(0,0,0,0.04)" : "rgba(255,255,255,0.06)");
   root.setProperty("--surface-3", light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.12)");
   root.setProperty("--border-soft", light ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)");
@@ -70,7 +70,7 @@ function applyPopupTheme(settings) {
   );
   root.setProperty(
     "--line",
-    light ? "rgba(13,17,23,0.12)" : "rgba(255,255,255,0.12)",
+    light ? "rgba(13,17,23,0.07)" : "rgba(255,255,255,0.07)",
   );
   root.setProperty(
     "--field",
@@ -170,9 +170,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     localSettings = null,
     localStashes = null;
   if (HAS_EXT && EXT.storage) {
-    const raw = await EXT.storage.local.get(["data", "settings", "tabStashes"]);
+    const raw = await EXT.storage.local.get(["data", "settings", "tabStashes", POPUP_QUEUE_KEY]);
     localData = raw.data;
     localSettings = raw.settings;
+    if (localData && typeof localData === "object") applyPopupOps(localData, raw[POPUP_QUEUE_KEY]);
 
     localStashes = Array.isArray(raw.data?.sessions)
       ? raw.data.sessions
@@ -222,8 +223,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const errorMsg = $("errorMsg");
   const fail = (msg) => {
+    saving = false;
     saveBtn.disabled = false;
-    saveBtn.textContent = "Save Bookmark";
+    saveBtn.textContent = "Save";
     errorMsg.classList.remove("qs-info");
     errorMsg.textContent = msg;
     errorMsg.style.display = "block";
@@ -243,11 +245,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function renderStashes() {
     const stashes = localStashes;
+    stashList.closest(".qs-stash-section")?.toggleAttribute("hidden", !stashes.length);
     if (!stashes.length) {
-      setSafeHTML(
-        stashList,
-        '<div class="qs-stash-empty">Nothing stashed yet.</div>',
-      );
+      stashList.replaceChildren();
       return;
     }
 
@@ -282,16 +282,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
   }
 
-  async function saveStashes() {
-    localData.sessions = localStashes;
-    if (HAS_EXT && EXT.storage) {
-      await EXT.storage.local.set({
-        data: localData,
-        writer: "popup-session-" + Date.now(),
-      });
-    } else {
+  async function enqueue(op) {
+    if (!(HAS_EXT && EXT.storage)) {
+      applyPopupOps(localData, [op]);
       localStorage.setItem("markmez_data", JSON.stringify(localData));
+      return;
     }
+    const bag = await EXT.storage.local.get(POPUP_QUEUE_KEY);
+    const queue = Array.isArray(bag[POPUP_QUEUE_KEY]) ? bag[POPUP_QUEUE_KEY] : [];
+    queue.push({ ...op, ts: Date.now() });
+    await EXT.storage.local.set({ [POPUP_QUEUE_KEY]: queue.slice(-200) });
   }
 
   stashList?.addEventListener("click", async (e) => {
@@ -320,7 +320,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     } else if (e.target.closest(".qs-del-btn")) {
       localStashes = stashes.filter((s) => s.id !== id);
-      await saveStashes();
+      await enqueue({ type: "unstash", id });
       renderStashes();
     }
   });
@@ -342,30 +342,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     readLaterBtn.disabled = true;
     readLaterBtn.textContent = "Saving…";
     try {
-      const bag = await EXT.storage.local.get("data");
-      const data =
-        bag.data && typeof bag.data === "object" ? bag.data : { boards: [] };
-      if (!Array.isArray(data.readLater)) data.readLater = [];
-
-      const existing = data.readLater.find((i) => i && i.url === url);
-      if (existing) {
-        existing.addedAt = Date.now();
-        existing.read = false;
-        existing.title = String(title).slice(0, 300);
-      } else {
-        data.readLater.unshift({
-          id:
-            (crypto.randomUUID && crypto.randomUUID()) ||
-            String(Date.now()) + Math.random().toString(16).slice(2),
-          url: url.slice(0, 2000),
-          title: String(title).slice(0, 300),
-          addedAt: Date.now(),
-          read: false,
-        });
-        if (data.readLater.length > 200) data.readLater.length = 200;
-      }
-
-      await EXT.storage.local.set({ data });
+      const existing = (localData.readLater || []).some((i) => i && i.url === url);
+      await enqueue({ type: "readLater", url, title });
       readLaterBtn.textContent = existing ? "Moved to top ✓" : "Saved ✓";
       setTimeout(() => window.close(), 700);
       return;
@@ -384,14 +362,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       fail("Tab stashing needs the installed extension.");
       return;
     }
+    let granted = false;
+    try {
+      granted = await EXT.permissions.request({ permissions: ["tabs"] });
+    } catch {}
+    if (!granted) {
+      fail("Allow tab access to stash every tab in this window.");
+      return;
+    }
     stashBtn.disabled = true;
     stashBtn.textContent = "Stashing…";
     try {
       const tabs = (await EXT.tabs.query({ currentWindow: true })).filter(
-        (t) => t.url && /^https?:\/\//i.test(t.url),
+        (t) => t.url && /^https?:\/\//i.test(t.url) && !t.pinned,
       );
       if (!tabs.length) {
-        fail("No open web pages to stash.");
+        fail("No web pages are open");
         return;
       }
 
@@ -416,7 +402,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
       localStashes.unshift(entry);
       if (localStashes.length > MAX_STASHES) localStashes.length = MAX_STASHES;
-      await saveStashes();
+      await enqueue({ type: "stash", session: entry });
       renderStashes();
 
       const ids = tabs.map((t) => t.id).filter((id) => id != null);
@@ -433,13 +419,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       fail("Could not stash tabs.");
     } finally {
       stashBtn.disabled = false;
-      stashBtn.textContent = "Stash all tabs in this window";
+      stashBtn.textContent = "Stash tabs";
     }
   });
 
   renderStashes();
 
+  let saving = false;
   saveBtn.addEventListener("click", async () => {
+    if (saving) return;
+    saving = true;
     const manual = manualFields.style.display !== "none";
     let title, url;
 
@@ -483,79 +472,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     try {
-      let target = null;
-      if (Array.isArray(localData.boards)) {
-        target =
-          boardId === "new"
-            ? localData.boards.find((b) => b.name === "Inbox")
-            : localData.boards.find((b) => b.id === boardId);
-        if (!target) {
-          target = {
-            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-            name: "Inbox",
-            color: "#6366f1",
-            col: 0,
-            order: localData.boards.length,
-            bookmarks: [],
-          };
-          localData.boards.push(target);
-        }
-      } else if (Array.isArray(localData.pages)) {
-        for (const p of localData.pages) {
-          const f = (p.boards || []).find((b) => b.id === boardId);
-          if (f) {
-            target = f;
-            break;
-          }
-        }
-        if (!target && localData.pages[0]) {
-          target = {
-            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-            type: "links",
-            name: "Inbox",
-            color: "#6366f1",
-            bookmarks: [],
-          };
-          localData.pages[0].boards.push(target);
-        }
-      } else {
-        localData.boards = [];
-        target = {
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-          name: "Inbox",
-          color: "#6366f1",
-          col: null,
-          order: 0,
-          bookmarks: [],
-        };
-        localData.boards.push(target);
-      }
-
-      if (!target) {
-        fail("Could not find a board to save into.");
-        return;
-      }
-
-      if (!Array.isArray(target.bookmarks)) target.bookmarks = [];
-      target.bookmarks.push(newBookmark);
-
-      if (HAS_EXT && EXT.storage) {
-        const fresh =
-          (await EXT.storage.local.get("settings")).settings ||
-          localSettings ||
-          {};
-        fresh.lastSavedBoardId = target.id;
-        await EXT.storage.local.set({
-          data: localData,
-          settings: fresh,
-          writer: "popup-" + newBookmark.id,
-        });
-      } else {
-        if (!localSettings) localSettings = {};
-        localSettings.lastSavedBoardId = target.id;
-        localStorage.setItem("markmez_data", JSON.stringify(localData));
-        localStorage.setItem("markmez_settings", JSON.stringify(localSettings));
-      }
+      await enqueue({ type: "bookmark", boardId, bookmark: newBookmark });
     } catch (e) {
       fail("Could not save. Your storage may be full.");
       return;

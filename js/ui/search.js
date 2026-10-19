@@ -152,11 +152,11 @@ const SearchRenderer = (() => {
     if (!overlay) return;
     overlay.classList.add("open");
     overlay.classList.add("active");
+    if (input) input.value = "";
     performSearch("");
 
     const doFocus = () => {
-      if (input) {
-        input.value = "";
+      if (input && isOpen()) {
         input.focus({ preventScroll: true });
       }
     };
@@ -197,7 +197,7 @@ const SearchRenderer = (() => {
           action: () => {
             close();
             const s = StorageManager.getSettings();
-            const next = s.mode === "light" ? "dark" : "light";
+            const next = window.SettingsShared.resolveMode() === "light" ? "dark" : "light";
             SettingsRenderer.setMode(next);
             ToastSystem.success(`${next === "light" ? "Light" : "Dark"} mode`);
           },
@@ -209,7 +209,7 @@ const SearchRenderer = (() => {
           action: () => {
             close();
             ViewController.show("boards");
-            showPrompt("New board", "Board name:", "Bookmarks", (val) => {
+            showPrompt("New board", "Board name", "Bookmarks", (val) => {
               if (val) BoardRenderer.addBoardAtRight(val);
             });
           },

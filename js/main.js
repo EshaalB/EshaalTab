@@ -81,6 +81,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     })().catch(() => {});
 
     await StorageManager.drainInboxQueue();
+    await StorageManager.drainClipQueue();
+    await StorageManager.drainPopupQueue();
 
     BoardRenderer.init();
     WidgetsRenderer.init();
@@ -89,6 +91,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     HomeRenderer.init();
     SearchRenderer.init();
     SettingsRenderer.init();
+    ControlDock.init();
+    HomeGrid.init();
 
     ViewController.init();
     BackupReminder.init();
@@ -104,32 +108,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       warmFavicons(BoardManager.getAll().flatMap((b) => (b.bookmarks || []).map((bm) => bm.url))),
     );
 
-    const welcoming = WelcomeScreen.maybeShow();
-
-    if (!welcoming && !settings.onboardingSeen && HAS_EXT) {
-      const finishOnboarding = () => {
-        settings.onboardingSeen = true;
-        StorageManager.saveSettings();
-      };
-      showCustomModal(
-        "Enable browser features?",
-        '<p class="dialog-message">Allow access to tabs, bookmarks and history for tab stashing, browser bookmark import, and combined search. Your data stays on this device. AI-site access is separate and remains off.</p>',
-        () => {
-          finishOnboarding();
-          PermissionManager.requestRecommended().then((granted) => {
-            ToastSystem[granted ? "success" : "info"](
-              granted
-                ? "Browser features enabled"
-                : "Permission request declined",
-            );
-          });
-          return true;
-        },
-        "Allow features",
-        false,
-        finishOnboarding,
-      );
-    }
+    WelcomeScreen.maybeShow();
+    Tour.maybeStart();
     const flushAll = () => {
       NotesRenderer.flushPending();
       StorageManager.flush();
@@ -176,6 +156,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (PopoverRegistry.closeTop()) return;
       ContextMenu.hide();
+    });
+
+    $("settingsArrangeBtn")?.addEventListener("click", () => {
+      ViewController.show("home");
+      ControlDock.startArranging();
     });
 
     if (HAS_EXT && EXT.storage && EXT.storage.onChanged) {
@@ -226,6 +211,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             return;
           }
 
+          if (changes.clipQueue?.newValue) {
+            StorageManager.drainClipQueue().then((added) => {
+              if (!added) return;
+              ClipboardRenderer.render?.();
+              ToastSystem.success(added === 1 ? "Text added to Clipboard" : `${added} snippets added to Clipboard`);
+            });
+            return;
+          }
+
+          if (changes[POPUP_QUEUE_KEY]?.newValue) {
+            StorageManager.drainPopupQueue().then((changed) => {
+              if (changed) repaintAll();
+            });
+            return;
+          }
+
           if (changes[StorageManager.INBOX_QUEUE_KEY]?.newValue) {
             StorageManager.drainInboxQueue().then((added) => {
               if (!added) return;
@@ -241,6 +242,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           if (!changes.data && !changes.settings) return;
 
           if (StorageManager.isOwnWriter(changes.writer?.newValue)) return;
+          if (changes.data) StorageManager.markExternalChange();
 
           if (document.visibilityState !== "visible") {
             if (!pendingSync) {

@@ -28,7 +28,6 @@ const ToastSystem = (() => {
           actionLabel
             ? `<span class="toast-actions">
                  <button class="toast-action-btn" type="button">${escapeHtml(actionLabel)}</button>
-                 <button class="toast-dismiss-btn" type="button">Dismiss</button>
                </span>`
             : ""
         }
@@ -85,15 +84,16 @@ const ToastSystem = (() => {
 
     if (toast.__hoverWired) return;
     toast.__hoverWired = true;
-    toast.addEventListener("mouseenter", () => {
+    const pause = () => {
       const life = toast.__life;
-      if (!life) return;
+      if (!life || toast.classList.contains("is-paused")) return;
       clearTimeout(toast.__timer);
       life.remaining = Math.max(0, life.remaining - (Date.now() - life.startedAt));
       toast.classList.add("is-paused");
-    });
-    toast.addEventListener("mouseleave", () => {
+    };
+    const resume = () => {
       const life = toast.__life;
+      if (toast.matches(":hover, :focus-within")) return;
       if (!life) return;
       toast.classList.remove("is-paused");
       life.startedAt = Date.now();
@@ -101,6 +101,15 @@ const ToastSystem = (() => {
         () => dismiss(toast),
         Math.max(life.remaining, Math.min(resumeDelay, 400)),
       );
+    };
+    toast.addEventListener("mouseenter", pause);
+    toast.addEventListener("focusin", pause);
+    toast.addEventListener("mouseleave", resume);
+    toast.addEventListener("focusout", () => setTimeout(resume, 0));
+    toast.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      dismiss(toast);
     });
   }
 
@@ -174,7 +183,7 @@ const ToastSystem = (() => {
     dismiss,
     default: (msg, dur, detail) => show(msg, "info", dur, detail),
     success: (msg, dur, detail) => show(msg, "success", dur, detail),
-    error: (msg, dur, detail) => show(msg, "error", dur, detail),
+    error: (msg, dur, detail) => show(msg, "error", Math.max(dur || 0, 7000), detail),
     warning: (msg, dur, detail) => show(msg, "warning", dur, detail),
     warn: (msg, dur, detail) => show(msg, "warning", dur, detail),
     info: (msg, dur, detail) => show(msg, "info", dur, detail),
@@ -627,6 +636,49 @@ const PomodoroMode = (() => {
     updateRunningUI();
     persistState();
   }
+  const calmMotion = () =>
+    document.body.classList.contains("performance-mode") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function flipTo(top, bottom, value) {
+    if (!top || !bottom) return;
+    const old = top.textContent;
+    if (old === value) return;
+    const card = top.closest(".et-flip-card");
+    if (!card || calmMotion() || !overlay?.classList.contains("open") || !card.animate) {
+      top.textContent = value;
+      bottom.textContent = value;
+      return;
+    }
+    card.querySelectorAll(".et-flip-flap").forEach((f) => f.remove());
+    const make = (half, text) => {
+      const flap = document.createElement("div");
+      flap.className = `et-flip-flap et-flip-${half}`;
+      const span = document.createElement("span");
+      span.textContent = text;
+      flap.append(span);
+      card.append(flap);
+      return flap;
+    };
+    const fall = make("top", old);
+    const rise = make("bottom", value);
+    top.textContent = value;
+    fall.animate(
+      [{ transform: "perspective(900px) rotateX(0deg)" }, { transform: "perspective(900px) rotateX(-90deg)" }],
+      { duration: 260, easing: "cubic-bezier(0.55, 0, 1, 0.45)", fill: "forwards" },
+    );
+    rise.animate(
+      [{ transform: "perspective(900px) rotateX(90deg)" }, { transform: "perspective(900px) rotateX(0deg)" }],
+      { duration: 260, delay: 240, easing: "cubic-bezier(0, 0.55, 0.45, 1)", fill: "both" },
+    ).finished.then(() => {
+      bottom.textContent = value;
+      fall.remove();
+      rise.remove();
+    }, () => {
+      bottom.textContent = value;
+    });
+  }
+
   function updateDisplay() {
     const firstValue =
       displayMode === "hm"
@@ -636,10 +688,8 @@ const PomodoroMode = (() => {
       displayMode === "hm" ? Math.floor((timeLeft % 3600) / 60) : timeLeft % 60;
     const first = String(firstValue).padStart(2, "0");
     const second = String(secondValue).padStart(2, "0");
-    if (minTop) minTop.textContent = first;
-    if (minBottom) minBottom.textContent = first;
-    if (secTop) secTop.textContent = second;
-    if (secBottom) secBottom.textContent = second;
+    flipTo(minTop, minBottom, first);
+    flipTo(secTop, secBottom, second);
     overlay?.classList.toggle(
       "has-wide-timer-value",
       first.length > 2 || second.length > 2,

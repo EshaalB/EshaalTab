@@ -1,5 +1,12 @@
 "use strict";
 
+function boardFromTabs(name, tabs, tag) {
+  const board = BoardManager.addBoard(String(name || "Saved tabs").slice(0, 60));
+  tabs.forEach((t) => BookmarkManager.add(board.id, t.title, t.url, [tag]));
+  StorageManager.saveImmediate();
+  return board;
+}
+
 const SessionManager = (() => {
   const list = () => {
     const d = StorageManager.getData();
@@ -7,7 +14,6 @@ const SessionManager = (() => {
     return d.sessions;
   };
 
-  const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
 
   function find(id) {
     return list().find((s) => s.id === id) || null;
@@ -84,12 +90,7 @@ const SessionManager = (() => {
 
   function toBoard(id) {
     const s = find(id);
-    if (!s) return null;
-    const board = BoardManager.addBoard(displayName(s));
-    s.tabs.forEach((t) =>
-      BookmarkManager.add(board.id, t.title, t.url, ["session"]),
-    );
-    return board;
+    return s ? boardFromTabs(displayName(s), s.tabs, "session") : null;
   }
 
   function displayName(s) {
@@ -135,7 +136,6 @@ const SessionManager = (() => {
 })();
 
 const ReadLaterManager = (() => {
-  const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
 
   const list = () => {
     const d = StorageManager.getData();
@@ -233,12 +233,7 @@ const ReadLaterManager = (() => {
 
   function toBoard() {
     const unread = list().filter((i) => !i.read);
-    if (!unread.length) return null;
-    const board = BoardManager.addBoard("Read later");
-    unread.forEach((i) =>
-      BookmarkManager.add(board.id, i.title, i.url, ["read-later"]),
-    );
-    return board;
+    return unread.length ? boardFromTabs("Read later", unread, "read-later") : null;
   }
 
   function search(term) {
@@ -272,7 +267,6 @@ const WorkspaceManager = (() => {
     if (!Array.isArray(d.workspaces)) d.workspaces = [];
     return d.workspaces;
   };
-  const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
 
   function getAll() {
     return [...list()].sort(
@@ -293,7 +287,7 @@ const WorkspaceManager = (() => {
       if (!EXT.permissions?.request) return true;
       if (await EXT.permissions.request({ permissions: ["tabs"] })) return true;
     } catch {}
-    ToastSystem.info("Allow tab access to snapshot the tabs in this window.");
+    ToastSystem.info("Allow tab access to save this window");
     return false;
   }
 
@@ -318,7 +312,7 @@ const WorkspaceManager = (() => {
       return null;
     }
     if (!tabs.length) {
-      ToastSystem.info("No open web pages to snapshot.");
+      ToastSystem.info("No web pages are open");
       return null;
     }
     const now = Date.now();
@@ -343,7 +337,7 @@ const WorkspaceManager = (() => {
     if (!(await ensureTabsAccess())) return null;
     const tabs = await captureWindow();
     if (!tabs || !tabs.length) {
-      ToastSystem.info("No open web pages to capture.");
+      ToastSystem.info("No web pages are open");
       return null;
     }
     ws.tabs = tabs;
@@ -376,27 +370,20 @@ const WorkspaceManager = (() => {
     return true;
   }
 
-  function makeBoard(name, tabs) {
-    const board = BoardManager.addBoard(String(name || "Saved tabs").slice(0, 60));
-    tabs.forEach((t) => BookmarkManager.add(board.id, t.title, t.url, ["workspace"]));
-    StorageManager.saveImmediate();
-    return board;
-  }
-
   async function saveAsBoard(name = "") {
     if (!(await ensureTabsAccess())) return null;
     const tabs = await captureWindow();
     if (!tabs || !tabs.length) {
-      ToastSystem.info("No open web pages to save.");
+      ToastSystem.info("No web pages are open");
       return null;
     }
     const fallback = `Tabs, ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
-    return makeBoard(String(name || "").trim() || fallback, tabs);
+    return boardFromTabs(String(name || "").trim() || fallback, tabs, "workspace");
   }
 
   function toBoard(id) {
     const ws = find(id);
-    return ws ? makeBoard(label(ws), ws.tabs) : null;
+    return ws ? boardFromTabs(label(ws), ws.tabs, "workspace") : null;
   }
 
   function rename(id, name) {
@@ -523,7 +510,7 @@ const SessionsRenderer = (() => {
         <button class="et-session-tab-later" data-act="to-read-later" title="Save to Read later" aria-label="Save ${escapeHtml(tab.title || tab.url)} to Read later">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
         </button>
-        <button class="et-session-tab-del" data-act="drop-tab" title="Remove this tab" aria-label="Remove ${escapeHtml(tab.title || tab.url)}">&times;</button>
+        <button class="et-session-tab-del" data-act="drop-tab" title="Remove this tab" aria-label="Remove ${escapeHtml(tab.title || tab.url)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
       </div>`;
   }
 
@@ -619,7 +606,7 @@ const SessionsRenderer = (() => {
             <button class="et-session-btn" data-ws-act="restore-window" data-tooltip="Restore in a new window" aria-label="Restore ${escapeHtml(name)} in a new window">${wsIcon("window")}</button>
             <button class="et-session-btn" data-ws-act="restore" data-tooltip="Restore in this window" aria-label="Restore ${escapeHtml(name)} in this window">${wsIcon("restore")}</button>
             <button class="et-session-btn" data-ws-act="update" data-tooltip="Replace with the tabs open now" aria-label="Replace ${escapeHtml(name)} with the tabs open now">${wsIcon("update")}</button>
-            <button class="et-session-btn" data-ws-act="board" data-tooltip="Save as new board" aria-label="Save ${escapeHtml(name)} as a new board">${wsIcon("board")}</button>
+            <button class="et-session-btn" data-ws-act="board" data-tooltip="Save as board" aria-label="Save ${escapeHtml(name)} as a new board">${wsIcon("board")}</button>
             <button class="et-session-btn danger" data-ws-act="delete" data-tooltip="Delete" aria-label="Delete ${escapeHtml(name)}">${wsIcon("trash")}</button>
           </div>
         </div>
@@ -637,7 +624,7 @@ const SessionsRenderer = (() => {
       listEl,
       all.length
         ? all.map(workspaceHtml).join("")
-        : `<div class="et-session-empty">No workspaces yet.<br />Name what you are working on and snapshot the tabs you have open. Restore the whole set later in one click.</div>`,
+        : `<div class="et-session-empty">No workspaces yet. Name one above and save your open tabs.</div>`,
     );
     wireFavicons(listEl);
   }
@@ -645,7 +632,7 @@ const SessionsRenderer = (() => {
   function renameWorkspace(id) {
     const ws = WorkspaceManager.find(id);
     if (!ws) return;
-    showPrompt("Rename workspace", "Name:", ws.name || "", (val) => {
+    showPrompt("Rename workspace", "Workspace name", ws.name || "", (val) => {
       WorkspaceManager.rename(id, val);
       renderWorkspaces();
     });
@@ -844,7 +831,7 @@ const SessionsRenderer = (() => {
           </span>
         </div>
         <button class="et-session-tab-del" data-act="drop" title="Remove"
-                aria-label="Remove ${escapeHtml(item.title)}">&times;</button>
+                aria-label="Remove ${escapeHtml(item.title)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
       </div>`;
   }
 
@@ -861,14 +848,15 @@ const SessionsRenderer = (() => {
       listEl,
       items.length
         ? items.map(readLaterHtml).join("")
-        : `<div class="et-session-empty">Nothing saved to read.<br />Hit <strong>Read later</strong> in the toolbar popup on any page, or send a tab here from a saved session.</div>`,
+        : `<div class="et-session-empty">Nothing to read yet. Use <strong>Read later</strong> in the toolbar popup.</div>`,
     );
     wireFavicons(listEl);
 
     const clearBtn = $("readLaterClearRead");
-    if (clearBtn) clearBtn.disabled = items.length === unread;
+    if (clearBtn) clearBtn.hidden = items.length === unread;
     const boardBtn = $("readLaterToBoard");
-    if (boardBtn) boardBtn.disabled = unread === 0;
+    if (boardBtn) boardBtn.hidden = unread === 0;
+    $("readLaterPane")?.querySelector(".et-readlater-tools")?.toggleAttribute("hidden", items.length === unread && unread === 0);
   }
 
   function bindReadLater() {
@@ -936,7 +924,7 @@ const SessionsRenderer = (() => {
       listEl,
       sessions.length
         ? sessions.map(sessionHtml).join("")
-        : `<div class="et-session-empty">No saved sessions yet.<br />Save a window from the EshaalTab button in your toolbar.</div>`,
+        : `<div class="et-session-empty">No sessions yet. Use <strong>Stash tabs</strong> in the toolbar popup.</div>`,
     );
     wireFavicons(listEl);
 
@@ -1044,7 +1032,7 @@ const SessionsRenderer = (() => {
       const id = e.target.closest(".et-session")?.dataset.id;
       const session = SessionManager.find(id);
       if (!session) return;
-      showPrompt("Rename session", "Session name:", session.name || "", (val) => {
+      showPrompt("Rename session", "Session name", session.name || "", (val) => {
         SessionManager.rename(id, val);
         render();
       });

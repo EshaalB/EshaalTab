@@ -19,3 +19,4 @@ dev/wallpaper-src/
 # Local editor and Claude metadata
 .claude/
 .vscode/
+.agents/

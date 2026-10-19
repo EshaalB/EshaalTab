@@ -7,6 +7,52 @@ if (typeof window.$$ === "undefined") {
   window.$$ = (sel) => document.querySelectorAll(sel);
 }
 
+const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+
+const POPUP_QUEUE_KEY = "popupQueue";
+
+function applyPopupOps(data, ops) {
+  let changed = 0;
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+  for (const op of Array.isArray(ops) ? ops : []) {
+    if (!op || typeof op !== "object") continue;
+    if (op.type === "bookmark" && op.bookmark?.url) {
+      if (!Array.isArray(data.boards)) data.boards = [];
+      let board = data.boards.find((b) => b.id === op.boardId) || data.boards.find((b) => b.name === "Inbox");
+      if (!board) {
+        board = { id: newId(), name: "Inbox", color: null, col: null, order: data.boards.length, bookmarks: [] };
+        data.boards.push(board);
+      }
+      if (!Array.isArray(board.bookmarks)) board.bookmarks = [];
+      const sameUrl = (u) => String(u || "").trim().toLowerCase().replace(/\/+$/, "");
+      if (board.bookmarks.some((b) => b.id === op.bookmark.id || sameUrl(b.url) === sameUrl(op.bookmark.url))) continue;
+      board.bookmarks.push({ ...op.bookmark, order: board.bookmarks.length });
+      changed++;
+    } else if (op.type === "readLater" && op.url) {
+      if (!Array.isArray(data.readLater)) data.readLater = [];
+      const title = String(op.title || op.url).slice(0, 300);
+      const existing = data.readLater.find((i) => i && i.url === op.url);
+      if (existing) Object.assign(existing, { addedAt: op.ts || Date.now(), read: false, title });
+      else data.readLater.unshift({ id: newId(), url: String(op.url).slice(0, 2000), title, addedAt: op.ts || Date.now(), read: false });
+      if (data.readLater.length > 200) data.readLater.length = 200;
+      changed++;
+    } else if (op.type === "stash" && op.session?.id) {
+      if (!Array.isArray(data.sessions)) data.sessions = [];
+      if (data.sessions.some((x) => x.id === op.session.id)) continue;
+      data.sessions.unshift(op.session);
+      if (data.sessions.length > 30) data.sessions.length = 30;
+      changed++;
+    } else if (op.type === "unstash" && op.id) {
+      const before = (data.sessions || []).length;
+      data.sessions = (data.sessions || []).filter((x) => x.id !== op.id);
+      changed += before !== data.sessions.length ? 1 : 0;
+    }
+  }
+  return changed;
+}
+
+const DEFAULT_ACCENT = "#ffa1bd";
+
 const CORNER_STYLES = [
   {
     value: "16px",
@@ -48,6 +94,11 @@ const CORNER_STYLES = [
 
 const APP_FONTS = [
   {
+    value: "helvetica",
+    label: "Helvetica",
+    stack: "'Helvetica Neue', Helvetica, Arial, sans-serif",
+  },
+  {
     value: "inter",
     label: "Inter",
     stack:
@@ -76,14 +127,16 @@ const CORNER_RADII = CORNER_STYLES.map((c) => c.value);
 const APP_FONT_VALUES = APP_FONTS.map((f) => f.value);
 
 const CLOCK_FONTS = [
+  { value: "app", label: "Match app font", stack: "var(--font-app, var(--font-default, 'Helvetica Neue', Helvetica, Arial, sans-serif))", weight: 500, spacing: "-0.02em" },
   { value: "system", label: "System", stack: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", weight: 400, spacing: "-0.03em" },
-  { value: "app", label: "Match app font", stack: "var(--font-app, sans-serif)", weight: 600, spacing: "normal" },
+  { value: "inter", label: "Modern (Inter)", stack: "'Inter', system-ui, sans-serif", weight: 500, spacing: "-0.035em" },
   { value: "default", label: "Digital (Orbitron)", stack: "'Orbitron', var(--font-app, sans-serif)", weight: 700, spacing: "0.02em" },
   { value: "condensed", label: "Tall (Bebas Neue)", stack: "'Bebas Neue', Impact, sans-serif", weight: 400, spacing: "0.02em" },
   { value: "grotesk", label: "Quirky (Bricolage)", stack: "'Bricolage Grotesque', system-ui, sans-serif", weight: 600, spacing: "-0.03em" },
   { value: "rounded", label: "Rounded (Nunito)", stack: "'Nunito', system-ui, sans-serif", weight: 800, spacing: "-0.02em" },
   { value: "display", label: "Chunky serif (Young Serif)", stack: "'Young Serif', Georgia, serif", weight: 400, spacing: "-0.02em" },
   { value: "serif", label: "Classic serif (Lora)", stack: "'Lora', Georgia, 'Times New Roman', serif", weight: 400, spacing: "normal" },
+  { value: "slab", label: "Slab (Roboto Slab)", stack: "'Roboto Slab', Rockwell, Georgia, serif", weight: 500, spacing: "-0.01em" },
   { value: "mono", label: "Monospace", stack: "'JetBrains Mono', ui-monospace, Consolas, monospace", weight: 400, spacing: "-0.03em" },
   { value: "handwriting", label: "Handwriting", stack: "'Caveat', cursive", weight: 700, spacing: "normal" },
 ];
@@ -260,22 +313,6 @@ const HAS_EXT = (() => {
   }
 })();
 
-const PermissionManager = (() => {
-  const RECOMMENDED = ["tabs", "bookmarks", "history"];
-  async function requestRecommended() {
-    if (!(HAS_EXT && EXT.permissions?.request)) return false;
-    try {
-      return !!(await EXT.permissions.request({ permissions: RECOMMENDED }));
-    } catch {
-      return false;
-    }
-  }
-
-  return {
-    requestRecommended,
-  };
-})();
-
 let faviconApiState = "unknown";
 function probeFaviconApi() {
   if (faviconApiState !== "unknown") return;
@@ -433,6 +470,11 @@ function faviconSrcSet(url) {
 }
 const warmedFavicons = [];
 function warmFavicons(urls) {
+  try {
+    const last = Number(localStorage.getItem("et_fav_warm") || 0);
+    if (Date.now() - last < 864e5) return;
+    localStorage.setItem("et_fav_warm", String(Date.now()));
+  } catch {}
   const srcs = new Set(urls.map((u) => faviconSrcSet(u).src).filter((s) => /^https?:/.test(s)));
   srcs.forEach((src) => {
     const img = new Image();
@@ -445,7 +487,7 @@ function faviconAttr(url) {
   const { src, fallbacks } = faviconSrcSet(url);
   return (
     `src="${src}" data-fav data-fav-url="${String(url).replace(/"/g, "&quot;")}" ` +
-    `referrerpolicy="no-referrer" decoding="async" ` +
+    `referrerpolicy="no-referrer" decoding="async" loading="lazy" ` +
     `data-fav-fallbacks="${fallbacks.join("|")}"`
   );
 }
@@ -576,13 +618,17 @@ const CustomTooltip = (() => {
 
   function isIconOnly(el) {
     if (el.hasAttribute("data-no-tooltip")) return false;
-    if (el.hasAttribute("data-tooltip")) return true;
     const text = (el.textContent || "").replace(/\s+/g, "");
     return text.length <= 2;
   }
 
   function show(target) {
     if (!isIconOnly(target)) {
+      if (target.hasAttribute("title")) {
+        if (!target.hasAttribute("aria-label") && !(target.textContent || "").trim())
+          target.setAttribute("aria-label", target.getAttribute("title"));
+        target.removeAttribute("title");
+      }
       hide();
       return;
     }
@@ -617,8 +663,6 @@ const CustomTooltip = (() => {
 
     const spaceAbove = rect.top;
     const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceLeft = rect.left;
-    const spaceRight = window.innerWidth - rect.right;
 
     let top;
 
@@ -988,6 +1032,15 @@ const CustomSelect = (() => {
         closeAll();
       }
     });
+
+    document.addEventListener("keydown", (e) => {
+      const openSelect = document.querySelector(".et-custom-select.open");
+      if (e.key !== "Escape" || !openSelect) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      closeAll();
+      openSelect.querySelector(".et-select-trigger")?.focus();
+    }, true);
 
     document.addEventListener("keydown", (e) => {
       const openSelect = document.querySelector(".et-custom-select.open");

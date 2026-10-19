@@ -33,19 +33,11 @@ const ICONS = {
     '<path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5"/><path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><line x1="2" y1="2" x2="22" y2="22"/>',
   search:
     '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
-  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5" fill="#fcd34d"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
-  weatherSun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.4v2M12 19.6v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.4 12h2M19.6 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
-  weatherCloud: '<path d="M17.6 18.5H7.4a4.4 4.4 0 0 1-.5-8.77 6 6 0 0 1 11.4 1.42 3.7 3.7 0 0 1-.7 7.35Z"/>',
-  weatherRain: '<path d="M17.4 15.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="M9 18.4 8.2 21M12.4 18.4l-.8 2.6M15.8 18.4l-.8 2.6"/>',
-  weatherSnow: '<path d="M17.4 15.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="M8.6 19h.01M12 20.4h.01M15.4 19h.01"/>',
-  weatherStorm: '<path d="M17.4 14.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="m12.8 16.6-2.4 3.4h3l-2 3"/>',
-  coffee:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" fill="#fcd34d"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>',
-  sunset:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14a5 5 0 0 0-10 0" fill="#fdba74"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="4.93" y1="6.93" x2="6.34" y2="8.34"/><line x1="19.07" y1="6.93" x2="17.66" y2="8.34"/><line x1="2" y1="14" x2="22" y2="14" stroke="#ea580c" stroke-width="2.5"/><line x1="4" y1="18" x2="20" y2="18" stroke="#ea580c" stroke-width="2"/></svg>',
-  sparkles:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L10.088 8.813A2 2 0 0 1 8.813 10.088L3 12L8.813 13.912A2 2 0 0 1 10.088 15.187L12 21L13.912 15.187A2 2 0 0 1 15.187 13.912L21 12L15.187 10.088A2 2 0 0 1 13.912 8.813L12 3Z" fill="#ddd6fe"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="#bfdbfe"/></svg>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
 };
 function icon(name, size = 16) {
   if (ICONS[name] && ICONS[name].startsWith("<svg")) {
@@ -88,7 +80,7 @@ const StorageManager = (() => {
       {
         id: uuid(),
         name: "AI Tools",
-        color: "#e0d4e9",
+        color: null,
         col: 0,
         order: 0,
 
@@ -104,7 +96,7 @@ const StorageManager = (() => {
       {
         id: uuid(),
         name: "Social Media",
-        color: "#eecdde",
+        color: null,
         col: 1,
         order: 0,
         pinnedToHome: false,
@@ -124,7 +116,7 @@ const StorageManager = (() => {
   const MAX_READ_LATER = 200;
   const MAX_SESSION_TABS = 200;
 
-  const MAX_NOTE_TABS = 5;
+  const MAX_NOTE_TABS = 30;
   const MAX_NOTE_CHARS = 100000;
 
   const DEFAULT_DATA = {
@@ -147,7 +139,7 @@ const StorageManager = (() => {
     pinsMigrated: true,
   };
 
-  const SURFACE_KEYS = ["boards", "topbar", "search", "notes", "widgets", "pins"];
+  const SURFACE_KEYS = ["boards", "topbar", "search", "notes", "widgets", "pins", "panels"];
 
   const SETTINGS_PAGES = [
     "appearance",
@@ -169,13 +161,26 @@ const StorageManager = (() => {
   };
 
   const DEFAULT_SETTINGS = {
-    mode: "light",
+    mode: "system",
     autoColor: false,
-    accentColor: "#bbd6fd",
+    accentColor: "#ffa1bd",
     boardColor: "#ffffff",
     boardOpacity: 0.08,
     interfaceOpacity: 90,
-    surfaceOpacity: {},
+    surfaceOpacity: { topbar: 0 },
+    boardsBackground: "",
+    notesBackground: "",
+    notesBanner: "off",
+    weatherStyle: "inline",
+    tasksBackdrop: "off",
+    notesBannerColor: "",
+    tasksBackground: "",
+    searchBackground: "",
+    settingsPanel: {},
+    homeRotation: {},
+    widgetOpacity: {},
+    dayColor: "",
+    dateColor: "",
     notesFontSize: 15,
     backgroundType: "solid",
     backgroundValue: "#bbd6fd",
@@ -204,11 +209,14 @@ const StorageManager = (() => {
       "quora",
     ],
     lastSettingsPage: "appearance",
+    settingsSide: "right",
     collapsedSettingsAccordions: {},
 
     expandedSettingsAccordions: {},
-    settingsLayoutVersion: 14,
+    settingsLayoutVersion: 16,
     settingsScrollPositions: {},
+    layoutLocked: true,
+    customPresets: [],
     lastSavedBoardId: "",
     boardWidth: 260,
     boardTransparency: 0,
@@ -224,9 +232,10 @@ const StorageManager = (() => {
       date: false,
       weather: false,
       workspace: true,
+      gmail: false,
       library: true,
       focusTimer: true,
-      palette: true,
+      palette: false,
 
       notesTodos: false,
       greeting: true,
@@ -238,11 +247,11 @@ const StorageManager = (() => {
     accentGradient: false,
     cursorUrl: "",
     cornerRadius: "16px",
-    fontFamily: "inter",
+    fontFamily: "helvetica",
     use12h: false,
     hidePinnedOnHome: false,
     clockPosition: "center",
-    clockFont: "system",
+    clockFont: "app",
     recentColors: [],
     backupFreq: "weekly",
     backupDay: 1,
@@ -253,6 +262,31 @@ const StorageManager = (() => {
     metaScale: 100,
     greetingColor: "",
     metaColor: "",
+    clockStyle: "classic",
+    clockShadow: "off",
+    greetingShadow: "off",
+    dateShadow: "off",
+    weatherShadow: "off",
+    tasksShadow: "off",
+    clockShadowColor: "#000000",
+    greetingShadowColor: "#000000",
+    dateShadowColor: "#000000",
+    weatherShadowColor: "#000000",
+    tasksShadowColor: "#000000",
+    clockFill: "accent",
+    clockGradient: { from: "#f472a6", to: "#60a5fa", angle: 90 },
+    greetingFill: "clock",
+    weatherFill: "clock",
+    dateFill: "clock",
+    weatherColor: "",
+    weatherScale: 100,
+    pinsColumns: 0,
+    pinsPer: 0,
+    homeLayout: "centre",
+    homeGrid: { spots: {} },
+    homeAlign: {},
+    openWidgetCard: "",
+    dockScroll: {},
     solidAmbient: true,
     performanceMode: false,
     wpShadowAuto: true,
@@ -269,6 +303,7 @@ const StorageManager = (() => {
 
     remoteFaviconsDefaultVersion: 1,
     onboardingSeen: false,
+    tourSeen: false,
 
     packagedWallpaperTried: false,
 
@@ -420,6 +455,56 @@ const StorageManager = (() => {
 
   const UPDATE_PENDING_KEY = "updatePending";
 
+  async function drainPopupQueue() {
+    if (!isExtValid()) return 0;
+    let queued = [];
+    try {
+      const bag = await EXT.storage.local.get(POPUP_QUEUE_KEY);
+      queued = Array.isArray(bag[POPUP_QUEUE_KEY]) ? bag[POPUP_QUEUE_KEY] : [];
+      if (!queued.length) return 0;
+      await EXT.storage.local.remove(POPUP_QUEUE_KEY);
+    } catch (e) {
+      handleStorageError("popup drain:", e);
+      return 0;
+    }
+    const changed = applyPopupOps(data, queued);
+    const board = [...queued].reverse().find((op) => op?.type === "bookmark")?.boardId;
+    if (board) settings.lastSavedBoardId = data.boards.find((b) => b.id === board) ? board : data.boards.find((b) => b.name === "Inbox")?.id;
+    if (changed) {
+      normalizeSessions(data);
+      saveImmediate();
+    }
+    return changed;
+  }
+
+  async function drainClipQueue() {
+    if (!isExtValid()) return 0;
+    let queued = [];
+    try {
+      queued = (await EXT.storage.local.get("clipQueue")).clipQueue;
+      if (!Array.isArray(queued) || !queued.length) return 0;
+      await EXT.storage.local.remove("clipQueue");
+    } catch (e) {
+      handleStorageError("clip drain:", e);
+      return 0;
+    }
+    if (!Array.isArray(data.snippets)) data.snippets = [];
+    for (const entry of queued) {
+      const text = String(entry?.text || "").trim();
+      if (!text) continue;
+      data.snippets.unshift({
+        id: uuid(),
+        text,
+        title: String(entry.title || "").trim(),
+        label: text.slice(0, 26),
+        timestamp: Number(entry.ts) || Date.now(),
+      });
+    }
+    if (data.snippets.length > 100) data.snippets.length = 100;
+    saveImmediate();
+    return queued.length;
+  }
+
   async function drainInboxQueue() {
     if (!isExtValid()) return 0;
     let queued = [];
@@ -532,7 +617,7 @@ const StorageManager = (() => {
     return out;
   }
 
-  const MAX_MIGRATED_PINS = 5;
+  const MAX_MIGRATED_PINS = 8;
 
   function capPinnedBookmarks(d) {
     if (!d || !Array.isArray(d.boards)) return d;
@@ -599,6 +684,7 @@ const StorageManager = (() => {
         text:
           typeof t.text === "string" ? t.text.slice(0, MAX_NOTE_CHARS) : "",
         updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : Date.now(),
+        ...(t.tasks === true ? { tasks: true } : {}),
       }));
 
     if (!tabs.length) {
@@ -650,6 +736,7 @@ const StorageManager = (() => {
         ? (tabs.push({
             id: uuid(),
             title: "Tasks",
+            tasks: true,
             text: "",
             updatedAt: Date.now(),
           }),
@@ -850,6 +937,7 @@ const StorageManager = (() => {
   }
 
   async function load() {
+    externalPending = false;
     let legacyStashes = null;
     try {
       let rawSettings, rawData;
@@ -972,6 +1060,15 @@ const StorageManager = (() => {
         loadedSettings.fontFamily = APP_FONTS[0].value;
       loadedSettings.clockFont = clockFont(loadedSettings.clockFont).value;
 
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 16) {
+        ["greeting", "weather"].forEach((part) => {
+          if ((!loadedSettings[`${part}Fill`] || loadedSettings[`${part}Fill`] === "solid") && !loadedSettings[`${part}Color`]) loadedSettings[`${part}Fill`] = "clock";
+        });
+        if ((!loadedSettings.clockFill || loadedSettings.clockFill === "solid") && !loadedSettings.clockColor) loadedSettings.clockFill = "accent";
+      }
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 15 && (!loadedSettings.clockFont || loadedSettings.clockFont === "system")) {
+        loadedSettings.clockFont = "app";
+      }
       if ((loadedSettings.settingsLayoutVersion || 0) < 14) {
         const moved = RETIRED_SETTINGS_PAGES[loadedSettings.lastSettingsPage];
         if (moved) loadedSettings.lastSettingsPage = moved;
@@ -1061,9 +1158,11 @@ const StorageManager = (() => {
       const interfaceOpacity = strengthRescaled
         ? Math.max(0, Math.min(100, migratedInterfaceOpacity))
         : DEFAULT_SETTINGS.interfaceOpacity;
-      const surfaceOpacity = strengthRescaled
-        ? loadedSettings.surfaceOpacity || {}
-        : {};
+      const surfaceOpacity = !rawSettings
+        ? deepClone(DEFAULT_SETTINGS.surfaceOpacity)
+        : strengthRescaled
+          ? loadedSettings.surfaceOpacity || {}
+          : {};
 
       if (
         !strengthRescaled &&
@@ -1078,11 +1177,13 @@ const StorageManager = (() => {
       settings = refill(settings, {
         ...DEFAULT_SETTINGS,
         ...loadedSettings,
+        dateFill: ["clock", "solid", "gradient"].includes(loadedSettings.dateFill)
+          ? loadedSettings.dateFill : loadedSettings.dayColor || loadedSettings.dateColor ? "solid" : "clock",
         ...faviconDefaults,
         ...packagedWallpaperDefaults,
         interfaceOpacity,
         surfaceOpacity,
-        settingsLayoutVersion: 14,
+        settingsLayoutVersion: 16,
         clockPosition:
           normalizeClockPosition(loadedSettings.clockPosition) ??
           DEFAULT_SETTINGS.clockPosition,
@@ -1092,8 +1193,26 @@ const StorageManager = (() => {
           ...(loadedSettings.widgets || {}),
         },
       });
+      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground"];
+      VALIDATED.forEach((k) => {
+        if (!(k in loadedSettings)) return;
+        const clean = sanitizeSettings({ [k]: loadedSettings[k] })[k];
+        if (clean === undefined) delete settings[k];
+        else if (JSON.stringify(clean) !== JSON.stringify(settings[k])) settings[k] = deepClone(clean);
+      });
       if (rawSettings && rawSettings.theme && !rawSettings.mode) {
         settings.mode = rawSettings.theme === "light" ? "light" : "dark";
+      }
+      if (rawSettings && typeof rawSettings === "object") {
+        if (!(loadedSettings.homeGrid && loadedSettings.homeGrid.v)) {
+          settings.homeLayout =
+            {
+              "top-left": "topLeft",
+              "top-right": "topRight",
+              "bottom-left": "bottomLeft",
+              "bottom-right": "bottomRight",
+            }[settings.clockPosition] || "centre";
+        }
       }
       data = refill(data, rawData ? migrate(rawData) : deepClone(DEFAULT_DATA));
     } catch (e) {
@@ -1173,7 +1292,15 @@ const StorageManager = (() => {
 
       localStorage.setItem(
         "et_boot",
-        JSON.stringify({ ...(prev || {}), mode, pageBg: bg }),
+        JSON.stringify({
+          ...(prev || {}),
+          mode,
+          pageBg: bg,
+          corner:
+            { topLeft: "tl", topRight: "tr", bottomLeft: "bl", bottomRight: "br" }[
+              settings.homeLayout
+            ] || "",
+        }),
       );
       const root = document.documentElement;
       root.style.setProperty("--page-bg", bg);
@@ -1274,9 +1401,14 @@ const StorageManager = (() => {
     }
   };
 
+  let externalPending = false;
+  function markExternalChange() {
+    externalPending = true;
+  }
+
   function persist() {
     mirrorBootState();
-    const nextData = snapshot(data);
+    const nextData = externalPending ? storedData : snapshot(data);
     const nextSettings = snapshot(settings);
     const dataChanged = nextData === null || nextData !== storedData;
     const settingsChanged = nextSettings === null || nextSettings !== storedSettings;
@@ -1660,6 +1792,18 @@ const StorageManager = (() => {
       "onboardingSeen",
       typeof raw.onboardingSeen === "boolean" ? raw.onboardingSeen : undefined,
     );
+    pick("tourSeen", typeof raw.tourSeen === "boolean" ? raw.tourSeen : undefined);
+    pick("pinTint", ["auto", "on", "off"].includes(raw.pinTint) ? raw.pinTint : undefined);
+    pick("lastWallpaper", raw.lastWallpaper && ["image", "video"].includes(raw.lastWallpaper.type) && typeof raw.lastWallpaper.value === "string" && raw.lastWallpaper.value.length < 2000 ? { type: raw.lastWallpaper.type, value: raw.lastWallpaper.value } : undefined);
+    pick("openFolds", Array.isArray(raw.openFolds) ? raw.openFolds.filter((k) => typeof k === "string" && k.length < 60).slice(0, 80) : undefined);
+    pick("tasksBackdrop", ["on", "off"].includes(raw.tasksBackdrop) ? raw.tasksBackdrop : undefined);
+    pick("weatherStyle", ["inline", "stacked"].includes(raw.weatherStyle) ? raw.weatherStyle : undefined);
+    pick("notesBanner", ["on", "off"].includes(raw.notesBanner) ? raw.notesBanner : undefined);
+    pick("pinTitles", ["show", "hide"].includes(raw.pinTitles) ? raw.pinTitles : undefined);
+    pick("notesSide", ["notes", "tasks", "clips"].includes(raw.notesSide) ? raw.notesSide : undefined);
+    pick("tasksView", ["list", "calendar"].includes(raw.tasksView) ? raw.tasksView : undefined);
+    pick("tasksCal", ["month", "week", "day"].includes(raw.tasksCal) ? raw.tasksCal : undefined);
+    pick("settingsSide", raw.settingsSide === "left" ? "left" : raw.settingsSide === "right" ? "right" : undefined);
     pick(
       "welcomeSeen",
       typeof raw.welcomeSeen === "boolean" ? raw.welcomeSeen : undefined,
@@ -1698,15 +1842,90 @@ const StorageManager = (() => {
         : undefined,
     );
     pick("clockScale", num(raw.clockScale, 60, 130));
-    pick("greetingScale", num(raw.greetingScale, 70, 150));
+    pick("greetingScale", num(raw.greetingScale, 28, 450));
     pick("metaScale", num(raw.metaScale, 70, 150));
-    ["greetingColor", "metaColor"].forEach((key) =>
+    pick("weatherScale", num(raw.weatherScale, 70, 150));
+    pick(
+      "clockStyle",
+      typeof raw.clockStyle === "string"
+        ? raw.clockStyle === "thin"
+          ? "classic"
+          : raw.clockStyle
+        : undefined,
+    );
+    pick("clockFill", ["gradient", "accent", "solid"].includes(raw.clockFill) ? raw.clockFill : undefined);
+    pick(
+      "clockGradient",
+      raw.clockGradient && typeof raw.clockGradient === "object"
+        ? {
+            from: HEX.test(raw.clockGradient.from || "")
+              ? raw.clockGradient.from
+              : "#f472a6",
+            to: HEX.test(raw.clockGradient.to || "")
+              ? raw.clockGradient.to
+              : "#60a5fa",
+            angle: num(raw.clockGradient.angle, 0, 360) ?? 90,
+            auto: raw.clockGradient.auto === true,
+          }
+        : undefined,
+    );
+    pick("pinsColumns", Number(raw.pinsColumns) === 1 ? 1 : undefined);
+    ["greeting", "weather", "date"].forEach((part) => {
+      pick(`${part}Fill`, ["clock", "solid", "gradient"].includes(raw[`${part}Fill`]) ? raw[`${part}Fill`]
+        : part === "date" && (raw.dayColor || raw.dateColor) ? "solid" : undefined);
+      const gradient = raw[`${part}Gradient`];
+      if (gradient && typeof gradient === "object") {
+        pick(`${part}Gradient`, {
+          from: HEX.test(gradient.from || "") ? gradient.from : "#f472a6",
+          to: HEX.test(gradient.to || "") ? gradient.to : "#60a5fa",
+          angle: num(gradient.angle, 0, 360) ?? 90,
+        });
+      }
+    });
+    pick("dateWithClock", typeof raw.dateWithClock === "boolean" ? raw.dateWithClock : undefined);
+    pick("tasksColor", /^#[0-9a-f]{6}$/i.test(raw.tasksColor || "") ? raw.tasksColor : undefined);
+    pick("tasksFont", CLOCK_FONTS.some((f) => f.value === raw.tasksFont) ? raw.tasksFont : undefined);
+    pick("homeTaskCount", [3, 5, 7].includes(Number(raw.homeTaskCount)) ? Number(raw.homeTaskCount) : undefined);
+    ["clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow"].forEach((k) => {
+      pick(k, raw[k] === "auto" ? "soft" : ["off", "soft", "strong", "inner", "engraved"].includes(raw[k]) ? raw[k] : undefined);
+      pick(`${k}Color`, HEX.test(raw[`${k}Color`] || "") ? raw[`${k}Color`] : undefined);
+    });
+    pick("weatherWithDate", typeof raw.weatherWithDate === "boolean" ? raw.weatherWithDate : undefined);
+    pick("greetingFont", CLOCK_FONTS.some((f) => f.value === raw.greetingFont) ? raw.greetingFont : undefined);
+    pick("weatherFont", CLOCK_FONTS.some((f) => f.value === raw.weatherFont) ? raw.weatherFont : undefined);
+    pick("pinsPer", [0, 2, 3].includes(Number(raw.pinsPer)) ? Number(raw.pinsPer) : undefined);
+    pick(
+      "homeGrid",
+      raw.homeGrid && typeof raw.homeGrid === "object" ? raw.homeGrid : undefined,
+    );
+    pick(
+      "homeAlign",
+      raw.homeAlign && typeof raw.homeAlign === "object" ? raw.homeAlign : undefined,
+    );
+    ["greetingColor", "metaColor", "weatherColor", "dayColor", "dateColor", "boardsBackground", "notesBackground", "notesBannerColor", "tasksBackground", "searchBackground"].forEach((key) =>
       pick(
         key,
         /^#[0-9a-f]{6}$/i.test(raw[key] || "") || raw[key] === "" ? raw[key] : undefined,
       ),
     );
     pick("topbarOpacity", num(raw.topbarOpacity, 0, 100));
+    ["homeRotation", "widgetOpacity"].forEach((key) => {
+      const clean = {};
+      const ids = ["clockWidget", "greetingWidget", "homeDate", "homeWeather", "navSearchBar", "homePinned", "homeTodos"];
+      ids.forEach((id) => {
+        const value = num(raw[key]?.[id], key === "homeRotation" ? -180 : 0, key === "homeRotation" ? 180 : 100);
+        if (value !== undefined) clean[id] = value;
+      });
+      out[key] = clean;
+    });
+    if (raw.settingsPanel && typeof raw.settingsPanel === "object") {
+      const clean = {};
+      ["x", "y", "width", "height", "rotation"].forEach((key) => {
+        const value = num(raw.settingsPanel[key], key === "rotation" ? -30 : 0, key === "rotation" ? 30 : 10000);
+        if (value !== undefined) clean[key] = value;
+      });
+      out.settingsPanel = clean;
+    }
     pick("widgetBgOpacity", num(raw.widgetBgOpacity, 0, 100));
     pick("notesOpacity", num(raw.notesOpacity, 0, 100));
     pick(
@@ -1900,6 +2119,7 @@ const StorageManager = (() => {
     flush,
     getData,
     getSettings,
+    defaults: () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
     exportJSON,
     importJSON,
     resetAll,
@@ -1910,6 +2130,8 @@ const StorageManager = (() => {
     pruneMedia,
     repairMedia,
     drainInboxQueue,
+    drainClipQueue,
+    drainPopupQueue,
     INBOX_QUEUE_KEY,
     UPDATE_PENDING_KEY,
     flushSync,
@@ -1929,6 +2151,7 @@ const StorageManager = (() => {
     setBootBg,
     getWriterId: () => WRITER_ID,
     isOwnWriter,
+    markExternalChange,
     SURFACE_KEYS,
     DEFAULT_SETTINGS,
     DEFAULT_DATA,

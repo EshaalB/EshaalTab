@@ -110,7 +110,7 @@
     let localCount = 0, remoteCount = 0;
     for (const w of wp) {
       if (w.type === 'video') continue;
-      String(w.value).startsWith('ref:') ? localCount++ : remoteCount++;
+      /^(ref:|chrome-extension:|moz-extension:|wallpaper\/)/.test(String(w.value)) ? localCount++ : remoteCount++;
     }
     add('Wallpapers stored locally', localCount, 'count', null);
     add('Wallpapers still remote', remoteCount, 'count', 0, 'each = 1 request per new tab');

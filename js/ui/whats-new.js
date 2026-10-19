@@ -11,6 +11,24 @@
   const SEEN_KEY = "et_seen_version";
 
   const CHANGELOG = {
+    "2.0.345": [
+      "A calmer look: Settings, menus and dialogs use a soft charcoal in dark mode and a warm cream in light mode, with lighter text and fewer boxes.",
+      "Settings is easier to read: clear sections, a short description under each option, and it remembers the page and sections you left open.",
+      "Arrange widgets works like a design app: drag a corner and the opposite corner stays put, hold Alt to resize from the centre, Shift to keep a straight line. Edit mode stays on until you press Done.",
+      "One typeface: Home widgets can match your app font, Helvetica by default.",
+      "The clock can match your accent and follows each wallpaper, always readable. Date, greeting and weather match the clock unless you change them.",
+      "A tidier Library and a clearer Settings sidebar, with Wallpaper tucked under Appearance.",
+      "New Home styles: Tasks without a box, stacked weather with your city underneath, and a lighter AM/PM.",
+      "Colour presets keep your Light or Dark mode, keep both of their two-tone colours, and text always stays readable on your wallpaper.",
+      "Tasks you add on Home go to your Tasks list in Notes.",
+      "Smoother wallpaper blur on Boards and Notes, and soft fades at the edge of anything that scrolls.",
+      "Fixed: board Move left and right, pinned link titles and layouts, and Clear formatting in Notes.",
+    ],
+    "2.0.256": [
+      "Your Home looks just as you left it.",
+      "Customize is now one button at the top right: colours, layouts and widgets in one place.",
+      "Want more control? Choose Move and resize widgets inside Customize.",
+    ],
     "2.0.158": [
       "Fixed: dragging a board sideways onto a tall board no longer drops it underneath. It goes above, unless you let go near the bottom edge.",
     ],
@@ -311,7 +329,22 @@
     } catch {}
 
     if (!seen || seen === version) return;
-    const lines = CHANGELOG[version];
+    if (typeof Tour !== "undefined" && Tour.isPending()) return;
+    const parts = (v) => String(v).split(".").map((n) => Number(n) || 0);
+    const cmp = (a, b) => {
+      const x = parts(a);
+      const y = parts(b);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (x[i] || 0) - (y[i] || 0);
+        if (d) return d;
+      }
+      return 0;
+    };
+    const latest = Object.keys(CHANGELOG)
+      .filter((v) => cmp(v, seen) > 0 && cmp(v, version) <= 0)
+      .sort(cmp)
+      .pop();
+    const lines = latest && CHANGELOG[latest];
     if (!lines || !lines.length) return;
     showNotes(version, lines);
   }

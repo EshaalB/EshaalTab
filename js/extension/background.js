@@ -8,6 +8,8 @@ const API =
       : null;
 
 const CONTEXT_MENU_ID = "eshaaltab-save";
+const CLIP_MENU_ID = "eshaaltab-clip";
+const CLIP_QUEUE_KEY = "clipQueue";
 
 const INBOX_QUEUE_KEY = "inboxQueue";
 
@@ -24,6 +26,8 @@ async function flashBadge(text, color) {
   try {
     await API.action.setBadgeBackgroundColor({ color });
     await API.action.setBadgeText({ text });
+    clearTimeout(flashBadge.timer);
+    flashBadge.timer = setTimeout(clearBadge, 2500);
   } catch {}
 }
 
@@ -88,6 +92,22 @@ async function saveActiveTab() {
   } catch {}
 }
 
+async function saveClip(text, pageUrl, pageTitle) {
+  const clean = String(text || "").trim().slice(0, 20000);
+  if (!clean) return;
+  return serialize(async () => {
+    try {
+      const bag = await API.storage.local.get(CLIP_QUEUE_KEY);
+      const queue = Array.isArray(bag[CLIP_QUEUE_KEY]) ? bag[CLIP_QUEUE_KEY] : [];
+      queue.push({ text: clean, title: String(pageTitle || "").slice(0, 120), url: String(pageUrl || "").slice(0, 2000), ts: Date.now() });
+      await API.storage.local.set({ [CLIP_QUEUE_KEY]: queue.slice(-100) });
+      flashBadge("✓", "#10b981");
+    } catch {
+      flashBadge("!", "#f59e0b");
+    }
+  });
+}
+
 async function registerMenu() {
   if (!API?.contextMenus) return;
   try {
@@ -108,6 +128,11 @@ async function registerMenu() {
           console.warn("contextMenu create:", err.message);
       },
     );
+    API.contextMenus.create({
+      id: CLIP_MENU_ID,
+      title: "Copy to EshaalTab clipboard",
+      contexts: ["selection"],
+    }, () => void API.runtime?.lastError);
   } catch (e) {
     console.warn("contextMenu create:", e);
   }
@@ -135,6 +160,10 @@ API?.runtime?.onInstalled.addListener((details) => {
 API?.runtime?.onStartup?.addListener(registerMenu);
 
 API?.contextMenus?.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === CLIP_MENU_ID) {
+    saveClip(info.selectionText, info.pageUrl || tab?.url, tab?.title);
+    return;
+  }
   const url = info.linkUrl || info.pageUrl || tab?.url;
   saveUrl(url, info.linkUrl ? info.linkText : tab?.title);
 });

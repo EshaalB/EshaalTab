@@ -37,7 +37,7 @@ function paintBoardInk(card) {
   const backdrop = boardBackdrop();
   const solid = color
     ? Contrast.toRgb(color)
-    : mixRgb(Contrast.toRgb(effectiveBoardAccent()), Contrast.toRgb(light ? "#ffffff" : "#17181e"), light ? 0.17 : 0.35);
+    : Contrast.toRgb(StorageManager.getSettings().boardsBackground || `rgb(${root.getPropertyValue("--board-rgb").trim() || "24, 26, 32"})`);
   const ink = Contrast.ink(Contrast.toHex(mixRgb(solid, backdrop, Number.isFinite(alpha) ? alpha : 1)));
   card.classList.toggle("ink-dark", ink !== Contrast.INK_LIGHT);
   for (const v of ["--board-ink", "--board-title-ink", "--board-text"]) card.style.setProperty(v, ink);
@@ -52,7 +52,7 @@ const effectiveBoardAccent = () =>
   (
     getComputedStyle(document.documentElement)
       .getPropertyValue("--accent-color")
-      .trim() || "#6366f1"
+      .trim() || DEFAULT_ACCENT
   ).slice(0, 7);
 
 const ContextMenu = (() => {
@@ -121,6 +121,7 @@ const ContextMenu = (() => {
 
   function show(x, y, boardId, bm) {
     init();
+    menuEl.classList.remove("is-widget-menu");
     const pinned = !!bm.pinnedToHome;
     setSafeHTML(
       menuEl,
@@ -164,7 +165,7 @@ const ContextMenu = (() => {
             ToastSystem.error(
               "Home is full",
               4000,
-              `Home holds ${BookmarkManager.PIN_LIMIT} pins. Unpin one to make room.`,
+              `Home fits ${BookmarkManager.PIN_LIMIT} links. Unpin one, or keep the rest on a board.`,
             );
           } else {
             BoardRenderer.renderBoards();
@@ -196,20 +197,21 @@ const ContextMenu = (() => {
     const pos = BoardRenderer.getBoardPosition(boardId);
     if (!pos) return [];
     const moves = [];
-    if (pos.index > 0) moves.push({ act: "moveup", icon: "↑", label: "Move up" });
+    if (pos.index > 0) moves.push({ act: "moveup", icon: icon("arrowUp", 16), label: "Move up" });
     if (pos.index < pos.count - 1)
-      moves.push({ act: "movedown", icon: "↓", label: "Move down" });
-    if (pos.col > 0) moves.push({ act: "moveleft", icon: "←", label: "Move left" });
+      moves.push({ act: "movedown", icon: icon("arrowDown", 16), label: "Move down" });
+    if (pos.col > 0) moves.push({ act: "moveleft", icon: icon("arrowLeft", 16), label: "Move left" });
 
     const rightIsReal =
       pos.col + 1 <= (pos.maxCol ?? 0) || pos.count > 1;
     if (pos.col < pos.numCols - 1 && rightIsReal)
-      moves.push({ act: "moveright", icon: "→", label: "Move right" });
+      moves.push({ act: "moveright", icon: icon("arrowRight", 16), label: "Move right" });
     return moves;
   }
 
   function showBoardMenu(x, y, board) {
     init();
+    menuEl.classList.remove("is-widget-menu");
     const moves = availableMoves(board.id);
     const isCustomColor =
       !!board.color && !BoardManager.BOARD_COLORS.includes(board.color);
@@ -217,7 +219,7 @@ const ContextMenu = (() => {
       menuEl,
       `
       <div class="board-menu-item" data-act="rename"><span class="board-menu-icon">${icon("edit", 16)}</span><span class="board-menu-label">Rename board</span></div>
-      <div class="board-menu-item" data-act="addlink"><span class="board-menu-icon">+</span><span class="board-menu-label">Add link</span></div>
+      <div class="board-menu-item" data-act="addlink"><span class="board-menu-icon">${icon("plus", 16)}</span><span class="board-menu-label">Add link</span></div>
       <div class="board-menu-item" data-act="openall"><span class="board-menu-icon">${icon("grid", 16)}</span><span class="board-menu-label">Open all in tabs</span></div>
       <div class="board-menu-item board-menu-check" data-act="titles" role="menuitemcheckbox" aria-checked="${!board.hideTitles}"><span class="board-menu-icon">${icon(board.hideTitles ? "eyeOff" : "eye", 16)}</span><span class="board-menu-label">Show titles</span><span class="board-menu-tick" aria-hidden="true">${board.hideTitles ? "" : icon("check", 14)}</span></div>
       <div class="board-menu-item" data-act="pinboard"><span class="board-menu-icon">${icon("pin", 16)}</span><span class="board-menu-label">${board.pinnedToHome ? "Unpin from Home" : "Pin board to Home"}</span></div>
@@ -281,7 +283,7 @@ const ContextMenu = (() => {
         hide();
         const act = item.dataset.act;
         if (act === "rename") {
-          showPrompt("Rename board", "Board name:", board.name, (val) => {
+          showPrompt("Rename board", "Board name", board.name, (val) => {
             if (val) {
               BoardManager.rename(board.id, val);
               BoardRenderer.renderBoards();
@@ -367,17 +369,24 @@ const ContextMenu = (() => {
     menuEl.querySelector(".board-menu-item")?.focus({ preventScroll: true });
   }
 
-  function openList(x, y, items) {
+  function openList(x, y, items, opts = {}) {
     init();
+    menuEl.classList.toggle("is-widget-menu", opts.variant === "widget");
+    const head = opts.title
+      ? `<div class="et-wm-head" aria-hidden="true">${escapeHtml(opts.title)}</div>`
+      : "";
     setSafeHTML(
       menuEl,
-      items
-        .map(
-          (it, i) =>
-            `<button type="button" class="board-menu-item" data-i="${i}">${escapeHtml(it.label)}</button>`,
-        )
-        .join(""),
+      head +
+        items
+          .map((it, i) =>
+            it.separator
+              ? '<span class="board-menu-sep" aria-hidden="true"></span>'
+              : `<button type="button" class="board-menu-item${it.danger ? " is-danger" : ""}" data-i="${i}">${it.icon ? `<span class="et-wm-icon">${it.icon}</span>` : ""}<span class="et-wm-text"><span class="et-wm-label">${escapeHtml(it.label)}</span>${it.hint ? `<span class="et-wm-hint">${escapeHtml(it.hint)}</span>` : ""}</span></button>`,
+          )
+          .join(""),
     );
+    menuEl.setAttribute("aria-label", opts.title || "Menu");
     menuEl.querySelectorAll(".board-menu-item").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -662,7 +671,7 @@ const BoardRenderer = (() => {
   }
 
   const promptNewBoard = (col = undefined) =>
-    showPrompt("New Board", "Board name:", "Bookmarks", (val) => {
+    showPrompt("New board", "Board name", "Bookmarks", (val) => {
       if (val) {
         BoardManager.addBoard(val);
         StorageManager.saveImmediate();
@@ -855,25 +864,6 @@ const BoardRenderer = (() => {
         return;
       }
 
-      const pinBtn = e.target.closest(".board-pin-badge");
-      if (pinBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        const acc = pinBtn.closest(".et-board-card");
-        const now = BookmarkManager.togglePin(acc?.dataset.id, pinBtn.dataset.pin);
-        if (now === null) {
-          ToastSystem.error(
-            "Home is full",
-            4000,
-            `Home holds ${BookmarkManager.PIN_LIMIT} pins. Unpin one to make room.`,
-          );
-        } else {
-          renderBoards();
-          HomeRenderer.renderPinned();
-        }
-        return;
-      }
-
       const tile = e.target.closest(".et-board-tile");
       if (tile) {
         const acc = tile.closest(".et-board-card");
@@ -920,7 +910,7 @@ const BoardRenderer = (() => {
       const acc = e.target.closest(".et-board-card");
       const board = BoardManager.find(acc?.dataset.id);
       if (board)
-        showPrompt("Rename board", "Board name:", board.name, (val) => {
+        showPrompt("Rename board", "Board name", board.name, (val) => {
           if (val) {
             BoardManager.rename(board.id, val);
             renderBoards();
@@ -937,6 +927,13 @@ const BoardRenderer = (() => {
         const b = BoardManager.find(acc.dataset.id);
         const bm = b?.bookmarks.find((x) => x.id === tile.dataset.id);
         if (bm) ContextMenu.show(e.clientX, e.clientY, b.id, bm);
+        return;
+      }
+      if (acc && !e.target.closest("input, textarea, [contenteditable=true]")) {
+        const board = BoardManager.find(acc.dataset.id);
+        if (!board) return;
+        e.preventDefault();
+        ContextMenu.showBoardMenu(e.clientX, e.clientY, board);
       }
     });
   }
@@ -988,9 +985,8 @@ const BoardRenderer = (() => {
           boardsArea,
           `
           <div class="boards-empty">
-            <img class="boards-empty-mark" src="icons/icon128.png" alt="EshaalTab" width="56" height="56" decoding="async" />
             <div class="boards-empty-title">No boards yet</div>
-            <div class="boards-empty-body">Organize your bookmarks into custom boards. Pin the ones you use most to your Home page.</div>
+            <div class="boards-empty-body">Group links into boards and pin favourites to Home.</div>
             <button id="btnCreateFirstBoard" class="boards-empty-btn"><span>+</span> Add board</button>
           </div>`,
         );
@@ -1217,13 +1213,17 @@ const BoardRenderer = (() => {
       `
       <div class="et-board-card-header">
         <div class="et-board-card-left">
-          <button class="et-board-chevron" aria-expanded="${isExpanded}"
-                  aria-label="${isExpanded ? "Collapse" : "Expand"} board ${escapeHtml(board.name)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <span class="et-board-card-title">${escapeHtml(board.name)}</span>
-          ${board.pinnedToHome ? `<span class="et-board-pinned" data-tooltip="Pinned to Home" role="img" aria-label="Pinned to Home">${icon("pinFilled", 12)}</span>` : ""}
-          <span class="et-board-count" aria-hidden="true">${linkCount}</span>
+          <div class="et-board-heading">
+            <div class="et-board-title-row">
+              <span class="et-board-card-title">${escapeHtml(board.name)}</span>
+              ${board.pinnedToHome ? `<span class="et-board-pinned" data-tooltip="Pinned to Home" role="img" aria-label="Pinned to Home">${icon("pinFilled", 12)}</span>` : ""}
+              <button class="et-board-chevron" aria-expanded="${isExpanded}"
+                      aria-label="${isExpanded ? "Collapse" : "Expand"} board ${escapeHtml(board.name)}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <span class="et-board-count">${linkCount} ${linkCount === 1 ? "link" : "links"}</span>
+          </div>
         </div>
         <div class="et-board-card-right">
           <button class="et-board-add-link-btn" aria-label="Add link">+</button>
@@ -1243,25 +1243,23 @@ const BoardRenderer = (() => {
                     const name = rawTitle || host;
                     return `
               <div class="et-board-tile${bm.pinnedToHome ? " is-pinned" : ""}${rawTitle ? "" : " is-icon-only"}" data-id="${bm.id}" draggable="true" role="button" tabindex="0"
-                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}" title="${escapeHtml(name)} (${escapeHtml(bm.url)})">
+                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}" title="${escapeHtml(name)}">
                 <button type="button" class="et-board-tile-more" data-more="${bm.id}"
-                        tabindex="-1" aria-hidden="true"
-                        title="More actions for ${escapeHtml(name)} (or right-click)">${icon("more", 12)}</button>
+                        tabindex="-1" aria-label="More options for ${escapeHtml(name)}"
+                        data-no-tooltip>${icon("more", 12)}</button>
                 <img class="et-board-tile-icon" ${faviconAttr(bm.url)} alt="" width="26" height="26" />
-                <span class="et-board-tile-title" title="${escapeHtml(rawTitle)}">${escapeHtml(rawTitle)}</span>
-                <button type="button" class="board-pin-badge${bm.pinnedToHome ? " is-pinned" : ""}" data-pin="${bm.id}"
-                        aria-pressed="${!!bm.pinnedToHome}"
-                        title="${bm.pinnedToHome ? "Unpin from Home" : "Pin to Home"}"
-                        aria-label="${bm.pinnedToHome ? "Unpin" : "Pin"} ${escapeHtml(name)} to Home">${icon("pinFilled", 13)}</button>
+                <span class="et-board-tile-title" title="${escapeHtml(rawTitle)}">${escapeHtml(rawTitle.replace(/([a-z])([A-Z])/g, "$1​$2"))}</span>
               </div>
             `;
                   })
                   .join("")
               : `
             <div class="et-board-empty">
-              <button class="et-board-empty-btn" type="button" title="Add link">
-                <img class="empty-btn-icon" src="icons/icon128.png" alt="" width="20" height="20" decoding="async" />
-                <span>Add link</span>
+              <svg class="et-board-empty-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="12" width="16" height="8" rx="2"/><path d="M12 3v4M7 5l1.5 2.5M17 5l-1.5 2.5"/></svg>
+              <span class="et-board-empty-text">No links yet</span>
+              <button class="et-board-empty-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add your first link</span>
               </button>
             </div>
           `
@@ -1280,12 +1278,12 @@ const BoardRenderer = (() => {
       `
       <div class="dialog-stack">
         <div class="dialog-field">
-          <label class="dialog-label">Title (optional)</label>
-          <input type="text" id="bmTitleInp" class="dialog-input" placeholder="Leave empty to show only the icon" />
+          <label class="dialog-label" for="bmUrlInp">Link</label>
+          <input type="text" id="bmUrlInp" class="dialog-input" inputmode="url" placeholder="example.com" />
         </div>
         <div class="dialog-field">
-          <label class="dialog-label">URL</label>
-          <input type="text" id="bmUrlInp" class="dialog-input" placeholder="Website URL" />
+          <label class="dialog-label" for="bmTitleInp">Title (optional)</label>
+          <input type="text" id="bmTitleInp" class="dialog-input" placeholder="Icon only if left empty" />
         </div>
       </div>`,
       () => {
@@ -1295,7 +1293,7 @@ const BoardRenderer = (() => {
         const url = urlEl.value.trim();
         if (!url) {
           markInvalid(urlEl, true);
-          showModalError("URL is required.");
+          showModalError("Enter a link, like example.com.");
           return false;
         }
         let finalUrl = url;
@@ -1308,21 +1306,22 @@ const BoardRenderer = (() => {
         ToastSystem.success("Link added");
         return true;
       },
+      "Add link",
     );
   }
 
   function showEditLinkPopup(boardId, bm) {
     showCustomModal(
-      "Edit Link",
+      "Edit link",
       `
       <div class="dialog-stack">
         <div class="dialog-field">
-          <label class="dialog-label">Title (optional)</label>
-          <input type="text" id="bmTitleInp" class="dialog-input" placeholder="Leave empty to show only the icon" value="${escapeHtml(bm.title)}" />
+          <label class="dialog-label" for="bmUrlInp">Link</label>
+          <input type="text" id="bmUrlInp" class="dialog-input" inputmode="url" value="${escapeHtml(bm.url)}" />
         </div>
         <div class="dialog-field">
-          <label class="dialog-label">URL</label>
-          <input type="text" id="bmUrlInp" class="dialog-input" value="${escapeHtml(bm.url)}" />
+          <label class="dialog-label" for="bmTitleInp">Title (optional)</label>
+          <input type="text" id="bmTitleInp" class="dialog-input" placeholder="Icon only if left empty" value="${escapeHtml(bm.title)}" />
         </div>
       </div>`,
       () => {
@@ -1332,7 +1331,7 @@ const BoardRenderer = (() => {
         const url = urlEl.value.trim();
         if (!url) {
           markInvalid(urlEl, true);
-          showModalError("URL is required.");
+          showModalError("Enter a link, like example.com.");
           return false;
         }
         let finalUrl = url;
@@ -1382,7 +1381,17 @@ const BoardRenderer = (() => {
     if (target < 0 || target >= pos.numCols) return false;
     const dest = BoardManager.columnBoards(target);
 
-    if (!dest.length && BoardManager.columnBoards(board.col).length < 2) return false;
+    const alone = BoardManager.columnBoards(board.col).length < 2;
+    if (!dest.length && alone) return false;
+    if (alone) {
+      const from = board.col;
+      dest.forEach((x) => (x.col = from));
+      board.col = target;
+      board.order = 0;
+      StorageManager.save();
+      renderBoards();
+      return true;
+    }
 
     let index = dest.length;
     const area = boardsArea();
@@ -1421,7 +1430,7 @@ const ViewController = (() => {
       btn.addEventListener("click", () => show(btn.dataset.tab));
     });
     $("addBoardTopBtn")?.addEventListener("click", () => {
-      showPrompt("New Board", "Board name:", "Bookmarks", (val) => {
+      showPrompt("New board", "Board name", "Bookmarks", (val) => {
         if (val) {
           BoardRenderer.addBoardAtRight(val);
           HomeRenderer.renderPinned();
@@ -1469,39 +1478,40 @@ const ViewController = (() => {
     }
     else if (tab === "notes") NotesRenderer.render();
     else HomeRenderer.render();
+    document.dispatchEvent(new CustomEvent("et:view-changed", { detail: { tab } }));
   }
 
   return { init, show };
 })();
 
-function showPrompt(title, labelText, defaultVal, onSave) {
+function showPrompt(title, labelText, defaultVal, onSave, okLabel = /^rename/i.test(title) ? "Rename" : /^new/i.test(title) ? "Create" : "Save") {
   showCustomModal(
     title,
     `
     <div class="dialog-field">
-      <label class="dialog-label">${labelText}</label>
+      <label class="dialog-label" for="dlgInput">${labelText}</label>
       <input type="text" id="dlgInput" class="dialog-input" value="${escapeHtml(defaultVal)}"
              maxlength="80" autocomplete="off" spellcheck="false" />
     </div>`,
     () => {
-      const val = $("dlgInput").value.trim();
+      const input = $("dlgInput");
+      const val = input.value.trim();
+      if (!val) {
+        markInvalid(input, true);
+        showModalError(`${labelText} can't be empty.`);
+        input.focus();
+        return false;
+      }
       onSave(val);
       return true;
     },
+    okLabel,
   );
   $("dlgInput")?.select();
 }
 
-const DIALOG_GLYPHS = {
-  danger:
-    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
-  warning: '<path d="M12 8v5"/><path d="M12 17h.01"/>',
-  info: '<path d="M12 16v-5"/><path d="M12 8h.01"/>',
-};
-
 function showConfirm(title, messageText, onConfirm, opts = {}) {
   const tone = opts.tone || "danger";
-  const glyph = DIALOG_GLYPHS[tone] || DIALOG_GLYPHS.danger;
   showCustomModal(
     title,
     `<p class="dialog-message">${escapeHtml(messageText)}</p>`,
@@ -1511,12 +1521,20 @@ function showConfirm(title, messageText, onConfirm, opts = {}) {
     },
     opts.confirmLabel || (tone === "danger" ? "Delete" : "Continue"),
     tone === "danger",
-    null,
-    `<span class="dialog-icon is-${tone}" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round" stroke-linejoin="round">${glyph}</svg>
-    </span>`,
   );
+}
+
+function shieldNextClick(ms = 350) {
+  const until = Date.now() + ms;
+  const shield = (e) => {
+    document.removeEventListener("click", shield, true);
+    if (Date.now() < until) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+  document.addEventListener("click", shield, true);
+  setTimeout(() => document.removeEventListener("click", shield, true), ms);
 }
 
 function showCustomModal(
@@ -1526,7 +1544,6 @@ function showCustomModal(
   okBtnText = "Save",
   danger = false,
   onCancel = null,
-  iconHtml = "",
 ) {
   const returnFocusTo = document.activeElement;
   let overlay = $("appDynamicModal");
@@ -1539,7 +1556,7 @@ function showCustomModal(
     overlay.setAttribute("aria-labelledby", "modalTitle");
     document.body.appendChild(overlay);
     overlay.addEventListener("click", (e) => {
-      if (e.target === overlay && !gestureStartedIn(overlay.firstElementChild))
+      if (e.target === overlay && !gestureStartedIn(overlay.firstElementChild) && Date.now() - (Number(overlay.dataset.openedAt) || 0) > 300)
         close();
     });
     overlay.addEventListener("keydown", (e) => {
@@ -1552,12 +1569,15 @@ function showCustomModal(
       } else if (e.key === "Tab") trapFocus(e, overlay);
     });
   }
+  overlay.dataset.openedAt = String(Date.now());
   setSafeHTML(
     overlay,
     `
-    <div class="et-modal-card${iconHtml ? " is-centered" : ""}">
-      ${iconHtml}
-      <h3 class="dialog-modal-title" id="modalTitle">${escapeHtml(title)}</h3>
+    <div class="et-modal-card">
+      <div class="dialog-modal-head">
+        <h3 class="dialog-modal-title" id="modalTitle">${escapeHtml(title)}</h3>
+        <button type="button" class="dialog-modal-close" id="modalCloseBtn" aria-label="Close" data-no-tooltip>&times;</button>
+      </div>
       <div class="modal-body-content">${bodyHtml}</div>
       <div class="dialog-modal-actions">
         <button id="modalCancelBtn" class="et-modal-btn">Cancel</button>
@@ -1566,15 +1586,35 @@ function showCustomModal(
     </div>`,
   );
   function close() {
-    overlay.remove();
+    if (overlay.classList.contains("is-closing")) return;
+    shieldNextClick();
     if (returnFocusTo && document.contains(returnFocusTo))
       returnFocusTo.focus();
+    const card = overlay.firstElementChild;
+    const calm = document.body.classList.contains("performance-mode") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calm || !card?.animate) {
+      overlay.remove();
+      return;
+    }
+    overlay.id = "";
+    overlay.classList.add("is-closing");
+    overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "ease-in", fill: "forwards" });
+    card.animate(
+      [{ transform: "none", opacity: 1 }, { transform: "translateY(4px) scale(0.96)", opacity: 0 }],
+      { duration: 150, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+    ).finished.finally(() => overlay.remove());
   }
+  $("modalCloseBtn").addEventListener("click", () => {
+    if (onCancel) onCancel();
+    close();
+  });
   $("modalCancelBtn").addEventListener("click", () => {
     if (onCancel) onCancel();
     close();
   });
   $("modalOkBtn").addEventListener("click", () => {
+    if (overlay.classList.contains("is-closing")) return;
     if (onOk() !== false) close();
   });
   (

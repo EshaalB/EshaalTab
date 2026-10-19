@@ -3,8 +3,6 @@
 (() => {
   const S = window.SettingsShared;
   const {
-    PRESETS,
-    PRESET_GROUPS,
     presetById,
     HEX6,
     MAX_WALLPAPERS,
@@ -32,6 +30,14 @@
   } = S;
   const renderSideSheetContent = (...a) => S.renderSideSheetContent(...a);
   const paintNextFrame = S.createFrameScheduler();
+  const PRESET_STYLE_KEYS = [
+    "accent2", "accentGradient", "clockColor", "clockFill", "clockGradient", "clockFont",
+    "greetingColor", "greetingFont", "dayColor", "dateColor", "weatherColor", "weatherFont", "tasksColor",
+    "clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow",
+    "clockShadowColor", "greetingShadowColor", "dateShadowColor", "weatherShadowColor", "tasksShadowColor",
+    "greetingFill", "greetingGradient", "weatherFill", "weatherGradient", "dateFill", "dateGradient",
+    "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "surfaceOpacity", "solidAmbient", "fontFamily",
+  ];
 
   function applyPreset(id) {
     const s = StorageManager.getSettings();
@@ -43,33 +49,26 @@
 
     delete s.wpExtractedAccent;
     if (p) {
-      s.mode = p.mode;
-      s.modeLocked = true;
-
       s.solidSeed = p.seed || p.accent;
-      delete s.solidExact;
+      if (p.seed) s.solidExact = true;
+      else delete s.solidExact;
       s.accentColor = p.accent;
 
       s.accent2 = p.accent2 || "";
-      s.cornerRadius = CORNER_STYLES[0].value;
-
-      const ink = /^#[0-9a-f]{6}$/i.test(p.ink || "") ? p.ink : "";
-      s.clockColor = ink;
-      s.greetingColor = ink;
-      s.metaColor = ink;
-      s.clockFont = clockFont(p.font).value;
-
-      if (s.backgroundType && s.backgroundType !== "solid") {
-        s.backgroundType = "solid";
-        s.backgroundValue = p.seed || p.accent;
-
-        const videoBg = $("video-bg");
-        if (videoBg) {
-          videoBg.pause();
-          videoBg.classList.remove("active");
-        }
-        wallpaperDropped = true;
-      }
+      s.accentGradient = !!p.accent2 && p.accent2 !== p.accent;
+      s.clockColor = "";
+      s.clockFill = s.accentGradient ? "gradient" : "solid";
+      s.clockGradient = { ...S.presetColours(s).gradient, auto: true };
+      s.dayColor = "";
+      s.dateColor = "";
+      s.greetingColor = "";
+      s.weatherColor = "";
+      s.tasksColor = "";
+      s.boardsBackground = "";
+      s.notesBackground = "";
+      s.notesBannerColor = "";
+      s.tasksBackground = "";
+      s.searchBackground = "";
     }
 
     StorageManager.save();
@@ -105,8 +104,14 @@
       s.interfaceOpacity = Math.round(s.boardOpacity * 100);
     }
     if (CORNER_RADII.includes(p.cornerRadius)) s.cornerRadius = p.cornerRadius;
-    s.preset = presetById(p.id) ? p.id : "";
+    const colourPreset = p.colourPreset || p.id;
+    s.preset = presetById(colourPreset) ? colourPreset : "";
     delete s.accentOverride;
+    const checked = StorageManager.sanitizeSettings(p);
+    PRESET_STYLE_KEYS.forEach((key) => {
+      if (Object.prototype.hasOwnProperty.call(p, key) && checked[key] !== undefined)
+        s[key] = checked[key];
+    });
 
     StorageManager.saveSettings();
     applyPresetShell();
@@ -117,10 +122,12 @@
   function generatePresetObject() {
     const s = StorageManager.getSettings();
     return {
-      v: 1,
+      v: 2,
+      id: s.preset,
+      colourPreset: s.preset,
       name: "Custom Preset",
       mode: s.mode,
-      accent: s.accentColor,
+      accent: effectiveAccent(),
       solidSeed: s.solidSeed || s.accentColor,
       solidExact: !!s.solidExact,
       backgroundType: s.backgroundType || "solid",
@@ -132,6 +139,7 @@
           : "",
       boardOpacity: (s.interfaceOpacity ?? 8) / 100,
       cornerRadius: cornerStyle(s.cornerRadius).value,
+      ...Object.fromEntries(PRESET_STYLE_KEYS.filter((key) => s[key] !== undefined).map((key) => [key, structuredClone(s[key])])),
     };
   }
 
@@ -208,7 +216,7 @@
         return true;
       }
     } catch {
-      ToastSystem.error("Invalid preset code or JSON format.");
+      ToastSystem.error("That isn't a valid look code.");
     }
     return false;
   }
@@ -293,7 +301,7 @@
         best = Contrast.toHex({ r, g, b });
       }
     }
-    return best || "#6366f1";
+    return best || DEFAULT_ACCENT;
   }
 
   function applyExtracted(data, size, toneOnly = false) {
@@ -479,20 +487,6 @@
       HomeRenderer.render();
     });
 
-    $("wPinsPosition")?.addEventListener("change", (e) => {
-      const v = e.target.dataset?.value ?? e.target.value;
-      settings.pinsPosition = ["left", "right", "bottom"].includes(v) ? v : "center";
-      StorageManager.saveSettings();
-      WidgetsRenderer.applyWidgetVisibility();
-    });
-
-    $("wPinnedBoardsToggle")?.addEventListener("change", (e) => {
-      settings.widgets.pinnedBoards = e.target.checked;
-      StorageManager.saveSettings();
-      WidgetsRenderer.applyWidgetVisibility();
-      HomeRenderer.render();
-    });
-
     $("btnExtractWallpaper")?.addEventListener("click", async () => {
       delete settings.accentOverride;
       settings.preset = "wallpaper";
@@ -518,12 +512,12 @@
         renderSideSheetContent();
         const p = presetById(btn.dataset.preset);
         if (wallpaperDropped)
-          ToastSystem.success(`${p.name} applied — wallpaper turned off`);
+          ToastSystem.success(`${p.name} applied. Wallpaper turned off.`);
         else ToastSystem.success(p ? `${p.name} applied` : "Preset cleared");
       });
     });
 
-    $$(".mynt-seg-btn").forEach((btn) => {
+    $$(".mynt-seg-btn[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         setMode(btn.dataset.mode);
         renderSideSheetContent();
@@ -554,8 +548,7 @@
       StorageManager.saveSettings();
       applyTheme();
       if (hadWallpaper) {
-        renderSideSheetContent();
-        ToastSystem.info("Switched to solid colour mode");
+        ToastSystem.info("Solid colour on");
       }
     });
     $("myntColorPicker")?.addEventListener("change", () => {
@@ -573,16 +566,13 @@
     $("stAccentGradientToggle")?.addEventListener("change", (e) => {
       settings.accentGradient = e.target.checked;
 
-      if (settings.accentGradient && !HEX6.test(settings.accent2 || "")) {
-        const p = presetById(settings.preset);
-        settings.accent2 = p?.accent2 || effectiveAccent();
-      }
+      if (settings.accentGradient) settings.accent2 = S.colourGradient(effectiveAccent()).to;
       StorageManager.saveSettings();
       applyTheme();
       $("stAccent2Row")?.toggleAttribute("hidden", !settings.accentGradient);
       const picker = $("stAccent2Picker");
       if (picker && HEX6.test(settings.accent2 || ""))
-        picker.value = settings.accent2;
+        { picker.value = settings.accent2; picker.previousElementSibling?.style.setProperty("--picked-colour", picker.value); }
     });
 
     $("stAccent2Picker")?.addEventListener("input", (e) => {
@@ -597,8 +587,7 @@
       settings.accent2 = "";
       settings.accentGradient = false;
       settings.accentColor =
-        settings.solidSeed ||
-        (settings.mode === "light" ? "#6366f1" : "#818cf8");
+        settings.solidSeed || DEFAULT_ACCENT;
       StorageManager.saveSettings();
 
       applyTheme();
@@ -613,46 +602,6 @@
       $("stInterfaceOpacityVal").textContent = `${e.target.value}%`;
       StorageManager.saveSettings();
       paintNextFrame("theme", applyTheme);
-
-      paintSurfaceLabels();
-    });
-
-    const paintSurfaceLabels = () => {
-      const resolved = S.surfaceStrengths(settings);
-      const live = settings.surfaceOpacity || {};
-      document.querySelectorAll("[data-surface-val]").forEach((el) => {
-        const key = el.getAttribute("data-surface-val");
-        const val = Math.round(resolved[key] ?? 0);
-        el.textContent =
-          typeof live[key] === "number" ? `${val}%` : `Auto · ${val}%`;
-        const slider = document.querySelector(`[data-surface-slider="${key}"]`);
-        if (slider && document.activeElement !== slider)
-          slider.value = String(val);
-        const auto = document.querySelector(`[data-surface-auto="${key}"]`);
-        if (auto) auto.disabled = typeof live[key] !== "number";
-      });
-    };
-
-    document.querySelectorAll("[data-surface-slider]").forEach((slider) => {
-      slider.addEventListener("input", (e) => {
-        const key = e.target.getAttribute("data-surface-slider");
-        if (!settings.surfaceOpacity || typeof settings.surfaceOpacity !== "object")
-          settings.surfaceOpacity = {};
-        settings.surfaceOpacity[key] = parseInt(e.target.value, 10);
-        StorageManager.saveSettings();
-        paintNextFrame("theme", applyTheme);
-        paintSurfaceLabels();
-      });
-    });
-
-    document.querySelectorAll("[data-surface-auto]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        const key = e.currentTarget.getAttribute("data-surface-auto");
-        if (settings.surfaceOpacity) delete settings.surfaceOpacity[key];
-        StorageManager.saveSettings();
-        applyTheme();
-        paintSurfaceLabels();
-      });
     });
 
     $("stSolidAmbient")?.addEventListener("change", (e) => {
@@ -671,33 +620,6 @@
     });
 
     $("btnExportPresetCode")?.addEventListener("click", exportPresetCode);
-
-    $("themeWpToggle")?.addEventListener("change", (e) => {
-      const controls = $("themeWpControls");
-      if (e.target.checked) {
-        if (controls) controls.style.display = "flex";
-        if (settings.backgroundType === "solid" || !settings.backgroundType) {
-          const lastImg =
-            data.wallpapers && data.wallpapers.length
-              ? data.wallpapers[data.wallpapers.length - 1]
-              : null;
-          if (lastImg) {
-            applyWallpaper(lastImg.type, lastImg.value);
-          } else {
-            settings.backgroundType = "image";
-            StorageManager.save();
-          }
-        }
-      } else {
-        if (controls) controls.style.display = "none";
-        const solidBg =
-          settings.solidSeed ||
-          (settings.mode === "light" ? "#f8fafc" : "#0d1117");
-        applyWallpaper("solid", solidBg);
-        renderSideSheetContent();
-        ToastSystem.info("Switched to solid color mode");
-      }
-    });
 
     const uploadBtn = $("wpUploadBtn");
     if (uploadBtn && fileInput) {
@@ -743,11 +665,11 @@
       urlBtn.onclick = async () => {
         const val = urlInp.value.trim();
         if (!val) {
-          ToastSystem.info("Paste an image or .mp4 URL first.");
+          ToastSystem.info("Paste an image or .mp4 link first");
           return;
         }
         if (!/^https?:\/\//i.test(val)) {
-          ToastSystem.error("Only http(s) URLs are supported.");
+          ToastSystem.error("Use a link that starts with http:// or https://");
           return;
         }
 
@@ -800,7 +722,7 @@
     $("btnImportPresetCode")?.addEventListener("click", () => {
       const val = ($("inpImportPresetCode")?.value || "").trim();
       if (!val) {
-        ToastSystem.info("Paste preset code or JSON string first.");
+        ToastSystem.info("Paste a look code first");
         return;
       }
       importPresetString(val);
@@ -823,25 +745,9 @@
     }
   }
 
-  const SURFACES = [
-    { key: "topbar", label: "Top bar" },
-    { key: "widgets", label: "To-do list" },
-    { key: "pins", label: "Pinned links" },
-    { key: "search", label: "Search bar" },
-    { key: "boards", label: "Boards and cards" },
-    { key: "notes", label: "Notepad" },
-  ];
-
   function render(settings, data) {
     const overallStrength = Math.round(S.overallStrength(settings));
-    const resolvedStrengths = S.surfaceStrengths(settings);
-    const overrides = settings.surfaceOpacity || {};
-    const hasOverride = (key) => typeof overrides[key] === "number";
-    const surfaceValue = (key) => Math.round(resolvedStrengths[key]);
 
-    const surfaceLabel = (key) =>
-      hasOverride(key) ? `${surfaceValue(key)}%` : `Auto · ${surfaceValue(key)}%`;
-    const surfaceOverrideCount = SURFACES.filter((sf) => hasOverride(sf.key)).length;
 
     const isSolidMode =
       settings.backgroundType === "solid" || !settings.backgroundType;
@@ -896,66 +802,18 @@
         </button>`
         : "";
 
-    const homeVisibilityHtml = `
-      <div class="st-accordion is-expanded" data-page="home" data-accordion-key="home visibility">
-        <button class="st-accordion-header" type="button">
-          <span class="st-group-title">Home visibility</span>
-          <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="st-accordion-body">
-          <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
-            <div class="st-row"><label class="st-label" for="stDisplayName">Your name</label><input type="text" id="stDisplayName" class="st-input" maxlength="24" placeholder="Optional" value="${escapeHtml(settings.displayName || "")}" /></div>
-            <div class="st-row"><label class="st-label">Clock</label><input type="checkbox" id="wClockToggle" ${settings.widgets?.clock !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label" for="wGreetingToggle">Greeting</label><input type="checkbox" id="wGreetingToggle" ${settings.widgets?.greeting !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label">Search bar</label><input type="checkbox" id="wSearchToggle" ${settings.widgets?.navSearch !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label">Date</label><input type="checkbox" id="wDateToggle" ${settings.widgets?.date ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label">Weather</label><input type="checkbox" id="wWeatherToggle" ${settings.widgets?.weather ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label">Tasks from notes</label><input type="checkbox" id="wNotesTodosToggle" ${settings.widgets?.notesTodos !== false ? "checked" : ""} /></div>
-            <div class="st-hint">Shows unchecked to-dos from your notes. Tick one to delete it - you can undo.</div>
-          </div>
-        </div>
-      </div>
-      <div class="st-accordion is-expanded" data-page="home" data-accordion-key="pinned links">
-        <button class="st-accordion-header" type="button">
-          <span class="st-group-title">Pinned links</span>
-          <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="st-accordion-body">
-          <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
-            <div class="st-row"><label class="st-label">Show pinned links</label><input type="checkbox" id="wPinnedLinksToggle" ${!settings.hidePinnedOnHome ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label" for="wPinsPosition">Position</label>${CustomSelect.render({ id: "wPinsPosition", value: ["left", "right", "bottom"].includes(settings.pinsPosition) ? settings.pinsPosition : "center", options: [{ value: "center", label: "Under search" }, { value: "left", label: "Left side" }, { value: "right", label: "Right side" }, { value: "bottom", label: "Bottom" }], style: "width:160px;" })}</div>
-            <div class="st-row"><label class="st-label" for="wPinnedBoardsToggle">Pinned boards</label><input type="checkbox" id="wPinnedBoardsToggle" ${settings.widgets?.pinnedBoards !== false ? "checked" : ""} /></div>
-            <div class="st-hint">Open boards from the board button in your pinned links. To choose which boards show, pin them from a board's menu.</div>
-          </div>
-        </div>
-      </div>
-      <div class="st-accordion is-expanded" data-page="home" data-accordion-key="top bar">
-        <button class="st-accordion-header" type="button">
-          <span class="st-group-title">Top bar</span>
-          <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="st-accordion-body">
-          <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
-            <div class="st-row"><label class="st-label" for="wLibraryToggle">Library</label><input type="checkbox" id="wLibraryToggle" ${settings.widgets?.library !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label" for="wFocusTimerToggle">Focus timer</label><input type="checkbox" id="wFocusTimerToggle" ${settings.widgets?.focusTimer !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label" for="wPaletteToggle">Command palette</label><input type="checkbox" id="wPaletteToggle" ${settings.widgets?.palette !== false ? "checked" : ""} /></div>
-            <div class="st-row"><label class="st-label" for="wWorkspaceToggle">App launcher</label><input type="checkbox" id="wWorkspaceToggle" ${settings.widgets?.workspace !== false ? "checked" : ""} /></div>
-            <div class="st-hint">Settings always stays in the top bar. Ctrl+K opens the command palette even when its button is hidden.</div>
-          </div>
-        </div>
-      </div>`;
 
     let html = `
         <div class="st-container">
-          ${homeVisibilityHtml}
-          <div class="st-accordion is-expanded" data-page="appearance" data-accordion-key="themes">
+          <div class="st-accordion is-expanded" data-page="appearance" data-accordion-key="theme and colours">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Presets <span class="st-group-note">${escapeHtml(activeName)}</span></span>
+              <span class="st-group-title">Custom colours</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
-              <div class="st-card">
-                <div class="preset-sub">Default</div>
+              <div class="st-card" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="st-subgroup">
+              <div class="st-subhead">Start from</div>
                 <div class="preset-grid">
                   ${customChip || presetBtn(null)}
                   ${
@@ -975,44 +833,25 @@
                       : ""
                   }
                 </div>
-                ${PRESET_GROUPS.map(
-                  (g) => `
-                  <div class="preset-sub">${g}</div>
-                  <div class="preset-grid">
-                    ${PRESETS.filter((p) => p.group === g)
-                      .map(presetBtn)
-                      .join("")}
-                  </div>`,
-                ).join("")}
-              </div>
             </div>
-          </div>
-
-          <div class="st-accordion is-expanded" data-page="appearance" data-accordion-key="theme and colours">
-            <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Colours and background</span>
-              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="st-accordion-body">
-              <div class="st-card" style="display:flex; flex-direction:column; gap:14px;">
             <div class="mynt-mode-seg" role="group" aria-label="Colour mode">
               <button class="mynt-seg-btn ${settings.mode === "light" ? "active" : ""}" data-mode="light" aria-pressed="${settings.mode === "light"}">Light</button>
               <button class="mynt-seg-btn ${settings.mode === "dark" ? "active" : ""}" data-mode="dark" aria-pressed="${settings.mode === "dark"}">Dark</button>
               <button class="mynt-seg-btn ${settings.mode === "system" ? "active" : ""}" data-mode="system" aria-pressed="${settings.mode === "system"}">System</button>
             </div>
             <div class="st-row">
-              <label class="st-label" for="stAccent1Picker">Primary accent</label>
-              <input type="color" id="stAccent1Picker" class="st-color" value="${effectiveAccent()}" />
-            </div>
-            <div class="st-row">
               <label class="st-label" for="stAccentGradientToggle">Two-tone accent</label>
               <input type="checkbox" id="stAccentGradientToggle" ${settings.accentGradient ? "checked" : ""} />
+            </div>
+            <div class="st-row">
+              <label class="st-label" for="stAccent1Picker">Primary accent</label>
+              <input type="color" id="stAccent1Picker" class="st-color" value="${effectiveAccent()}" />
             </div>
             <div class="st-row"${settings.accentGradient ? "" : ' hidden'} id="stAccent2Row">
               <label class="st-label" for="stAccent2Picker">Secondary accent</label>
               <input type="color" id="stAccent2Picker" class="st-color" value="${HEX6.test(settings.accent2 || "") ? settings.accent2 : effectiveAccent()}" />
             </div>
-            <button id="stAccentResetBtn" class="st-action-btn st-icon-reset" style="margin-top:2px;">Reset accent colors</button>
+            <button id="stAccentResetBtn" class="st-action-btn st-icon-reset" style="margin-top:2px;">Reset accent colours</button>
             <div class="st-row">
               <label class="st-label" for="myntColorPicker">Base background</label>
               <input type="color" id="myntColorPicker" class="st-color"
@@ -1023,9 +862,6 @@
             </div>
           </div>
 
-          <!-- The picker is authored here, beside the colours it replaces, but
-               it belongs to the Wallpaper page with the crop and blur controls
-               that act on whatever it loads. -->
           <div class="st-accordion is-expanded" data-page="wallpaper" data-accordion-key="wallpaper source">
             <button class="st-accordion-header" type="button">
               <span class="st-group-title">Wallpaper source</span>
@@ -1034,19 +870,15 @@
             <div class="st-accordion-body">
               <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
             <div>
-              <label class="st-row" style="cursor:pointer; justify-content:flex-start; gap:8px; padding:0;">
-                <input type="checkbox" id="themeWpToggle" ${!isSolidMode ? "checked" : ""} />
-                <span class="st-label" style="font-weight:600;">Use a wallpaper</span>
-              </label>
-              <div id="themeWpControls" style="display:${!isSolidMode ? "flex" : "none"}; flex-direction:column; gap:12px; margin-top:10px;">
+              <div id="themeWpControls" style="display:flex; flex-direction:column; gap:12px;">
                 <div class="st-wallpaper-source-row">
-                  <button class="mynt-wp-upload-btn st-icon-upload" id="wpUploadBtn">
+                  <button class="mynt-wp-upload-btn st-action-btn primary st-icon-upload" id="wpUploadBtn">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="20" height="20" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                     <span>Upload media</span>
                   </button>
                   <span class="st-wallpaper-or">or</span>
                   <div class="st-wallpaper-url-row">
-                    <input type="text" id="wpUrlInp" class="st-input" placeholder="Paste photo or .mp4 URL…" />
+                    <input type="text" id="wpUrlInp" class="st-input" placeholder="Image or .mp4 link" />
                     <button id="wpUrlApplyBtn" class="st-action-btn st-icon-link">Use URL</button>
                   </div>
                 </div>
@@ -1057,13 +889,9 @@
             </div>
           </div>
 
-          <!-- Surface strength, the ambient wash and performance mode all
-               describe how the interface itself is painted, so they sit with
-               shape and type on the Appearance page rather than with the
-               colours that happen to feed them. -->
           <div class="st-accordion is-expanded" data-page="appearance" data-accordion-key="interface background">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Interface background</span>
+              <span class="st-group-title">Background</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
@@ -1083,43 +911,12 @@
             }
 
             <div class="st-subgroup">
-              <div class="st-subhead">Interface background</div>
               <div class="st-slider-row">
-                <div class="se-label"><span>Overall strength</span> <span id="stInterfaceOpacityVal" data-slider-val="stInterfaceOpacity" data-slider-suffix="%">${overallStrength}%</span></div>
+                <div class="se-label"><span>Background strength</span> <span id="stInterfaceOpacityVal" data-slider-val="stInterfaceOpacity" data-slider-suffix="%">${overallStrength}%</span></div>
                 <input type="range" class="se-slider" id="stInterfaceOpacity" min="0" max="100" step="1" value="${overallStrength}" />
               </div>
-              <div class="st-hint">How solid boards, the search bar and panels are. 100% is fully solid.</div>
+              <div class="st-hint">How solid boards, the search bar and panels are.</div>
 
-              <div class="st-accordion" data-accordion-key="per-surface strength">
-                <button class="st-accordion-header" type="button">
-                  <span class="st-group-title">Per-surface strength${
-                    surfaceOverrideCount
-                      ? ` <span class="st-group-note">${surfaceOverrideCount} custom</span>`
-                      : ""
-                  }</span>
-                  <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-                <div class="st-accordion-body">
-                  <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
-                    <div class="st-hint">Each one follows the slider above until you change it. Press <b>Auto</b> to reset it.</div>
-                    ${SURFACES.map(
-                      (sf) => `
-                      <div class="st-slider-row" data-surface-row="${sf.key}">
-                        <div class="se-label">
-                          <span>${sf.label}</span>
-                          <span class="st-surface-val" data-surface-val="${sf.key}" data-slider-val-key="${sf.key}" data-slider-suffix="%">${surfaceLabel(sf.key)}</span>
-                        </div>
-                        <div class="st-surface-controls">
-                          <input type="range" class="se-slider" data-surface-slider="${sf.key}" min="0" max="100" step="1" value="${surfaceValue(sf.key)}" />
-                          <button type="button" class="st-surface-auto" data-surface-auto="${sf.key}"${
-                            hasOverride(sf.key) ? "" : " disabled"
-                          }>Auto</button>
-                        </div>
-                      </div>`,
-                    ).join("")}
-                  </div>
-                </div>
-              </div>
             </div>
 
             <div class="st-subgroup">
@@ -1135,35 +932,20 @@
             </div>
           </div>
 
-          <div class="st-accordion is-expanded" data-page="appearance">
-            <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Share your theme</span>
-              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="st-accordion-body">
-              <div class="st-card">
-                <div class="st-subgroup">
-                  <div class="st-subhead">Share this theme</div>
-                  <button id="btnExportPresetCode" class="st-action-btn primary st-icon-copy" style="width:100%;">Copy my theme code</button>
-                </div>
-                <div class="st-subgroup">
-                  <div class="st-subhead">Use someone else's theme</div>
-                  <div style="display:flex; gap:6px;">
-                    <input type="text" id="inpImportPresetCode" class="st-input" placeholder="Paste a theme code here" style="flex:1;" />
-                    <button id="btnImportPresetCode" class="st-action-btn primary st-icon-check" style="padding:8px 14px; flex-shrink:0;">Apply</button>
-                  </div>
-                  <button id="btnImportPresetFileTrigger" class="st-action-btn st-icon-upload" style="width:100%;">Load theme from file</button>
-                  <input type="file" id="inpImportPresetFile" accept=".json" aria-label="Preset file" style="display:none;" />
-                </div>
-              </div>
-            </div>
-          </div>
-
         </div>
       `;
 
     return html;
   }
 
-  S.registerTab("theme", { render, bind: bindThemeEvents, autoExtractColor });
+  S.registerTab("theme", {
+    render,
+    bind: bindThemeEvents,
+    autoExtractColor,
+    applyPreset,
+    applyPresetData,
+    generatePresetObject,
+    exportPresetCode,
+    importPresetString,
+  });
 })();

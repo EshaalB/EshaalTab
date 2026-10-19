@@ -2,7 +2,9 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(8, 10, 16, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10,107 +12,99 @@
 }
 
 .et-modal-card {
-  width: min(92vw, calc(400px * var(--ui-scale)));
-  max-height: calc(100dvh - var(--sp-8));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(calc(100vw - 32px), calc(420px * var(--ui-scale)));
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  background: var(--panel);
+  padding: 20px 24px 22px;
   border: 1px solid var(--panel-border);
   border-radius: var(--r-lg);
-  padding: var(--sp-5);
-  box-shadow: var(--e3);
+  background: var(--panel-solid, var(--panel));
+  color: var(--text);
+  text-align: left;
+  animation: et-dialog-in var(--dur-2) var(--ease-out, ease-out);
 }
 
-.et-modal-card:has(.modal-body-content > .dialog-field:only-child),
-.et-modal-card:has(.dialog-stack > .dialog-field:only-child) {
-  width: min(92vw, calc(340px * var(--ui-scale)));
+@keyframes et-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
-.et-modal-card.is-centered {
-  width: min(92vw, calc(336px * var(--ui-scale)));
-  padding: var(--sp-6) var(--sp-5) var(--sp-5);
-  text-align: center;
+@media (prefers-reduced-motion: reduce) {
+  .et-modal-card {
+    animation: none;
+  }
 }
 
-.dialog-icon {
+.dialog-modal-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  margin: 0 auto var(--sp-4);
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--dialog-tone) 14%, transparent);
-  color: var(--dialog-tone);
-  --dialog-tone: var(--accent-color);
-}
-
-.dialog-icon.is-danger {
-  --dialog-tone: var(--danger);
-}
-.dialog-icon.is-warning {
-  --dialog-tone: var(--warning);
-}
-.dialog-icon.is-info {
-  --dialog-tone: var(--accent-color);
-}
-
-.dialog-icon svg {
-  width: 22px;
-  height: 22px;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .dialog-modal-title {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 18px;
+  font-weight: 500;
   color: var(--text);
-  margin-bottom: var(--sp-4);
 }
 
-.et-modal-card.is-centered .dialog-modal-title {
-  font-size: var(--fs-base);
-  margin-bottom: var(--sp-2);
+.dialog-modal-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.et-modal-card.is-centered .dialog-modal-actions {
-  margin-top: var(--sp-5);
-  gap: var(--sp-2);
-}
-
-.et-modal-card.is-centered .et-modal-btn {
-  flex: 1;
-  min-width: 0;
+.dialog-modal-close:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .dialog-field {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 6px;
 }
 
 .dialog-label {
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text-dim);
 }
 
 .dialog-input {
   width: 100%;
-  min-height: 42px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
+  min-height: 40px;
+  padding: 8px 12px;
   border: 1px solid var(--border-soft);
-  background: var(--surface-panel, rgba(255, 255, 255, 0.05));
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text);
-  font-size: var(--fs-sm);
   font-family: inherit;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
+  font-size: 14px;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.dialog-input::placeholder {
+  color: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
 .dialog-input:focus {
+  outline: none;
   border-color: var(--accent-color);
 }
 
@@ -118,50 +112,55 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-2);
-  margin-top: var(--sp-5);
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .et-modal-btn {
-  min-width: 92px;
-  min-height: 40px;
-  padding: 0 var(--sp-4);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  border-radius: var(--r-md);
+  min-width: 84px;
+  min-height: 36px;
+  padding: 0 16px;
   border: 1px solid var(--border-soft);
-  background: var(--surface-panel, rgba(255, 255, 255, 0.05));
-  color: var(--text-dim);
-  transition:
-    color var(--dur-1) var(--ease-out),
-    background var(--dur-1) var(--ease-out);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 
 .et-modal-btn:hover {
-  background: var(--surface-panel-2, rgba(255, 255, 255, 0.08));
-  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .et-modal-btn.primary {
+  border-color: transparent;
   background: var(--accent-fill);
   color: var(--accent-contrast);
-  border: none;
 }
 
 .et-modal-btn.primary:hover {
-  opacity: 0.88;
+  background: var(--accent-fill, var(--accent-color));
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 14%, transparent);
 }
 
 .et-modal-btn.primary.danger {
+  border-color: transparent;
   background: var(--danger);
   color: #ffffff;
 }
 
+.et-modal-btn.primary.danger:hover {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+}
+
 .dialog-message {
+  margin: 0;
+  max-width: 52ch;
   color: var(--text-dim);
-  font-size: var(--fs-sm);
+  font-size: 14px;
 }
 
 .et-pomo-overlay {
@@ -169,10 +168,7 @@
   --text-dim: rgba(255, 255, 255, 0.65);
   --text-faint: rgba(255, 255, 255, 0.35);
 
-  --flip-face: #111214;
   --flip-face-top: #151618;
-  --flip-ink: #f0f0ec;
-  --flip-edge: #292a2d;
   --flip-seam: #020203;
   --flip-well: #050506;
   --accent-color: #ffffff;
@@ -181,7 +177,6 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
-  background: #000000;
   display: none;
   flex-direction: column;
   align-items: center;
@@ -333,9 +328,9 @@
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  color: rgba(255, 255, 255, 0.42);
+  color: rgba(255, 255, 255, 0.6);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -660,7 +655,7 @@
 }
 
 .whats-new-list li::marker {
-  color: var(--accent-color);
+  color: var(--accent-ink, var(--accent-color));
 }
 
 .et-pomo-overlay.is-zen .et-pomo-preset-row,
@@ -709,4 +704,138 @@
   .et-pomo-overlay {
     padding: 56px 72px;
   }
+}
+
+.et-pomo-overlay {
+  --flip-face: #0b0b0c;
+  --flip-edge: #1d1d20;
+  --flip-ink: #f7f7f5;
+  background: #000;
+}
+
+.et-pomo-overlay .et-flip-container {
+  gap: clamp(10px, 1.8vw, 24px);
+}
+
+.et-pomo-overlay .et-flip-card {
+  width: clamp(110px, min(34vw, 46vh), 420px);
+  height: clamp(102px, min(31vw, 42vh), 390px);
+  border-radius: clamp(8px, 1vw, 14px);
+  background: var(--flip-face);
+  border: 1px solid var(--flip-edge);
+  box-shadow: none;
+  overflow: visible;
+}
+
+.et-pomo-overlay .et-flip-top,
+.et-pomo-overlay .et-flip-bottom {
+  background: var(--flip-face);
+  box-shadow: none;
+}
+
+.et-pomo-overlay .et-flip-top {
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: none;
+}
+
+.et-pomo-overlay .et-flip-bottom {
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.et-pomo-overlay :is(.et-flip-top, .et-flip-bottom, .et-flip-flap) span {
+  font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  font-size: clamp(80px, min(25vw, 31vh), 300px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-shadow: none;
+  color: var(--flip-ink);
+}
+
+.et-pomo-overlay .et-flip-seam {
+  height: 2px;
+  margin-top: -1px;
+  background: #000;
+  box-shadow: none;
+}
+
+.et-pomo-overlay .et-flip-card::before,
+.et-pomo-overlay .et-flip-card::after {
+  display: none;
+}
+
+.et-flip-flap {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+  background: var(--flip-face);
+  backface-visibility: hidden;
+  z-index: 4;
+}
+
+.et-flip-flap span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 200%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.et-flip-flap.et-flip-top {
+  top: 0;
+  transform-origin: 50% 100%;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.et-flip-flap.et-flip-top span {
+  top: 0;
+}
+
+.et-flip-flap.et-flip-bottom {
+  bottom: 0;
+  transform-origin: 50% 0%;
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.et-flip-flap.et-flip-bottom span {
+  bottom: 0;
+}
+
+.et-pomo-overlay :is(.et-pomo-preset-row, .et-pomo-display-switch) {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  border: none;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.28),
+    inset -0.7px -0.7px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.et-pomo-overlay .et-pomo-preset-btn {
+  color: rgba(255, 255, 255, 0.6);
+  transition:
+    background var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1),
+    color var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.et-pomo-overlay .et-pomo-preset-btn:active {
+  transform: scale(0.96);
+}
+
+.dialog-overlay.is-closing {
+  pointer-events: none;
 }

@@ -44,6 +44,9 @@
     ['history.search', () => EXT.history.search({ text: '', maxResults: 1, startTime: 0 })],
     ['bookmarks.getTree', () => EXT.bookmarks.getTree()],
   ]) {
+    const perm = label.split('.')[0];
+    const granted = perm === 'tabs' || (EXT.permissions && await EXT.permissions.contains({ permissions: [perm] }).catch(() => false));
+    if (!granted) { t(label, 'skip', 'optional permission not granted'); continue; }
     try { const r = await fn(); t(label, Array.isArray(r), `${r.length} items`); }
     catch (e) { t(label, false, e.message); }
   }
@@ -73,6 +76,7 @@
       const src = await StorageManager.resolveMedia(w.value);
       if (/^data:(image|video)\//.test(src || '')) uploaded++;
       else if (/^https?:\/\//i.test(src || '')) remote++;
+      else if (/^(chrome-extension|moz-extension):\/\/|^wallpaper\//i.test(src || '')) {}
       else broken.push((w.name || w.id || '?') + ' -> ' + String(src).slice(0, 24));
     }
     t('every saved wallpaper resolves', broken.length === 0,
@@ -96,10 +100,10 @@
   try {
     const s = StorageManager.getSettings();
     t('widget flags', true, JSON.stringify(s.widgets));
-    t('pins within cap', BookmarkManager.countPinned() <= 5, BookmarkManager.countPinned() + ' pinned');
-    t('no legacy board pins', StorageManager.getData().boards.every(b => !('pinnedToHome' in b)));
-    const pin = document.querySelector('#homePinned .dock-pin:not(.dock-pin-add)');
-    t('pin opens in new tab', !pin || pin.getAttribute('target') === '_blank', pin ? pin.getAttribute('target') : 'no pins');
+    t('pins within cap', BookmarkManager.countPinned() <= BookmarkManager.PIN_LIMIT, BookmarkManager.countPinned() + ' of ' + BookmarkManager.PIN_LIMIT + ' pinned');
+    t('pinned boards within cap', StorageManager.getData().boards.filter(b => b.pinnedToHome).length <= 6, StorageManager.getData().boards.filter(b => b.pinnedToHome).length + ' pinned boards');
+    const pin = document.querySelector('#homePinned a.dock-pin');
+    t('pin links have safe href', !pin || /^https?:/.test(pin.getAttribute('href') || ''), pin ? (pin.getAttribute('href') || '').slice(0, 40) : 'no pins');
   } catch (e) { t('widget flags', false, e.message); }
 
   try {
