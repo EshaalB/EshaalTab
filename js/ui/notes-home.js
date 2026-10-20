@@ -1753,7 +1753,7 @@ const NotesRenderer = (() => {
         const a = e.target.closest("a[href]");
         if (!a) return;
         e.preventDefault();
-        if (e.ctrlKey || e.metaKey) openNoteLink(a);
+        if (getSelection()?.isCollapsed !== false) openNoteLink(a);
       });
 
       area.addEventListener("auxclick", (e) => {
@@ -1765,13 +1765,9 @@ const NotesRenderer = (() => {
 
       area.addEventListener("mouseover", (e) => {
         const a = e.target.closest("a[href]");
-        if (a && !a.title) a.title = `${/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}+click to open`;
+        if (a && !a.title) a.title = `Open ${a.hostname || "link"}`;
       });
 
-      const linkMod = (e) => area.classList.toggle("is-link-mod", e.ctrlKey || e.metaKey);
-      document.addEventListener("keydown", linkMod);
-      document.addEventListener("keyup", linkMod);
-      window.addEventListener("blur", () => area.classList.remove("is-link-mod"));
 
       area.addEventListener("blur", () => {
         const html = readEditor();

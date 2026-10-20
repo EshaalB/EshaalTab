@@ -1602,8 +1602,11 @@ const ControlDock = (() => {
     const apply = e.target.closest("[data-apply]");
     if (apply) {
       const p = customPresets().find((x) => x.id === apply.dataset.apply);
-      if (p && mod.applyPresetData(p)) {
+      if (p && mod.applyPresetData(p, { local: true })) {
         restoreHome(p.home);
+        const live = S();
+        if (["image", "video"].includes(live.backgroundType) && live.backgroundValue)
+          shared()?.applyWallpaper?.(live.backgroundType, live.backgroundValue);
         shared()?.renderSideSheetContent?.();
         refresh();
         ToastSystem.success("Preset applied", 2400, escapeHtml(p.name || ""));
@@ -1636,6 +1639,8 @@ const ControlDock = (() => {
       if (idx < 0) return;
       list[idx] = {
         ...mod.generatePresetObject(),
+        backgroundType: S().backgroundType || "solid",
+        backgroundValue: String(S().backgroundValue || "").slice(0, 1000),
         home: homeSnapshot(),
         id,
         kind: "theme",
@@ -1694,6 +1699,8 @@ const ControlDock = (() => {
         `Preset ${customPresets().length + 1}`;
       customPresets().unshift({
         ...mod.generatePresetObject(),
+        backgroundType: S().backgroundType || "solid",
+        backgroundValue: String(S().backgroundValue || "").slice(0, 1000),
         home: homeSnapshot(),
         id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
         kind: "theme",

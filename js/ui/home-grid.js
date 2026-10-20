@@ -270,7 +270,29 @@ const HomeGrid = (() => {
     return w < NARROW;
   }
 
+  let zoomQueued = 0;
+  function queueZoom() {
+    if (zoomQueued) return;
+    zoomQueued = requestAnimationFrame(() => {
+      zoomQueued = 0;
+      if (!document.body.classList.contains("view-home")) return;
+      if (LAYOUTS[S().homeLayout]?.flow && !drag) apply();
+      else applyZoom();
+    });
+  }
+
+  let zoomOnlyQueued = 0;
+  let zoomed = false;
+  function queueZoomOnly() {
+    if (zoomOnlyQueued) return;
+    zoomOnlyQueued = requestAnimationFrame(() => {
+      zoomOnlyQueued = 0;
+      if (document.body.classList.contains("view-home")) applyZoom();
+    });
+  }
+
   function applyZoom() {
+    zoomed = true;
     const root = stage();
     if (!root) return;
     const compact = isCompact();
@@ -433,7 +455,10 @@ const HomeGrid = (() => {
       const lift = Math.max(0, (0.5 - stacked.stack.centre) * 2 * SH);
       root.style.setProperty("--stack-lift", `${Math.round(lift * 10) / 10}px`);
     }
-    applyZoom();
+    const onHome = document.body.classList.contains("view-home");
+    const now = onHome && !zoomed;
+    if (now) applyZoom();
+    else if (onHome) queueZoomOnly();
 
     const wrap = document.getElementById("homeWidgets");
     if (wrap) wrap.hidden = true;
@@ -451,7 +476,7 @@ const HomeGrid = (() => {
     });
 
     paintChrome();
-    guardTop();
+    if (now) guardTop();
   }
 
   function place(el, sp) {
@@ -725,7 +750,8 @@ const HomeGrid = (() => {
     );
     if (!col.length) return;
     const hs = col.map(heightOf);
-    const total = hs.reduce((a, b) => a + b, 0) + f.column.gap * (col.length - 1);
+    const TODO_CAP = 120;
+    const total = col.reduce((a, id, i) => a + (id === "homeTodos" ? Math.min(hs[i], TODO_CAP) : hs[i]), 0) + f.column.gap * (col.length - 1);
     let y = f.column.centre * SH - total / 2;
     col.forEach((id, i) => {
       setSpot(id, { ...spotOf(id), y: (y + hs[i] / 2) / SH });
@@ -817,7 +843,7 @@ const HomeGrid = (() => {
   }
 
   function reflow() {
-    if (drag) return;
+    if (drag || !document.body.classList.contains("view-home")) return;
     if (LAYOUTS[S().homeLayout]?.flow) apply();
     else guardTop();
   }
@@ -1423,7 +1449,8 @@ const HomeGrid = (() => {
 
     root.addEventListener("contextmenu", (e) => {
       const host = e.target.closest("[data-grid-item]");
-      if (!editing && !(host?.dataset.gridItem === "homePinned" && !e.target.closest(".dock-pin-wrap, .dock-pin-boards, .dock-pin-add, a, button"))) return;
+      const onWeather = !!e.target.closest("#weatherWidget") && !!S().weatherCity;
+      if (!editing && !onWeather && !(host?.dataset.gridItem === "homePinned" && !e.target.closest(".dock-pin-wrap, .dock-pin-boards, .dock-pin-add, a, button"))) return;
       if (!host || typeof ContextMenu === "undefined") return;
       const id = host.dataset.gridItem;
       const item = byId(id);
@@ -1475,6 +1502,11 @@ const HomeGrid = (() => {
           { label: s.pinTitles === "show" ? "Hide titles" : "Show titles", icon: icon('<path d="M4 7V5h16v2M9 19h6M12 5v14"/>'), onClick: set("titles", s.pinTitles === "show" ? "hide" : "show") },
         );
       }
+      if (onWeather)
+        join.unshift(
+          { label: "Change city", icon: icon('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'), onClick: () => WidgetsRenderer.changeCity() },
+          ...(join.length ? [{ separator: true }] : []),
+        );
       ContextMenu.openList(e.clientX, e.clientY, [
         ...join,
         ...(join.length ? [{ separator: true }] : []),
@@ -1670,7 +1702,7 @@ const HomeGrid = (() => {
     window.addEventListener("blur", cancelDrag);
 
     if (typeof ResizeObserver === "function" && view())
-      new ResizeObserver(() => applyZoom()).observe(view());
+      new ResizeObserver(() => queueZoom()).observe(view());
 
     window.addEventListener("resize", () => {
       cancelDrag();
@@ -1681,10 +1713,10 @@ const HomeGrid = (() => {
     new MutationObserver(() => {
       if (!document.body.classList.contains("view-home") && editing)
         setEditing(false);
-      else applyZoom();
+      else queueZoom();
     }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    document.addEventListener("et:theme-applied", applyZoom);
-    window.addEventListener("pageshow", applyZoom);
+    document.addEventListener("et:theme-applied", queueZoom);
+    window.addEventListener("pageshow", queueZoom);
     document.fonts?.ready?.then(() => {
       reflow();
       guardTop();
@@ -1706,8 +1738,16 @@ const HomeGrid = (() => {
         let moved = false;
         entries.forEach((en) => {
           const h = Math.round(en.contentRect.height * 2) / 2;
-          if (heights.get(en.target) !== h) moved = true;
+          const was = heights.get(en.target);
+          if (was !== h) moved = true;
           heights.set(en.target, h);
+          if (en.target.id === "homeTodos") en.target.style.marginBottom = stackPreset() ? `${-Math.max(0, h - 120)}px` : "";
+          if (en.target.id === "homeTodos" && was > 0 && was !== h && !drag && !LAYOUTS[S().homeLayout]?.flow && pinOf("homeTodos")[1] === "") {
+            const sp = spotOf("homeTodos");
+            setSpot("homeTodos", { ...sp, y: clamp(sp.y + ((h - was) * (sp.s ?? 1)) / 2 / SH, LO, HI) });
+            place(en.target, spotOf("homeTodos"));
+            save();
+          }
         });
         if (!moved || queued) return;
         queued = true;
@@ -1720,43 +1760,9 @@ const HomeGrid = (() => {
         .forEach((el) => watch.observe(el));
     }
 
-    const STACKED = ["clockWidget", "greetingWidget", "navSearchBar", "homePinned", "homeTodos"];
-    let lastHeights = "";
-    const heightsNow = () =>
-      STACKED.map((id) => document.getElementById(id)?.offsetHeight ?? 0).join(",");
-    let settleQueued = false;
-    const settleSoon = () => {
-      if (settleQueued) return;
-      settleQueued = true;
-      setTimeout(() => {
-        settleQueued = false;
-        guardTop();
-      }, 0);
-    };
-    const contentWatch = new MutationObserver(() => {
-      const now = heightsNow();
-      if (now !== lastHeights) {
-        lastHeights = now;
-        setTimeout(reflow, 0);
-      }
-      settleSoon();
-    });
-    ["clockWidget", "greetingWidget"]
-      .map((id) => document.getElementById(id))
-      .filter(Boolean)
-      .forEach((el) =>
-        contentWatch.observe(el, {
-          subtree: true,
-          childList: true,
-          characterData: true,
-          attributes: true,
-          attributeFilter: ["class", "hidden"],
-        }),
-      );
-    lastHeights = heightsNow();
-    window.addEventListener("focus", applyZoom);
+    window.addEventListener("focus", queueZoom);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) applyZoom();
+      if (!document.hidden) queueZoom();
     });
 
     apply();

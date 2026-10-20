@@ -164,12 +164,12 @@
       if (!grid) return;
       const current = live().fontFamily || "helvetica";
 
-      grid.innerHTML = APP_FONTS.map(f => `
+      setSafeHTML(grid, APP_FONTS.map(f => `
         <button type="button" class="st-font-card ${f.value === current ? 'is-active' : ''}" data-font="${f.value}" style="font-family: ${f.stack};">
           <div class="st-font-preview">Sunday</div>
           <div class="st-font-name">${escapeHtml(f.label)}</div>
         </button>
-      `).join("");
+      `).join(""));
 
       $$(".st-font-card").forEach(card => {
         card.addEventListener("click", () => {

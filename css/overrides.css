@@ -368,7 +368,6 @@ body.wallpaper-mode.topbar-plate :is(.et-top-left, .et-main-tabs, .et-topbar-lin
 .et-set-body[data-settings-page="data"] .st-accordion { min-width: 0; }
 .et-settings-search-grid, .et-set-body[data-settings-page="help"] > .st-container:has(.help-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
 .et-settings-search-grid > .st-hint { grid-column: 1 / -1; }
-.et-settings-search-grid .st-eng-grid { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .et-set-body[data-settings-page="help"] > .st-container + .st-container { margin-top: 24px; }
 
 @media (max-width: 720px) {
@@ -742,21 +741,26 @@ body:not(.has-tasks-color) #homeTodos .et-home-todo-text {
 .et-dk-search-engines .et-settings-section + .et-settings-section {
   margin-top: 12px;
 }
-.et-dk-search-engines .et-settings-section > h3 {
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-dim);
+.et-dk-search-engines .st-eng-grid {
+  grid-template-columns: repeat(4, minmax(0, auto));
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
 }
 
-.et-dk-search-engines .st-eng-grid {
-  grid-template-columns: 1fr;
-  gap: 0;
+.et-dk-search-engines {
+  container: engines / inline-size;
+}
+
+@container engines (max-width: 380px) {
+  .et-dk-search-engines .st-eng-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .et-dk-search-engines .st-eng-row {
-  min-height: 40px;
-  padding: 0 8px;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-2) var(--sp-1);
   border: 0;
   background: transparent;
 }
@@ -766,7 +770,29 @@ body:not(.has-tasks-color) #homeTodos .et-home-todo-text {
 }
 
 .et-dk-search-engines .st-eng-name {
-  font-size: 14px;
+  order: 2;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+}
+
+html body .et-set-body .et-dk-search-engines input.st-eng-chk,
+html body .et-set-body .et-dk-search-engines input.st-eng-chk:checked {
+  order: -1;
+  appearance: auto;
+  -webkit-appearance: checkbox;
+  width: auto;
+  height: auto;
+  margin: 0 var(--sp-1) 0 0;
+  background: none !important;
+  accent-color: var(--accent-color);
+}
+
+html body .et-set-body .et-dk-search-engines input.st-eng-chk::after {
+  content: none;
 }
 
 #sidesheetBody .et-dk-footer > .st-action-btn {
@@ -2641,6 +2667,10 @@ html body .et-board-card-header {
   padding: 12px 12px 4px 16px;
 }
 
+html body .et-board-card:not(.is-expanded) .et-board-card-header {
+  padding-bottom: 12px;
+}
+
 html body .et-board-card-title {
   font-size: 17px;
 }
@@ -2822,7 +2852,6 @@ html body :is(.et-notes-more-btn, .et-set-close-btn) {
 
 html body :is(.et-board-menu-btn, .et-board-add-link-btn, .et-board-tile-more) {
   color: color-mix(in srgb, var(--board-ink, var(--text)) 55%, transparent) !important;
-  opacity: 1;
 }
 
 html body :is(.et-notes-more-btn, .et-set-close-btn):is(:hover, :active, [aria-expanded="true"]) {
@@ -2932,8 +2961,8 @@ html body #sidesheetPanel .et-settings-disclosure:not([open]) > summary {
   line-height: 20px;
 }
 
-html body #sidesheetPanel :is(.et-settings-section-body, .st-accordion-body, .et-settings-widget-list) > :last-child,
-html body #sidesheetPanel :is(.et-settings-section-body, .st-accordion-body) > :last-child > :last-child {
+html body #sidesheetPanel :is(.et-settings-section-body, .st-accordion-body, .et-settings-widget-list) > :last-child:not(button),
+html body #sidesheetPanel :is(.et-settings-section-body, .st-accordion-body) > :last-child > :last-child:not(button) {
   margin-bottom: 0 !important;
   padding-bottom: 0 !important;
 }
@@ -3141,7 +3170,7 @@ html body.solid-mode .et-topbar .et-main-tab.active {
   color: var(--accent-ink, var(--accent-color)) !important;
 }
 
-html body :is(.et-notes-seg-btn.is-active, .et-notes-seg-btn[aria-selected="true"], .et-pop-tabs [role="tab"][aria-selected="true"]) {
+html body :is(.et-pop-tabs [role="tab"][aria-selected="true"]) {
   color: var(--accent-ink, var(--accent-color)) !important;
   background: none !important;
 }
@@ -3154,4 +3183,45 @@ html body .et-topbar #mainTabs .et-main-tab.active:hover {
 html body.solid-mode .et-topbar #mainTabs .et-main-tab.active,
 html body.solid-mode .et-topbar #mainTabs .et-main-tab.active:hover {
   color: var(--accent-ink, var(--accent-color)) !important;
+}
+
+html body:is(.search-ink-dark, .search-ink-light) .et-search-pill > :is(.et-search-engine, .et-search-input, .et-search-kbd) {
+  color: var(--search-ink) !important;
+}
+
+html body:is(.search-ink-dark, .search-ink-light) .et-search-pill > .et-search-input::placeholder {
+  color: color-mix(in srgb, var(--search-ink) 58%, transparent) !important;
+}
+
+html body:is(.search-ink-dark, .search-ink-light) .et-search-pill > .et-search-kbd {
+  border-color: color-mix(in srgb, var(--search-ink) 24%, transparent) !important;
+  background: color-mix(in srgb, var(--search-ink) 6%, transparent) !important;
+}
+
+html body:is(.notes-ink-dark, .notes-ink-light) .et-notes-shell,
+html body:is(.tasks-ink-dark, .tasks-ink-light):not(.tasks-bare) #homeTodos {
+  --text: var(--ink);
+  --text-dim: color-mix(in srgb, var(--ink) 68%, transparent);
+  --text-faint: color-mix(in srgb, var(--ink) 42%, transparent);
+  --border-soft: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+}
+
+html body:is(.notes-ink-dark, .notes-ink-light) .et-notes-shell {
+  --ink: var(--notes-ink);
+  --accent-ink: var(--notes-accent);
+}
+
+html body:is(.tasks-ink-dark, .tasks-ink-light):not(.tasks-bare) #homeTodos {
+  --ink: var(--tasks-ink);
+  --board-text: var(--ink);
+  --accent-ink: var(--tasks-accent);
+}
+
+html body:is(.search-ink-dark, .search-ink-light) .et-search-pill {
+  --accent-ink: var(--search-accent);
+}
+
+html body .et-notes-shell {
+  --accent-ink: var(--notes-accent, var(--accent-color));
 }

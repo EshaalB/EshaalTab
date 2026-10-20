@@ -329,11 +329,10 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;
-  cursor: text;
+  cursor: pointer;
 }
 
-.et-notes-area.is-link-mod a {
-  cursor: pointer;
+.et-notes-area a:hover {
   text-decoration-thickness: 2px;
 }
 

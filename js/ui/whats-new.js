@@ -11,6 +11,17 @@
   const SEEN_KEY = "et_seen_version";
 
   const CHANGELOG = {
+    "2.0.354": [
+      "Restoring a backup now brings back your exact Home arrangement and your wallpaper, including uploaded ones. Backups you made earlier restore correctly too.",
+      "Saved looks keep their wallpaper and apply it again.",
+      "Website icons no longer get stuck on a plain globe after you open a tab while offline.",
+      "Wallpapers are fitted to your screen: just as sharp, and lighter on memory.",
+      "Tasks on Home grow downwards instead of pushing the heading up, and the full task list is tidier.",
+      "Links in Notes open with a plain click, and accent colours in Notes stay readable in light and dark mode.",
+      "Calmer weather with a regular-weight temperature. Right-click it to change city.",
+      "Clearer tinted pin icons, a simpler search engine list, and tidier board headers.",
+      "Firefox: website icons and weather now ask first, using Firefox's own permission prompt.",
+    ],
     "2.0.345": [
       "A calmer look: Settings, menus and dialogs use a soft charcoal in dark mode and a warm cream in light mode, with lighter text and fewer boxes.",
       "Settings is easier to read: clear sections, a short description under each option, and it remembers the page and sections you left open.",

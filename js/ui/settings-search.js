@@ -3,11 +3,7 @@
 (() => {
   const S = window.SettingsShared;
 
-  const GROUPS = [
-    ["web", "Web search"],
-    ["ai", "AI assistants"],
-    ["sites", "Search a site"],
-  ];
+  const GROUPS = [["web"], ["ai"], ["sites"]];
 
   function render(settings) {
     const engines = WidgetsRenderer.getEngines();
@@ -15,36 +11,31 @@
       settings.enabledEngines || StorageManager.DEFAULT_SETTINGS.enabledEngines;
     const barHidden = settings.widgets?.navSearch === false;
 
-    const groups = GROUPS.map(([group, label]) => {
-      const rows = Object.entries(engines).filter(
-        ([, eng]) => (eng.group || "web") === group,
-      );
-      if (!rows.length) return "";
-      return `
-        <section class="et-settings-section st-eng-group" role="group" aria-label="${label}">
-          <h3>${label}</h3>
-          <div class="st-eng-grid">
+    const order = GROUPS.map(([group]) => group);
+    const rows = Object.entries(engines).sort(
+      ([, a], [, b]) => order.indexOf(a.group || "web") - order.indexOf(b.group || "web"),
+    );
+    const grid = `
+          <div class="st-eng-grid" role="group" aria-label="Search engines">
             ${rows
               .map(([key, eng]) => {
                 const locked = key === "default";
                 const on = locked || enabled.includes(key);
                 return `
-              <label class="st-eng-row${on ? " is-on" : ""}">
+              <label class="st-eng-row${on ? " is-on" : ""}" title="${escapeHtml(eng.name)}">
                 ${WidgetsRenderer.engineIcon(key, 20)}
                 <span class="st-eng-name">${escapeHtml(eng.name)}</span>
                 <input type="checkbox" class="st-eng-chk" data-eng-key="${key}" ${on ? "checked" : ""} ${locked ? "disabled" : ""} aria-label="Show ${escapeHtml(eng.name)} in the search menu" />
               </label>`;
               })
               .join("")}
-          </div>
-        </section>`;
-    }).join("");
+          </div>`;
 
     return `
       <div class="st-container">
         <div id="stEngineList" class="et-settings-search-grid" data-page="search">
           ${barHidden ? `<div class="st-hint">The search bar is hidden. Turn it on in Home widgets.</div>` : ""}
-          ${groups}
+          ${grid}
         </div>
       </div>`;
   }

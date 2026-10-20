@@ -55,7 +55,7 @@ function gradeDeviceSpeed() {
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     await window.SettingsReady;
-    const { settings } = await StorageManager.load();
+    const [{ settings }] = await Promise.all([StorageManager.load(), DataConsent.load()]);
 
     SettingsRenderer.applyPresetShell();
     SettingsRenderer.applyTheme();

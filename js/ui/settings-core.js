@@ -278,24 +278,76 @@ const SettingsRenderer = (() => {
     };
   })();
 
-  async function wallpaperObjectUrl(value) {
-    const key = String(value || "");
-    if (wallpaperBlob.key === key && wallpaperBlob.url) return wallpaperBlob.url;
-    let blob = StorageManager.isMediaRef(key) ? await wallpaperStore.get(key) : null;
-    if (!(blob instanceof Blob)) {
-      const src = await StorageManager.resolveMedia(value);
-      if (!/^data:image\//.test(String(src || ""))) return src;
-      try {
-        blob = await (await fetch(src)).blob();
-        if (StorageManager.isMediaRef(key)) wallpaperStore.set(key, blob);
-      } catch {
-        return src;
-      }
-    }
+  function fitTarget() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const zoom = Math.max(1, (StorageManager.getSettings().wallpaperZoom || 100) / 100);
+    const w = Math.round(Math.max(screen.width || innerWidth, innerWidth) * dpr * zoom);
+    const h = Math.round(Math.max(screen.height || innerHeight, innerHeight) * dpr * zoom);
+    return { w, h, id: `${w}x${h}` };
+  }
+
+  const useBlob = (key, blob) => {
     const url = URL.createObjectURL(blob);
     if (wallpaperBlob.url) URL.revokeObjectURL(wallpaperBlob.url);
     wallpaperBlob = { key, url, size: blob.size };
     return url;
+  };
+
+  async function fitWallpaper(key, src, fk, target) {
+    try {
+      const blob = await (await fetch(src)).blob();
+      const bitmap = await createImageBitmap(blob);
+      const scale = Math.max(target.w / bitmap.width, target.h / bitmap.height);
+      if (scale >= 0.87) {
+        bitmap.close();
+        await wallpaperStore.set(fk, blob);
+        return;
+      }
+      const w = Math.round(bitmap.width * scale);
+      const h = Math.round(bitmap.height * scale);
+      bitmap.close();
+      const small = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" });
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(small, 0, 0);
+      small.close();
+      const out = await canvasBlob(canvas, "image/webp", 0.94);
+      canvas.width = canvas.height = 0;
+      if (!out) return;
+      await wallpaperStore.set(fk, out);
+      if (StorageManager.getSettings().backgroundValue !== key) return;
+      const url = useBlob(key, out);
+      await waitForImagePaint(url);
+      const photoBg = $("photo-bg");
+      if (photoBg && StorageManager.getSettings().backgroundValue === key)
+        photoBg.style.backgroundImage = `url("${url}")`;
+    } catch {}
+  }
+
+  async function wallpaperObjectUrl(value) {
+    const key = String(value || "");
+    if (wallpaperBlob.key === key && wallpaperBlob.url) return wallpaperBlob.url;
+    const target = fitTarget();
+    const fk = `fit|${target.id}|${key}`;
+    const fitted = await wallpaperStore.get(fk);
+    if (fitted instanceof Blob) return useBlob(key, fitted);
+    let blob = StorageManager.isMediaRef(key) ? await wallpaperStore.get(key) : null;
+    let src = "";
+    if (!(blob instanceof Blob)) {
+      src = await StorageManager.resolveMedia(value);
+      if (!src) return src;
+      if (/^data:image\//.test(String(src))) {
+        try {
+          blob = await (await fetch(src)).blob();
+        } catch {
+          return src;
+        }
+      }
+    }
+    const shown = blob instanceof Blob ? useBlob(key, blob) : src;
+    (window.requestIdleCallback || setTimeout)(() => fitWallpaper(key, shown, fk, target), { timeout: 4000 });
+    return shown;
   }
 
   const WP_KEEP_TYPES = /^image\/(webp|avif|jpeg)$/i;
@@ -2551,8 +2603,7 @@ const SettingsRenderer = (() => {
       el.setProperty("--pin-tile-bg", tileBg);
       const tint = settings.pinTint === "on" || (settings.pinTint !== "off" && isLight);
       document.body.classList.toggle("icon-duotone", tint);
-      if (tint)
-        applyIconTint(accentTokens(accent, tileBg, presetSwatch(settings)).ink);
+      if (tint) applyIconTint(ui, tileBg);
       el.setProperty("--accent-contrast", contrastText(ui));
       applyAccent2(el, ui, settings.accent2, p.bg, !!settings.accentGradient);
       el.setProperty("--accent-rgb", `${accRgb.r}, ${accRgb.g}, ${accRgb.b}`);
@@ -2592,7 +2643,7 @@ const SettingsRenderer = (() => {
 
       const tint = settings.pinTint === "on";
       document.body.classList.toggle("icon-duotone", tint);
-      if (tint) applyIconTint(ink);
+      if (tint) applyIconTint(ui);
       el.setProperty("--accent-contrast", contrastText(ui));
       applyAccent2(
         el,
@@ -2649,14 +2700,38 @@ const SettingsRenderer = (() => {
     }
 
     applyWallpaperStyle();
+    const ground = typeof boardBackdrop === "function" ? boardBackdrop((k) => el.getPropertyValue(k).trim()) : null;
+    const alphaOf = { notes: strengths.notes, tasks: strengths.widgets, search: strengths.search };
     ["boards", "notes", "tasks", "search"].forEach((key) => {
       const color = settings[`${key}Background`];
       const on = HEX6.test(color || "");
+      let dark = false;
       if (on) {
         const rgb = hexToRgb(color);
         el.setProperty(`--${key}-background-rgb`, `${rgb.r}, ${rgb.g}, ${rgb.b}`);
-      } else el.removeProperty(`--${key}-background-rgb`);
+        if (key in alphaOf) {
+          const t = Math.max(0, Math.min(1, alphaOf[key] / 100));
+          const surface = Contrast.toHex(ground ? mixRgb(rgb, ground, t) : rgb);
+          const ink = Contrast.ink(surface);
+          dark = ink !== Contrast.INK_LIGHT;
+          el.setProperty(`--${key}-ink`, ink);
+          el.setProperty(`--${key}-accent`, Contrast.readable(el.getPropertyValue("--accent-color").trim() || DEFAULT_ACCENT, surface, 60));
+        }
+      } else {
+        el.removeProperty(`--${key}-background-rgb`);
+        el.removeProperty(`--${key}-ink`);
+        if (key !== "notes") el.removeProperty(`--${key}-accent`);
+      }
+      if (key === "notes" && !on) {
+        const base = el.getPropertyValue("--board-rgb").split(",").map((v) => Number(v.trim()));
+        const rgb = base.length === 3 && base.every(Number.isFinite) ? { r: base[0], g: base[1], b: base[2] } : hexToRgb(isLight ? "#ffffff" : "#181a20");
+        const t = Math.max(0, Math.min(1, strengths.notes / 100));
+        const surface = Contrast.toHex(ground ? mixRgb(rgb, ground, t) : rgb);
+        el.setProperty("--notes-accent", Contrast.readable(el.getPropertyValue("--accent-color").trim() || DEFAULT_ACCENT, surface, 60));
+      }
       document.body.classList.toggle(`has-${key}-bg`, on);
+      document.body.classList.toggle(`${key}-ink-dark`, on && dark);
+      document.body.classList.toggle(`${key}-ink-light`, on && key in alphaOf && !dark);
     });
     document.body.classList.toggle("has-notes-banner", settings.notesBanner === "on");
     if (HEX6.test(settings.notesBannerColor || "")) el.setProperty("--notes-banner", settings.notesBannerColor);
@@ -2685,20 +2760,22 @@ const SettingsRenderer = (() => {
     if (typeof repaintBoardInk === "function") repaintBoardInk();
     WidgetsRenderer.applyClockAppearance(settings);
 
-    try {
-      const live = getComputedStyle(document.documentElement);
-      const tok = (k) => live.getPropertyValue(k).trim();
-      localStorage.setItem(
-        "et_popup_theme",
-        JSON.stringify({
-          light: isLight,
-          accent: tok("--accent-color"),
-          contrast: tok("--accent-contrast"),
-          ink: tok("--accent-ink"),
-          fill: tok("--accent-fill"),
-        }),
-      );
-    } catch {}
+    (window.requestIdleCallback || setTimeout)(() => {
+      try {
+        const live = getComputedStyle(document.documentElement);
+        const tok = (k) => live.getPropertyValue(k).trim();
+        localStorage.setItem(
+          "et_popup_theme",
+          JSON.stringify({
+            light: isLight,
+            accent: tok("--accent-color"),
+            contrast: tok("--accent-contrast"),
+            ink: tok("--accent-ink"),
+            fill: tok("--accent-fill"),
+          }),
+        );
+      } catch {}
+    });
 
     try {
       document.body.style.removeProperty("--panel-rgb");
@@ -2980,7 +3057,7 @@ const SettingsRenderer = (() => {
 
   const SVG_NS = "http://www.w3.org/2000/svg";
 
-  function applyIconTint(hex) {
+  function applyIconTint(hex, tile = resolveMode() === "light" ? PIN_TILE_LIGHT : PIN_TILE_DARK) {
     if (!document.body || !HEX6.test(hex || "")) return;
     let svg = document.getElementById("etIconTintSvg");
     if (!svg) {
@@ -2993,19 +3070,30 @@ const SettingsRenderer = (() => {
       const filter = document.createElementNS(SVG_NS, "filter");
       filter.id = "et-icon-tint";
       filter.setAttribute("color-interpolation-filters", "sRGB");
-      filter.appendChild(document.createElementNS(SVG_NS, "feColorMatrix"));
+      const grey = document.createElementNS(SVG_NS, "feColorMatrix");
+      grey.setAttribute("type", "matrix");
+      grey.setAttribute("values", "0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0");
+      const curve = document.createElementNS(SVG_NS, "feComponentTransfer");
+      ["feFuncR", "feFuncG", "feFuncB"].forEach((f) => {
+        const fn = document.createElementNS(SVG_NS, f);
+        fn.setAttribute("type", "table");
+        fn.setAttribute("tableValues", "0 0.08 0.3 0.62 1");
+        curve.appendChild(fn);
+      });
+      const tone = document.createElementNS(SVG_NS, "feColorMatrix");
+      tone.setAttribute("type", "matrix");
+      tone.dataset.role = "tone";
+      filter.append(grey, curve, tone);
       svg.appendChild(filter);
       document.body.appendChild(svg);
     }
-    const { r, g, b } = hexToRgb(hex);
-    const row = (c) => {
-      const a = c / 255;
-      const k = 1 - a;
-      return `${(k * 0.2126).toFixed(4)} ${(k * 0.7152).toFixed(4)} ${(k * 0.0722).toFixed(4)} 0 ${a.toFixed(4)}`;
-    };
-    const matrix = svg.querySelector("feColorMatrix");
-    matrix.setAttribute("type", "matrix");
-    matrix.setAttribute("values", `${row(r)} ${row(g)} ${row(b)} 0 0 0 1 0`);
+    const ink = hexToRgb(Contrast.readable(hex, tile, 60));
+    const base = hexToRgb(tile);
+    const row = (i, t) => `${((t - i) / 255).toFixed(4)} 0 0 0 ${(i / 255).toFixed(4)}`;
+    svg.querySelector('[data-role="tone"]').setAttribute(
+      "values",
+      `${row(ink.r, base.r)} ${row(ink.g, base.g)} ${row(ink.b, base.b)} 0 0 0 1 0`,
+    );
   }
 
   function wcagRatio(a, b) {

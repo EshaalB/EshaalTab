@@ -243,6 +243,7 @@
         "Import bookmarks?",
         "Each bookmark folder becomes a board. Links you already have are skipped.",
         () => {
+          if (DataConsent.gated && !DataConsent.has("bookmarksInfo")) enableWebIcons();
           Promise.resolve(EXT.bookmarks.getTree())
             .then((tree) => {
               if (!tree || !tree.length) return;
@@ -343,7 +344,11 @@
       );
     });
 
-    $("stRemoteFavicons")?.addEventListener("change", (e) => {
+    $("stRemoteFavicons")?.addEventListener("change", async (e) => {
+      if (e.target.checked && !(await DataConsent.ask("bookmarksInfo"))) {
+        e.target.checked = false;
+        return;
+      }
       settings.remoteFavicons = e.target.checked;
 
       settings.remoteFaviconsChoice = e.target.checked;
@@ -564,7 +569,7 @@
               <div class="st-card" style="display:flex; flex-direction:column; gap:14px;">
                 <div class="st-row">
                   <label class="st-label" for="stRemoteFavicons">Load icons from the web</label>
-                  <input type="checkbox" id="stRemoteFavicons" ${settings.remoteFavicons ? "checked" : ""} />
+                  <input type="checkbox" id="stRemoteFavicons" ${remoteFaviconsAllowed() ? "checked" : ""} />
                 </div>
                 <div class="st-hint">Sends only the site's address (like github.com) to Google or DuckDuckGo. Everything else stays in this browser.</div>
               </div>

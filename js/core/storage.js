@@ -302,6 +302,7 @@ const StorageManager = (() => {
     remoteFavicons: true,
 
     remoteFaviconsDefaultVersion: 1,
+    iconsNoticeDismissed: false,
     onboardingSeen: false,
     tourSeen: false,
 
@@ -438,6 +439,7 @@ const StorageManager = (() => {
     );
     if (isMediaRef(settings.backgroundValue))
       live.add(refId(settings.backgroundValue));
+    (settings.customPresets || []).forEach((p) => isMediaRef(p?.backgroundValue) && live.add(refId(p.backgroundValue)));
     try {
       const idx = await readMediaIndex();
       const keep = [];
@@ -1513,6 +1515,9 @@ const StorageManager = (() => {
     for (const wp of dataSnapshot.wallpapers || []) {
       if (isMediaRef(wp?.value)) requiredIds.add(refId(wp.value));
     }
+    for (const p of settingsSnapshot.customPresets || []) {
+      if (isMediaRef(p?.backgroundValue)) requiredIds.add(refId(p.backgroundValue));
+    }
     if (isMediaRef(settingsSnapshot.backgroundValue)) {
       requiredIds.add(refId(settingsSnapshot.backgroundValue));
     }
@@ -1554,12 +1559,21 @@ const StorageManager = (() => {
     (HEX.test(v) ||
       /^https?:\/\//i.test(v) ||
       v.startsWith("ref:") ||
+      /^(chrome|moz)-extension:\/\/[^/]+\/wallpaper\/[\w.-]+$/i.test(v) ||
       v.startsWith("data:image/") ||
       v.startsWith("data:video/"));
 
   function sanitizeSettings(raw) {
-    const out = deepClone(DEFAULT_SETTINGS);
-    if (!raw || typeof raw !== "object") return out;
+    const base = deepClone(DEFAULT_SETTINGS);
+    if (!raw || typeof raw !== "object") return base;
+    const handled = new Set();
+    const out = new Proxy(base, {
+      set(t, k, v) {
+        handled.add(k);
+        t[k] = v;
+        return true;
+      },
+    });
     const str = (v, max = 200) =>
       typeof v === "string" ? v.slice(0, max) : undefined;
     const num = (v, lo, hi) => {
@@ -1570,6 +1584,7 @@ const StorageManager = (() => {
         : undefined;
     };
     const pick = (k, v) => {
+      handled.add(k);
       if (v !== undefined) out[k] = v;
     };
 
@@ -2001,7 +2016,21 @@ const StorageManager = (() => {
           out.widgets[k] = raw.widgets[k];
       });
     }
-    return out;
+    const sameShape = (v, d) =>
+      typeof v === typeof d &&
+      (typeof v !== "object" || (v !== null && d !== null && Array.isArray(v) === Array.isArray(d)));
+    Object.keys(DEFAULT_SETTINGS).forEach((k) => {
+      if (handled.has(k) || raw[k] === undefined || !sameShape(raw[k], DEFAULT_SETTINGS[k])) return;
+      if (typeof raw[k] === "string") base[k] = raw[k].slice(0, 4000);
+      else if (typeof raw[k] === "number") { if (Number.isFinite(raw[k])) base[k] = raw[k]; }
+      else if (typeof raw[k] === "object") {
+        try {
+          const copy = JSON.parse(JSON.stringify(raw[k]));
+          if (JSON.stringify(copy).length <= 200000) base[k] = copy;
+        } catch {}
+      } else base[k] = raw[k];
+    });
+    return base;
   }
 
   function importJSON(file, onDone) {
@@ -2047,6 +2076,11 @@ const StorageManager = (() => {
         }
         if (imported.data) data = refill(data, restoredData);
         if (imported.settings) settings = refill(settings, restoredSettings);
+        const home = HAS_EXT && EXT.runtime?.getURL ? EXT.runtime.getURL("") : "";
+        const rehome = (v) => (home && typeof v === "string" ? v.replace(/^(chrome|moz)-extension:\/\/[^/]+\//i, home) : v);
+        settings.backgroundValue = rehome(settings.backgroundValue);
+        (data.wallpapers || []).forEach((wp) => wp && (wp.value = rehome(wp.value)));
+        (settings.customPresets || []).forEach((p) => p && (p.backgroundValue = rehome(p.backgroundValue)));
         normalizeNoteTabs(data);
         normalizeFeatureState(data);
         normalizeSessions(data);

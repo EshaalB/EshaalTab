@@ -18,26 +18,43 @@ const mixRgb = (a, b, t) => ({
   b: a.b * t + b.b * (1 - t),
 });
 
-function boardBackdrop() {
+function boardBackdrop(read) {
   const s = StorageManager.getSettings();
-  const root = getComputedStyle(document.documentElement);
   if (["image", "video"].includes(s.backgroundType) && s.wpTone) {
     const scrim = s.wallpaperOverlay ? (s.wallpaperOverlayOpacity ?? 35) / 100 : 0;
     return mixRgb(Contrast.toRgb(s.wpTone.middle || s.wpTone.overall), { r: 0, g: 0, b: 0 }, 1 - scrim);
   }
-  return Contrast.toRgb(root.getPropertyValue("--page-bg").trim() || (uiMode() === "light" ? "#f7f8fa" : "#121318"));
+  const pageBg = read ? read("--page-bg") : getComputedStyle(document.documentElement).getPropertyValue("--page-bg").trim();
+  return Contrast.toRgb(pageBg || (uiMode() === "light" ? "#f7f8fa" : "#121318"));
 }
 
-function paintBoardInk(card) {
-  const light = uiMode() === "light";
+function boardInkContext() {
+  const inline = document.documentElement.style;
+  let computed = null;
+  const read = (k) => inline.getPropertyValue(k).trim() || (computed ||= getComputedStyle(document.documentElement)).getPropertyValue(k).trim();
+  return {
+    alpha: parseFloat(read("--board-opacity")),
+    rgb: read("--board-rgb"),
+    backdrop: boardBackdrop(read),
+  };
+}
+
+let inkCtxMemo = null;
+function sharedInkContext() {
+  if (!inkCtxMemo) {
+    inkCtxMemo = boardInkContext();
+    queueMicrotask(() => (inkCtxMemo = null));
+  }
+  return inkCtxMemo;
+}
+
+function paintBoardInk(card, ctx = sharedInkContext()) {
   const color = card.dataset.color ? boardTint(card.dataset.color) : "";
   if (color) card.style.setProperty("--board-accent", color);
-  const root = getComputedStyle(document.documentElement);
-  const alpha = parseFloat(root.getPropertyValue("--board-opacity"));
-  const backdrop = boardBackdrop();
+  const { alpha, backdrop } = ctx;
   const solid = color
     ? Contrast.toRgb(color)
-    : Contrast.toRgb(StorageManager.getSettings().boardsBackground || `rgb(${root.getPropertyValue("--board-rgb").trim() || "24, 26, 32"})`);
+    : Contrast.toRgb(StorageManager.getSettings().boardsBackground || `rgb(${ctx.rgb || "24, 26, 32"})`);
   const ink = Contrast.ink(Contrast.toHex(mixRgb(solid, backdrop, Number.isFinite(alpha) ? alpha : 1)));
   card.classList.toggle("ink-dark", ink !== Contrast.INK_LIGHT);
   for (const v of ["--board-ink", "--board-title-ink", "--board-text"]) card.style.setProperty(v, ink);
@@ -45,7 +62,8 @@ function paintBoardInk(card) {
 }
 
 function repaintBoardInk() {
-  document.querySelectorAll(".et-board-card").forEach(paintBoardInk);
+  const ctx = boardInkContext();
+  document.querySelectorAll(".et-board-card").forEach((card) => paintBoardInk(card, ctx));
 }
 
 const effectiveBoardAccent = () =>
@@ -945,6 +963,32 @@ const BoardRenderer = (() => {
 
   let renderBoardsTimer = null;
 
+  function paintIconsNotice(boards) {
+    const view = $("boardsView");
+    let bar = $("iconsNotice");
+    const need = DataConsent.gated && !DataConsent.has("bookmarksInfo") && !StorageManager.getSettings().iconsNoticeDismissed && boards.some((b) => b.bookmarks?.length);
+    if (!need) {
+      bar?.remove();
+      return;
+    }
+    if (bar || !view) return;
+    bar = document.createElement("div");
+    bar.id = "iconsNotice";
+    bar.className = "et-icons-notice";
+    bar.setAttribute("role", "status");
+    setSafeHTML(bar, `<span>Website icons are off. Firefox asks before link addresses are sent to Google or DuckDuckGo to fetch them.</span><button type="button" class="st-action-btn primary" data-act="allow">Show icons</button><button type="button" class="et-icons-notice-x" data-act="dismiss" aria-label="Dismiss"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+    bar.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "allow") enableWebIcons().then((ok) => ok && bar.remove());
+      if (act === "dismiss") {
+        StorageManager.getSettings().iconsNoticeDismissed = true;
+        StorageManager.saveSettings();
+        bar.remove();
+      }
+    });
+    view.prepend(bar);
+  }
+
   function renderBoards() {
     if (renderBoardsRAF) cancelAnimationFrame(renderBoardsRAF);
     if (renderBoardsTimer) clearTimeout(renderBoardsTimer);
@@ -979,6 +1023,7 @@ const BoardRenderer = (() => {
       const boardsArea = $("boardsArea");
       if (!boardsArea) return;
       const boards = BoardManager.getAll();
+      paintIconsNotice(boards);
 
       if (!boards || boards.length === 0) {
         setSafeHTML(
@@ -1226,8 +1271,8 @@ const BoardRenderer = (() => {
           </div>
         </div>
         <div class="et-board-card-right">
-          <button class="et-board-add-link-btn" aria-label="Add link">+</button>
-          <button class="et-board-menu-btn" aria-label="Options">&#8943;</button>
+          <button class="et-board-add-link-btn" aria-label="Add link">${icon("plus", 18)}</button>
+          <button class="et-board-menu-btn" aria-label="Options">${icon("more", 18)}</button>
         </div>
       </div>
       <div class="et-board-card-body">

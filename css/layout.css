@@ -39,13 +39,20 @@ body.wp-blur-on #video-bg {
   transform: scale(var(--wp-page-rel, 1.04));
   transform-origin: inherit;
   opacity: 0;
-  transition: opacity var(--dur-2) var(--ease-out);
-  will-change: opacity;
+  display: none;
+  transition: opacity var(--dur-2) var(--ease-out), display var(--dur-2) allow-discrete;
   pointer-events: none;
 }
 
 body:is(.view-boards, .view-notes) #photo-bg::after {
+  display: block;
   opacity: 1;
+}
+
+@starting-style {
+  body:is(.view-boards, .view-notes) #photo-bg::after {
+    opacity: 0;
+  }
 }
 
 body:is(.view-boards, .view-notes) #video-bg.active {
@@ -464,6 +471,26 @@ body.theme-light .et-topbar-link:hover {
   gap: 8px;
 }
 
+.et-welcome-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.et-welcome-consent[hidden] {
+  display: none;
+}
+
+.et-welcome-consent input {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: var(--accent-color);
+}
+
 .et-welcome-input {
   flex: 1;
   min-width: 0;
@@ -798,11 +825,11 @@ body.wallpaper-mode .et-home-greeting {
   padding: calc(3px * var(--ui-scale)) calc(9px * var(--ui-scale));
   margin: calc(-3px * var(--ui-scale)) calc(-9px * var(--ui-scale));
   border-radius: var(--r-pill);
+  cursor: default;
+}
+
+.et-weather-inline.is-actionable {
   cursor: pointer;
-  transition:
-    opacity var(--dur-2) var(--ease-out),
-    background var(--dur-2) var(--ease-out),
-    color var(--dur-2) var(--ease-out);
 }
 
 .et-weather-inline svg {
@@ -811,16 +838,6 @@ body.wallpaper-mode .et-home-greeting {
   flex-shrink: 0;
 }
 
-.et-weather-inline:hover {
-  opacity: 1;
-  color: var(--text);
-  background: color-mix(in srgb, var(--accent-ink, currentColor) 20%, transparent);
-  text-decoration: none;
-}
-
-body.wallpaper-mode .et-weather-inline:hover {
-  color: var(--wp-ink, #ffffff);
-}
 
 body.wallpaper-mode .et-home-date,
 body.wallpaper-mode .et-weather-inline{
@@ -2000,7 +2017,7 @@ body.has-greeting-color :is(#clockWidget .et-home-greeting, #greetingWidget) {
   color: var(--greeting-color);
 }
 
-body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline, .et-weather-inline:hover) {
+body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline) {
   color: var(--meta-color);
 }
 
@@ -2506,7 +2523,7 @@ body.shadow-tasks-strong :is(#homeTodos, #homeTodos *) {
   opacity: 0.72;
 }
 
-.et-weather-inline:hover .et-weather-empty {
+.et-weather-inline.is-actionable:hover .et-weather-empty {
   opacity: 1;
 }
 
@@ -2605,31 +2622,41 @@ html body #homeView .clock-ampm {
   opacity: 0.7;
 }
 
+#homeView #weatherWidget > span:not(.et-wx-city) {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
 body.weather-style-stacked #weatherWidget {
   display: inline-grid;
   grid-template-columns: auto auto;
   align-items: center;
   justify-items: center;
-  column-gap: 0.28em;
-  row-gap: 0.05em;
+  column-gap: 0.32em;
+  row-gap: 0.12em;
 }
 
 body.weather-style-stacked #weatherWidget > svg.et-wx {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.2em;
+  height: 1.2em;
+  justify-self: end;
 }
 
 body.weather-style-stacked #weatherWidget > span:not(.et-wx-city) {
-  font-size: 1.35em;
+  justify-self: start;
+  font-size: 1.4em;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
+  padding-top: 0.04em;
 }
 
 body.weather-style-stacked #weatherWidget > .et-wx-city {
   grid-column: 1 / -1;
-  font-size: 0.72em;
+  font-size: 0.66em;
+  font-weight: 500;
   line-height: 1.2;
-  opacity: 0.88;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
   white-space: nowrap;
 }
 
@@ -2644,4 +2671,31 @@ html:not(.home-compact) body:not(.clock-style-stacked) #homeView #clockTime .clo
   margin-left: 0.12em;
   transform: none;
   white-space: nowrap;
+}
+
+.et-todo-m-row :is(.et-todo-m-move, .et-todo-m-grip) {
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.et-todo-m-row:is(:hover, :focus-visible, :focus-within) :is(.et-todo-m-move, .et-todo-m-grip) {
+  opacity: 1;
+}
+
+.et-todo-m-row .et-todo-m-move:disabled {
+  visibility: hidden;
+}
+
+.et-todo-m-note {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+@media (hover: none) {
+  .et-todo-m-row :is(.et-todo-m-move, .et-todo-m-grip) {
+    opacity: 1;
+  }
 }

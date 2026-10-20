@@ -313,6 +313,58 @@ const HAS_EXT = (() => {
   }
 })();
 
+const DataConsent = (() => {
+  const gated = IS_EXT_PROTOCOL && location.protocol === "moz-extension:";
+  let granted = new Set();
+  let known = !gated;
+  const api = () => (HAS_EXT ? EXT.permissions : null);
+  async function load() {
+    if (!gated) return true;
+    try {
+      const all = await api()?.getAll?.();
+      if (!all || !Array.isArray(all.data_collection)) {
+        known = true;
+        granted = null;
+      } else {
+        granted = new Set(all.data_collection);
+        known = true;
+      }
+    } catch {
+      known = true;
+      granted = null;
+    }
+    return true;
+  }
+  const has = (type) => !gated || (known && (granted === null || granted.has(type)));
+  function ask(type) {
+    if (has(type)) return Promise.resolve(true);
+    try {
+      return Promise.resolve(api().request({ data_collection: [type] }))
+        .then((ok) => {
+          if (ok) granted?.add(type);
+          return !!ok;
+        })
+        .catch(() => false);
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+  return { gated, load, has, ask };
+})();
+
+function enableWebIcons() {
+  return DataConsent.ask("bookmarksInfo").then((ok) => {
+    if (!ok) return false;
+    const s = StorageManager.getSettings();
+    s.remoteFavicons = true;
+    s.remoteFaviconsChoice = true;
+    StorageManager.saveSettings();
+    refreshFavicons(document);
+    document.dispatchEvent(new CustomEvent("et:icons-allowed"));
+    return true;
+  });
+}
+
 let faviconApiState = "unknown";
 function probeFaviconApi() {
   if (faviconApiState !== "unknown") return;
@@ -358,7 +410,7 @@ function refreshFavicons(root) {
 }
 
 function retryFallbackFavicons() {
-  if (!document.querySelector("img[data-fav].is-fallback")) return;
+  if (!document.querySelector("img[data-fav]:is(.is-fallback, [data-fav-soft])")) return;
   refreshFavicons(document);
 }
 
@@ -395,7 +447,8 @@ function remoteFaviconsAllowed() {
     return (
       typeof StorageManager !== "undefined" &&
       StorageManager.getSettings &&
-      StorageManager.getSettings().remoteFavicons === true
+      StorageManager.getSettings().remoteFavicons === true &&
+      DataConsent.has("bookmarksInfo")
     );
   } catch {
     return false;
@@ -404,16 +457,26 @@ function remoteFaviconsAllowed() {
 
 const FAV_MEMO_KEY = "et-fav-memo";
 let favMemo = null;
+const isLocalFavicon = (src) => /\/_favicon\/|^data:/.test(src || "");
 function favMemoGet(domain) {
-  try {
-    favMemo ??= JSON.parse(localStorage.getItem(FAV_MEMO_KEY) || "{}");
-  } catch {
-    favMemo = {};
+  if (!favMemo) {
+    try {
+      favMemo = JSON.parse(localStorage.getItem(FAV_MEMO_KEY) || "{}");
+    } catch {
+      favMemo = {};
+    }
+    const stale = Object.keys(favMemo).filter((d) => isLocalFavicon(favMemo[d]));
+    if (stale.length) {
+      stale.forEach((d) => delete favMemo[d]);
+      try {
+        localStorage.setItem(FAV_MEMO_KEY, JSON.stringify(favMemo));
+      } catch {}
+    }
   }
   return favMemo[domain] || "";
 }
 function favMemoSet(domain, src) {
-  if (!domain || favMemoGet(domain) === src) return;
+  if (!domain || isLocalFavicon(src) || favMemoGet(domain) === src) return;
   favMemo[domain] = src;
   try {
     localStorage.setItem(FAV_MEMO_KEY, JSON.stringify(favMemo));
@@ -574,6 +637,8 @@ function wireFavicons(root) {
         return;
       }
       clearFallback(img);
+      if (isLocalFavicon(img.src) && fbs.some((u) => /^https?:/.test(u))) img.dataset.favSoft = "1";
+      else delete img.dataset.favSoft;
       favMemoSet(domain, img.src);
     };
 

@@ -456,18 +456,6 @@ body.theme-light .et-board-card:not(.has-own-color) {
   flex-shrink: 0;
 }
 
-.et-board-add-link-btn {
-  font-size: 28px;
-  font-weight: 400;
-  line-height: 1;
-  padding-bottom: 3px;
-}
-
-.et-board-menu-btn {
-  font-size: 20px;
-  line-height: 1;
-}
-
 .board-menu {
   position: fixed;
   background: var(--menu-bg);
@@ -724,7 +712,6 @@ html body.wallpaper-mode .et-board-card:hover {
 
 html body .et-board-card-header {
   align-items: flex-start;
-  padding: 18px 16px 10px 20px;
 }
 
 .et-board-heading {
@@ -769,12 +756,18 @@ html body .et-board-chevron[aria-expanded="false"] {
 
 html body .et-board-card-right {
   gap: 2px;
+  height: 21px;
+  align-self: flex-start;
+}
+
+html body .et-board-card-right svg {
+  display: block;
 }
 
 html body :is(.et-board-add-link-btn, .et-board-menu-btn) {
   width: 32px;
   height: 32px;
-  font-size: 20px;
+  padding: 0;
 }
 
 html body .et-board-tiles {
@@ -934,4 +927,39 @@ html body .et-board-card-body-inner {
 html body .et-board-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 360px;
+}
+
+.et-icons-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 760px;
+  margin: 0 auto var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-md);
+  background: var(--menu-bg);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+
+.et-icons-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.et-icons-notice-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.et-icons-notice-x:hover {
+  color: var(--text);
 }

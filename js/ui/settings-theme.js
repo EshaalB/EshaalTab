@@ -77,7 +77,9 @@
     return wallpaperDropped;
   }
 
-  function applyPresetData(p) {
+  const LOCAL_MEDIA = /^(ref:[\w-]+|(chrome|moz)-extension:\/\/[^/]+\/wallpaper\/[\w.-]+)$/i;
+
+  function applyPresetData(p, { local = false } = {}) {
     if (!p || typeof p !== "object") return false;
     const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
     const s = StorageManager.getSettings();
@@ -95,9 +97,10 @@
     if (
       typeof p.backgroundValue === "string" &&
       p.backgroundValue.length < 1000 &&
-      (HEX.test(p.backgroundValue) || /^https?:\/\//i.test(p.backgroundValue))
+      (HEX.test(p.backgroundValue) || /^https?:\/\//i.test(p.backgroundValue) || (local && LOCAL_MEDIA.test(p.backgroundValue)))
     ) {
-      s.backgroundValue = p.backgroundValue;
+      const home = HAS_EXT && EXT.runtime?.getURL ? EXT.runtime.getURL("") : "";
+      s.backgroundValue = home ? p.backgroundValue.replace(/^(chrome|moz)-extension:\/\/[^/]+\//i, home) : p.backgroundValue;
     }
     if (typeof p.boardOpacity === "number" && isFinite(p.boardOpacity)) {
       s.boardOpacity = Math.min(1, Math.max(0, p.boardOpacity));

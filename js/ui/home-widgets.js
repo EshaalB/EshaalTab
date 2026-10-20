@@ -790,6 +790,10 @@ const WidgetsRenderer = (() => {
     input.addEventListener("input", () => {
       clearTimeout(timer);
       const q = input.value.trim();
+      if (q.length >= 2 && !DataConsent.has("locationInfo")) {
+        DataConsent.ask("locationInfo").then((ok) => ok && input.dispatchEvent(new Event("input")));
+        return;
+      }
       if (q.length < 2) {
         controller?.abort();
         results = [];
@@ -839,14 +843,41 @@ const WidgetsRenderer = (() => {
     const weatherEl = $("weatherWidget");
     if (!weatherEl) return;
 
-    weatherEl.setAttribute("role", "button");
     weatherEl.tabIndex = 0;
     weatherEl.onkeydown = (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
-      weatherEl.click();
+      changeCity();
     };
-    weatherEl.onclick = () => {
+    weatherEl.onclick = null;
+    weatherEl.classList.remove("is-actionable");
+    weatherEl.removeAttribute("role");
+    const settings = StorageManager.getSettings();
+    if (!settings.weatherCity) {
+      setSafeHTML(weatherEl, `${weatherIcon(0, true).svg} <span class="et-weather-empty">Add your city</span>`);
+      weatherEl.setAttribute("role", "button");
+      weatherEl.classList.add("is-actionable");
+      weatherEl.onclick = changeCity;
+      return;
+    }
+    if (!DataConsent.has("locationInfo")) {
+      setSafeHTML(weatherEl, `${weatherIcon(0, true).svg} <span class="et-weather-empty">Allow weather for ${escapeHtml(settings.weatherCity)}</span>`);
+      weatherEl.setAttribute("role", "button");
+      weatherEl.classList.add("is-actionable");
+      weatherEl.onclick = () => DataConsent.ask("locationInfo").then((ok) => ok && initWeather());
+      return;
+    }
+    const unit = settings.weatherUnit === "f" ? "f" : "c";
+    const fresh = weatherCache.freshFor(settings.weatherCity, unit);
+    if (fresh) {
+      renderWeatherData(fresh.data, fresh.name || settings.weatherCity);
+      return;
+    }
+    fetchWeather(settings.weatherCity, unit);
+  }
+
+  function changeCity() {
+    {
       const s = StorageManager.getSettings();
       showCustomModal(
         "Weather location",
@@ -878,26 +909,15 @@ const WidgetsRenderer = (() => {
       attachCityPicker(input, { onPick: () => $("modalOkBtn")?.click() });
       input?.focus();
       input?.select();
-    };
-
-    const settings = StorageManager.getSettings();
-    if (!settings.weatherCity) {
-      setSafeHTML(weatherEl, `${weatherIcon(0, true).svg} <span class="et-weather-empty">Add your city</span>`);
-      return;
     }
-    const unit = settings.weatherUnit === "f" ? "f" : "c";
-    const fresh = weatherCache.freshFor(settings.weatherCity, unit);
-    if (fresh) {
-      renderWeatherData(fresh.data, fresh.name || settings.weatherCity);
-      return;
-    }
-    fetchWeather(settings.weatherCity, unit);
   }
+
 
   async function fetchWeather(city, unit) {
     const weatherEl = $("weatherWidget");
     if (!weatherEl) return;
     const cleanCity = String(city || "").trim();
+    if (!DataConsent.has("locationInfo")) return;
     if (!cleanCity) {
       setSafeHTML(
         weatherEl,
@@ -1003,10 +1023,10 @@ const WidgetsRenderer = (() => {
     const temp = Math.round(current.temperature);
     const { svg, label } = weatherIcon(current.weathercode, current.is_day !== 0);
 
-    weatherEl.title = `${label} in ${name} - click to change city`;
+    weatherEl.title = `${label} in ${name}. Right-click to change city`;
     weatherEl.setAttribute(
       "aria-label",
-      `${label}, ${temp}${unitSymbol} in ${name}. Change city`,
+      `${label}, ${temp}${unitSymbol} in ${name}. Press Enter to change city`,
     );
     const stacked = settings.weatherStyle === "stacked";
     const city = String(name || "").split(",")[0].trim();
@@ -1195,18 +1215,34 @@ const WidgetsRenderer = (() => {
     });
 
     watchClockSpacing();
-    fitClockSpacing();
+    scheduleFit();
+  }
 
-    if (typeof HomeGrid !== "undefined") HomeGrid.reflow?.();
+  let fitQueued = 0;
+  function scheduleFit() {
+    if (fitQueued) return;
+    fitQueued = requestAnimationFrame(() => {
+      fitQueued = 0;
+      fitClockSpacing();
+      if (typeof HomeGrid !== "undefined") HomeGrid.reflow?.();
+    });
   }
 
   const inkCanvas = document.createElement("canvas").getContext("2d");
+  const inkCache = new Map();
 
   function inkBands(el, sample) {
     const cs = getComputedStyle(el);
     inkCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     if ("letterSpacing" in inkCanvas) inkCanvas.letterSpacing = cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing;
-    const m = inkCanvas.measureText(sample);
+    const key = inkCanvas.font + "|" + inkCanvas.letterSpacing + "|" + sample;
+    let m = inkCache.get(key);
+    if (!m) {
+      const t = inkCanvas.measureText(sample);
+      m = { fontBoundingBoxAscent: t.fontBoundingBoxAscent, fontBoundingBoxDescent: t.fontBoundingBoxDescent, actualBoundingBoxAscent: t.actualBoundingBoxAscent, actualBoundingBoxDescent: t.actualBoundingBoxDescent, actualBoundingBoxLeft: t.actualBoundingBoxLeft, actualBoundingBoxRight: t.actualBoundingBoxRight, width: t.width };
+      if (inkCache.size > 64) inkCache.clear();
+      if (document.fonts?.status !== "loading") inkCache.set(key, m);
+    }
     const ascent = m.fontBoundingBoxAscent;
     const descent = m.fontBoundingBoxDescent;
     if (!(ascent > 0)) return null;
@@ -1258,10 +1294,10 @@ const WidgetsRenderer = (() => {
     clockSpacingWatched = true;
 
     if (typeof ResizeObserver === "function") {
-      const observer = new ResizeObserver(() => fitClockSpacing());
+      const observer = new ResizeObserver(() => scheduleFit());
       [$("clockTime"), $("clockGreeting"), $("clockMeta")].forEach((el) => el && observer.observe(el));
     }
-    document.fonts?.addEventListener?.("loadingdone", fitClockSpacing);
+    document.fonts?.addEventListener?.("loadingdone", () => { inkCache.clear(); scheduleFit(); });
   }
 
   return {
@@ -1275,6 +1311,7 @@ const WidgetsRenderer = (() => {
     getEngines: () => ENGINES,
     engineIcon,
     attachCityPicker,
+    changeCity,
     searchWeb,
     engineName,
     clockStyleOf,
@@ -1283,6 +1320,15 @@ const WidgetsRenderer = (() => {
 
 const WelcomeScreen = (() => {
   function finish(name) {
+    if ($("welcomeIcons")?.checked)
+      DataConsent.ask("bookmarksInfo").then((ok) => {
+        if (!ok) return;
+        StorageManager.getSettings().remoteFavicons = true;
+        StorageManager.getSettings().remoteFaviconsChoice = true;
+        StorageManager.saveSettings();
+        BoardRenderer.renderBoards();
+        HomeRenderer.renderPinned();
+      });
     const settings = StorageManager.getSettings();
     const clean = String(name || "")
       .trim()
@@ -1310,6 +1356,8 @@ const WelcomeScreen = (() => {
     if (!screen || !input || !button) return false;
 
     screen.hidden = false;
+    const icons = $("welcomeIconsRow");
+    if (icons) icons.hidden = !DataConsent.gated || DataConsent.has("bookmarksInfo");
 
     const sync = () => {
       const named = !!input.value.trim();
