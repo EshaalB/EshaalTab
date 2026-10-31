@@ -15,17 +15,10 @@
 
   const GROUPS = [
     {
-      title: "EshaalTab",
+      title: "Get in touch",
       links: [
-        { name: "Source code on GitHub", icon: "github", url: "https://github.com/EshaalB/EshaalTab", brand: "var(--text)" },
-        { name: "Discord", icon: "discord", url: "", brand: "#5865F2" },
-      ],
-    },
-    {
-      title: "Contact me",
-      links: [
+        { name: "EshaalTab on GitHub", icon: "github", url: "https://github.com/EshaalB/EshaalTab", brand: "var(--text)" },
         { name: "Email", icon: "mail", url: "mailto:eshaalrehamat@gmail.com", brand: "#EA4335" },
-        { name: "GitHub", icon: "github", url: "https://github.com/EshaalB", brand: "var(--text)" },
         { name: "Instagram @eshaaldev", icon: "instagram", url: "https://www.instagram.com/eshaaldev", brand: "#E1306C" },
       ],
     },

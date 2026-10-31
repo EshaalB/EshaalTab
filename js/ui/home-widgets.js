@@ -769,6 +769,7 @@ const WidgetsRenderer = (() => {
           `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${encodeURIComponent(lang)}&format=json`,
           { signal: controller.signal },
         );
+        if (!res.ok) throw new Error(`Geocoding ${res.status}`);
         const json = await res.json();
 
         if (input.value.trim() !== q || document.activeElement !== input) return;
@@ -931,6 +932,7 @@ const WidgetsRenderer = (() => {
         const geoRes = await fetch(
           `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanCity)}&count=1&language=en&format=json`,
         );
+        if (!geoRes.ok) throw new Error(`Geocoding ${geoRes.status}`);
         const geoData = await geoRes.json();
         if (!geoData.results || !geoData.results.length) {
           setSafeHTML(
@@ -956,7 +958,9 @@ const WidgetsRenderer = (() => {
       const weatherRes = await fetch(
         `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current_weather=true${unitParam}`,
       );
+      if (!weatherRes.ok) throw new Error(`Weather ${weatherRes.status}`);
       const weatherData = await weatherRes.json();
+      if (!weatherData?.current_weather) throw new Error("Weather reply had no reading");
       weatherCache.write({ data: weatherData, unit, time: Date.now() });
       renderWeatherData(weatherData, coords.name || city);
     } catch (e) {
@@ -1089,7 +1093,7 @@ const WidgetsRenderer = (() => {
       const shown = key === "palette" ? w.palette === true : w[key] !== false;
       if (btn) btn.style.display = shown ? "" : "none";
     });
-    const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards === false;
+    const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards !== true;
     if (pinned) pinned.style.display = dockEmpty ? "none" : pinned.dataset.display || "flex";
     document.body.classList.toggle("hide-pinned-home", dockEmpty);
     document.body.classList.add("clock-pos-center");
@@ -1146,7 +1150,7 @@ const WidgetsRenderer = (() => {
     const custom = s.clockFill === "accent"
       ? accentText()
       : /^#[0-9a-f]{6}$/i.test(s.clockColor || "")
-        ? guard(s.clockColor)
+        ? s.clockColor
         : presetInk;
     if (custom) root.setProperty("--clock-color", custom);
     else root.removeProperty("--clock-color");
@@ -1191,7 +1195,7 @@ const WidgetsRenderer = (() => {
       const followsClock = part && (window.SettingsShared?.widgetFill(part, s) || "solid") === "clock";
       const val = followsClock ? custom
         : key === "clockColor" && s.clockFill === "accent" ? custom
-        : /^#[0-9a-f]{6}$/i.test(s[key] || "") ? (key === "tasksColor" ? s[key] : guard(s[key]))
+        : /^#[0-9a-f]{6}$/i.test(s[key] || "") ? s[key]
         : key === "tasksColor" ? ""
         : ["greetingColor", "clockColor", "weatherColor"].includes(key) ? presetInk : "";
       if (val) root.setProperty(prop, val);

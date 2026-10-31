@@ -207,7 +207,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
   align-items: center;
   justify-content: center;
   transform: rotate(-90deg);
-  transition: transform var(--dur-2) var(--ease-out);
+  transition: transform var(--dur-spring-sm) var(--ease-spring);
   padding: 0;
 }
 
@@ -469,7 +469,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
 }
 
 .board-menu.is-shown {
-  animation: board-menu-pop var(--dur-2) var(--ease-out) forwards;
+  animation: board-menu-pop var(--dur-spring-sm) var(--ease-spring) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -682,7 +682,7 @@ html.is-lite body.wallpaper-mode.boards-glass .et-board-card {
 }
 
 @supports (animation-timeline: scroll()) {
-  .et-board-tiles {
+  .et-board-tiles.is-overflowing {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--board-fade)), transparent);
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--board-fade)), transparent);
     animation: board-overflow-fade linear both;
@@ -962,4 +962,24 @@ html body .et-board-card {
 
 .et-icons-notice-x:hover {
   color: var(--text);
+}
+
+.et-board-more-links {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-2, 8px);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--board-ink, var(--text)) 6%, transparent);
+  color: color-mix(in srgb, var(--board-ink, var(--text)) 72%, transparent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.et-board-more-links:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--board-ink, var(--text)) 12%, transparent);
+  color: var(--board-ink, var(--text));
 }

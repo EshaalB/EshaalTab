@@ -110,12 +110,12 @@ const ControlDock = (() => {
     },
     {
       id: "homeBoards",
-      label: "Boards",
+      label: "Pinned boards",
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 7.5v8M12 7.5v4.5M16 7.5v6.5"/></svg>',
-      on: (s) => s.widgets?.pinnedBoards !== false,
+      on: (s) => s.widgets?.pinnedBoards === true,
       set: (s, v) => (s.widgets.pinnedBoards = v),
       noCard: true,
-      sub: () => "Opens your pinned boards",
+      sub: () => "Up to 2 boards, in the top bar",
     },
     {
       id: "notesTodos",
@@ -123,7 +123,7 @@ const ControlDock = (() => {
       icon: ICONS.todos,
       on: (s) => s.widgets?.notesTodos !== false,
       set: (s, v) => (s.widgets.notesTodos = v),
-      sub: () => "Unticked tasks from your notes",
+      sub: () => "From your Tasks list",
       body: todosBody,
     },
   ];
@@ -277,10 +277,11 @@ const ControlDock = (() => {
     return `<div class="et-dk-swatches">${(shadow ? Object.keys(shadowColors) : SWATCHES).map(dot).join("")}</div>`;
   }
 
-  function sliderRow(label, key, value, min, max, step = 5, unit = "%", desc = "") {
+  function sliderRow(label, key, value, min, max, step = 5, unit = "%", desc = "", resetTo = null) {
+    const reset = resetTo === null ? "" : `<button type="button" class="et-wp-reset" data-slider-reset="${resetTo}" aria-label="Reset ${escapeHtml(label.toLowerCase())} to ${resetTo}${unit}">Reset</button>`;
     return `
       <div class="st-slider-row" data-unit="${escapeHtml(unit)}">
-        <div class="se-label"><span>${escapeHtml(label)}</span> <span data-slider-label>${value}${unit}</span></div>
+        <div class="se-label${reset ? " et-wp-slider-head" : ""}"><span>${escapeHtml(label)}</span> <span class="et-wp-slider-tools"><span data-slider-label>${value}${unit}</span>${reset}</span></div>
         <input type="range" class="se-slider" data-slider="${key}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${escapeHtml(label)}" />
         ${desc ? `<p class="et-dk-row-desc et-slider-desc">${escapeHtml(desc)}</p>` : ""}
       </div>`;
@@ -312,7 +313,7 @@ const ControlDock = (() => {
     }
   };
 
-  const COLLAPSIBLE = ["clock-colour", "clock-date", "greeting", "weather", "tasks", "pinned", "search", "layouts", "colours", "looks", "share", "engines"];
+  const COLLAPSIBLE = ["clock-colour", "clock-date", "greeting", "weather", "tasks", "pinned", "search", "layouts", "colours", "looks", "engines"];
 
   const fold = (key, label, html, column = "style") => {
     const title = label === "More options" ? "Appearance" : label;
@@ -373,7 +374,7 @@ const ControlDock = (() => {
     const sizing = [
       id === "greetingWidget"
         ? sliderRow("Text size", "greetingScale", Math.round(sp.s * (S().greetingScale ?? 100)), 28, 450, 1)
-        : sliderRow(id === "clockWidget" ? "Whole clock size" : "Widget size", `position:${id}:s`, Math.round(sp.s * 100), 40, 200, 1),
+        : sliderRow(id === "clockWidget" ? "Whole clock size" : "Widget size", `position:${id}:s`, Math.round(sp.s * 100), 40, 200, 1, "%", "", 100),
       sp.w != null ? sliderRow("Width", `position:${id}:w`, Math.round(sp.w * 100), 10, 90, 1) : "",
     ].join("");
     const position = [
@@ -425,7 +426,7 @@ const ControlDock = (() => {
         opacityRow("clockWidget"),
       ].join("")),
       fold("placement-clockWidget", "Size & position", [
-        sp ? sliderRow("Size", "position:clockWidget:s", Math.round(sp.s * 100), 40, 200, 1) : "",
+        sp ? sliderRow("Size", "position:clockWidget:s", Math.round(sp.s * 100), 40, 200, 1, "%", "", 100) : "",
         sliderRow("Digit size", "clockScale", s.clockScale ?? 100, 60, 130),
         `<div class="et-settings-divider"></div>`,
         positionRows("clockWidget"),
@@ -436,7 +437,7 @@ const ControlDock = (() => {
   function dateBody(s) {
     const separate = s.dateWithClock === false;
     return [
-      row("Sit with the clock", check("dkDateInline", !separate), "Off lets you place the date anywhere on Home"),
+      row("Show with the clock", check("dkDateInline", !separate), "Off lets you place the date anywhere on Home"),
       fold("clock-date", "Appearance", [
         clockDateStyle(s),
         separate ? alignRow("homeDate") : "",
@@ -453,7 +454,7 @@ const ControlDock = (() => {
         { value: "c", label: "°C" },
         { value: "f", label: "°F" },
       ]),
-      row("Sit next to the date", check("dkWeatherInline", !separate), "Off lets you place the weather anywhere on Home"),
+      row("Show next to the date", check("dkWeatherInline", !separate), "Off lets you place the weather anywhere on Home"),
       fold("weather", "Appearance", [
         fontChips("weatherFont", s.weatherFont || "app"),
         chipRow("Layout", "weatherStyle", s.weatherStyle === "stacked" ? "stacked" : "inline", [
@@ -521,7 +522,7 @@ const ControlDock = (() => {
 
   function greetingBody(s) {
     return [
-      `<div class="et-dk-row"><label for="dkName">Your name</label><input type="text" id="dkName" class="st-input" maxlength="24" placeholder="Optional" value="${escapeHtml(s.displayName || "")}" /></div>`,
+      `<div class="et-dk-row"><label for="dkName">Your name</label><input type="text" id="dkName" class="st-input" maxlength="24" placeholder="Your first name" value="${escapeHtml(s.displayName || "")}" /></div>`,
       fold("greeting", "More options", [
         fontChips("greetingFont", s.greetingFont || "app"),
         widgetColourStyle("greeting", s),
@@ -534,8 +535,8 @@ const ControlDock = (() => {
   }
 
   const STRENGTH_HINTS = {
-    topbar: "0% puts the buttons straight on your background. Higher adds a soft plate behind them.",
-    panels: "100% is solid. Lower lets the page show through Settings, menus and dialogs.",
+    topbar: "Adds a soft background behind the top bar buttons.",
+    panels: "Lower lets your wallpaper show through Settings and menus.",
     search: "How solid the search bar is.",
     pins: "How solid the tiles behind your pinned icons are.",
     widgets: "How solid the card behind your tasks is.",
@@ -559,7 +560,7 @@ const ControlDock = (() => {
   ];
 
   const PER_OPTIONS = [
-    { value: "0", label: "All" },
+    { value: "0", label: "Fit" },
     { value: "2", label: "2" },
     { value: "3", label: "3" },
   ];
@@ -569,7 +570,7 @@ const ControlDock = (() => {
     return [
       chipRow("Layout", "pinsFlow", col ? "column" : "row", FLOW_OPTIONS),
       chipRow(col ? "Per column" : "Per row", "pinsPer", String(Number(s.pinsPer) || 0), PER_OPTIONS),
-      `<button class="st-action-btn primary" id="dkAddPin" type="button">Add a link</button>`,
+      `<button class="st-action-btn" id="dkAddPin" type="button">Add a link</button>`,
       fold("pinned", "More options", [
         chipRow("Tint icons with accent", "pinTint", ["on", "off"].includes(s.pinTint) ? s.pinTint : "auto", [
           { value: "auto", label: "Auto" },
@@ -594,7 +595,7 @@ const ControlDock = (() => {
         { value: "5", label: "5 tasks" },
         { value: "7", label: "7 tasks" },
       ]),
-      `<div class="et-dk-hint">Tasks come from checklists in Notes and stay in sync both ways.</div>`,
+      `<div class="et-dk-hint">Shows your Tasks list from Notes. Checkboxes in other notes stay in those notes.</div>`,
       fold("tasks", "More options", [
         fontChips("tasksFont", s.tasksFont || "app"),
         colourRow("Colour", "tasksColor", s.tasksColor, "Auto"),
@@ -629,8 +630,8 @@ const ControlDock = (() => {
     }
     const groups = [
       { label: "Time & tasks", ids: ["clock", "date", "weather", "greeting", "notesTodos"] },
-      { label: "Links & search", ids: ["navSearch", "pinned", "homeBoards"] },
-      { label: "Top bar shortcuts", ids: ["gmail", "workspace", "library", "focusTimer", "palette"] },
+      { label: "Links & search", ids: ["navSearch", "pinned"] },
+      { label: "Top bar shortcuts", ids: ["homeBoards", "gmail", "workspace", "library", "focusTimer", "palette"] },
     ];
     return `<div class="et-settings-widget-groups" aria-label="Home widgets">${groups.map((group) => `<section class="et-settings-widget-group"><h3>${group.label}</h3><div class="et-settings-widget-list">${group.ids.map(widgetById).filter(Boolean).map((w) => {
         const editable = !w.noCard && !!w.body && w.on(s);
@@ -747,20 +748,17 @@ const ControlDock = (() => {
             <button class="st-action-btn primary" id="dkPresetSave" type="button">Save</button>
           </div>
           <div class="et-dk-hint">Saves colours, wallpaper, layout and widgets in this browser.</div>
-          ${mine.length ? `<div class="et-dk-saved">${saved}</div>` : ""}`)}
-      ${fold("share", "Share and import", `
-          <div class="et-dk-btnpair">
-            <button class="st-action-btn" id="dkShareCurrent" type="button">Copy look code</button>
-            <button class="st-action-btn" id="dkImportFile" type="button">Load from file</button>
+          ${mine.length ? `<div class="et-dk-saved">${saved}</div>` : ""}
+          <div class="et-dk-save et-dk-import">
+            <input type="text" class="st-input" id="dkImportCode" placeholder="Paste a look code to use it" aria-label="Paste a look code" />
+            <button class="st-action-btn" id="dkImportApply" type="button">Apply</button>
           </div>
-          <div class="et-dk-save">
-            <input type="text" class="st-input" id="dkImportCode" placeholder="Paste a look code" aria-label="Paste a look code" />
-            <button class="st-action-btn primary" id="dkImportApply" type="button">Apply</button>
-          </div>`)}
-      ${document.body.classList.contains("view-home") ? `<div class="et-dk-group et-dk-footer">
-        <button class="st-action-btn" id="dkResetHome" type="button">Reset Home to default</button>
-        <div class="et-dk-hint">Resets the layout, widget styles and colours to the Centre default. Your links, boards and notes stay.</div>
-      </div>` : ""}`;
+          <button class="et-dk-link-inline" id="dkImportFile" type="button">Or load a look from a file</button>`)}
+      ${document.body.classList.contains("view-home") ? fold("reset-home", "Start over", `
+        <div class="et-dk-row et-dk-reset-row">
+          <span class="et-dk-reset-copy"><span>Reset Home</span><span class="et-dk-hint">Layout, widget styles and colours go back to the Centre default. Links, boards and notes stay.</span></span>
+          <button class="st-action-btn" id="dkResetHome" type="button">Reset</button>
+        </div>`) : ""}`;
   }
 
   const ACCENTS = ["#ffa1bd", "#0a356a", "#f8f1e2", "#3b82f6", "#14b8a6", "#22c55e", "#f59e0b", "#ef4444", "#ec4899"];
@@ -770,6 +768,7 @@ const ControlDock = (() => {
     const mode = ["light", "dark", "system"].includes(s.mode) ? s.mode : "system";
     return `<div class="et-settings-appearance">
       ${fold("mode-accent", "Colour mode and accent", `${modeRow(mode)}
+        ${["image", "video"].includes(s.backgroundType) && (s.wpPalette || []).length > 1 ? `<div class="et-dk-stack"><span class="et-dk-stack-label">From your wallpaper</span><div class="et-dk-accents">${s.wpPalette.map((hex) => `<button type="button" class="et-dk-accent${s.accentOverride?.toLowerCase() === hex.toLowerCase() ? " is-on" : ""}" data-accent="${hex.toLowerCase()}" style="background:${hex}" aria-label="Wallpaper colour ${hex}"></button>`).join("")}</div></div>` : ""}
         <div class="et-dk-stack"><span class="et-dk-stack-label">Accent</span><div class="et-dk-accents">${ACCENTS.map((hex) => `<button type="button" class="et-dk-accent${s.accentOverride?.toLowerCase() === hex ? " is-on" : ""}" data-accent="${hex}" style="background:${hex}" aria-label="Accent ${hex}"></button>`).join("")}</div></div>
         ${s.accentGradient ? `<div class="et-dk-stack"><span class="et-dk-stack-label">Secondary accent</span><div class="et-dk-accents">${ACCENTS.map((hex) => `<button type="button" class="et-dk-accent${String(s.accent2 || "").toLowerCase() === hex ? " is-on" : ""}" data-accent2="${hex}" style="background:${hex}" aria-label="Secondary accent ${hex}"></button>`).join("")}</div></div>` : ""}`)}
       ${fold("background-kind", "Background", row("Use a wallpaper", check("dkWallpaperOn", ["image", "video"].includes(s.backgroundType)), "Show a photo or video behind Home instead of a solid colour") + (["image", "video"].includes(s.backgroundType) ? `<button type="button" class="et-dk-link" data-settings-go="wallpaper">Choose wallpaper, blur and dimming${ICONS.chevron}</button>` : '<p class="et-dk-hint">Off shows a solid colour from your accent. Turn it on to pick a wallpaper.</p>'))}
@@ -839,7 +838,7 @@ const ControlDock = (() => {
     const s = S();
     const keys = ["topbar", "panels"];
     return `<div class="et-settings-columns">
-      <div>${fold("surface-controls", "Background opacity", keys.map((key) => strengthRow(key, key === "topbar" ? "Top bar plates" : "Settings and menus")).join(""))}</div>
+      <div>${fold("surface-controls", "Background opacity", keys.map((key) => strengthRow(key, key === "topbar" ? "Top bar background" : "Settings and menus")).join(""))}</div>
       <div>
       ${fold("performance", "Motion & effects", row("Reduce animation and effects", check("dkPerformanceMode", !!s.performanceMode), "Smoother on older laptops and Chromebooks. Video wallpapers pause"))}
       ${fold("settings-placement", "Settings panel", `${chipRow("Side", "settingsSide", s.settingsSide === "left" ? "left" : "right", [{ value: "left", label: "Left" }, { value: "right", label: "Right" }])}`)}
@@ -1129,6 +1128,7 @@ const ControlDock = (() => {
     if (on) {
       const last = s.lastWallpaper;
       const pick = last && ["image", "video"].includes(last.type) && last.value ? last : { type: "image", value: sh.packagedWallpapers()[0]?.value };
+      if (pick !== last) Object.assign(s, { wallpaperFit: "cover", wallpaperZoom: 100, wallpaperPosX: 50, wallpaperPosY: 50 });
       if (pick.value) await sh.applyWallpaper(pick.type, pick.value);
     } else {
       if (["image", "video"].includes(s.backgroundType)) s.lastWallpaper = { type: s.backgroundType, value: s.backgroundValue };
@@ -1141,6 +1141,7 @@ const ControlDock = (() => {
 
   function setPinLayout(key, value) {
     const s = S();
+    const before = document.getElementById("homePinned")?.getBoundingClientRect();
     if (key === "flow") s.pinsColumns = value === "column" ? 1 : 0;
     else if (key === "per") s.pinsPer = [2, 3].includes(Number(value)) ? Number(value) : 0;
     else if (key === "titles") s.pinTitles = value === "show" ? "show" : "hide";
@@ -1149,6 +1150,7 @@ const ControlDock = (() => {
     WidgetsRenderer.applyWidgetVisibility();
     HomeGrid.apply();
     HomeGrid.onWidgetsChanged?.();
+    HomeGrid.keepTop?.("homePinned", before);
     refresh();
   }
 
@@ -1169,6 +1171,15 @@ const ControlDock = (() => {
   }
 
   function handleWidgetsClick(e) {
+    const sliderReset = e.target.closest("[data-slider-reset]");
+    if (sliderReset) {
+      const input = sliderReset.closest(".st-slider-row")?.querySelector("input[type=range]");
+      if (!input) return;
+      input.value = sliderReset.dataset.sliderReset;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     if (e.target.closest(".cs-wrap, .et-select, input, select")) return;
     const widgetPreset = e.target.closest("[data-widget-gradient]");
     if (widgetPreset) {
@@ -1545,10 +1556,6 @@ const ControlDock = (() => {
       return;
     }
 
-    if (e.target.closest("#dkShareCurrent")) {
-      await mod.exportPresetCode();
-      return;
-    }
     if (e.target.closest("#dkImportApply")) {
       const val = ($("dkImportCode")?.value || "").trim();
       if (!val) {
@@ -1746,6 +1753,8 @@ const ControlDock = (() => {
     if (!dock) return;
     dock.classList.add("is-collapsed");
     const arranging = document.body.classList.contains("grid-arranging");
+    const tidyBtn = $("dockTidyBtn");
+    if (tidyBtn) tidyBtn.hidden = !arranging;
     if (btn && btn.dataset.state !== String(arranging)) {
       btn.dataset.state = String(arranging);
       btn.classList.add("has-label");
@@ -1778,6 +1787,9 @@ const ControlDock = (() => {
   function stopArranging() {
     const s = S();
     s.layoutLocked = true;
+    try {
+      sessionStorage.removeItem("et-arranging");
+    } catch {}
     StorageManager.saveSettings();
     HomeGrid.setEditing(false);
     applyCollapsed();
@@ -1790,6 +1802,10 @@ const ControlDock = (() => {
     bound = true;
 
     applyCollapsed();
+
+    $("dockTidyBtn")?.addEventListener("click", () => {
+      ToastSystem.info(HomeGrid.tidyLayout() ? "Layout tidied. Ctrl+Z to undo." : "Already tidy");
+    });
 
     $("dockCollapseBtn")?.addEventListener("click", () => {
       if (document.body.classList.contains("grid-arranging")) stopArranging();

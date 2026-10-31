@@ -213,7 +213,7 @@ const StorageManager = (() => {
     collapsedSettingsAccordions: {},
 
     expandedSettingsAccordions: {},
-    settingsLayoutVersion: 16,
+    settingsLayoutVersion: 18,
     settingsScrollPositions: {},
     layoutLocked: true,
     customPresets: [],
@@ -239,6 +239,7 @@ const StorageManager = (() => {
 
       notesTodos: false,
       greeting: true,
+      pinnedBoards: false,
     },
     activeTab: "home",
     displayName: "",
@@ -298,6 +299,7 @@ const StorageManager = (() => {
     wallpaperBlurAmount: 40,
     wallpaperVignette: false,
     wallpaperVignetteAmount: 45,
+    wallpaperVivid: 0,
 
     remoteFavicons: true,
 
@@ -456,6 +458,17 @@ const StorageManager = (() => {
   const INBOX_QUEUE_KEY = "inboxQueue";
 
   const UPDATE_PENDING_KEY = "updatePending";
+
+  async function queuedWork() {
+    if (!isExtValid()) return {};
+    try {
+      const bag = await EXT.storage.local.get([INBOX_QUEUE_KEY, "clipQueue", POPUP_QUEUE_KEY]);
+      const has = (k) => Array.isArray(bag[k]) && bag[k].length > 0;
+      return { inbox: has(INBOX_QUEUE_KEY), clip: has("clipQueue"), popup: has(POPUP_QUEUE_KEY) };
+    } catch {
+      return { inbox: true, clip: true, popup: true };
+    }
+  }
 
   async function drainPopupQueue() {
     if (!isExtValid()) return 0;
@@ -1058,10 +1071,20 @@ const StorageManager = (() => {
 
       if (!CORNER_RADII.includes(loadedSettings.cornerRadius))
         loadedSettings.cornerRadius = CORNER_STYLES[0].value;
+      movedFonts(loadedSettings);
       if (!APP_FONT_VALUES.includes(loadedSettings.fontFamily))
         loadedSettings.fontFamily = APP_FONTS[0].value;
       loadedSettings.clockFont = clockFont(loadedSettings.clockFont).value;
 
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 18) {
+        loadedSettings.widgets = { ...(loadedSettings.widgets || {}) };
+        loadedSettings.widgets.pinnedBoards = loadedSettings.widgets.pinnedBoards !== false;
+      }
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 17) {
+        loadedSettings.wallpaperPosX = 50;
+        loadedSettings.wallpaperPosY = 50;
+        if ((loadedSettings.wallpaperFit || "cover") === "cover" && (Number(loadedSettings.wallpaperZoom) || 100) < 100) loadedSettings.wallpaperZoom = 100;
+      }
       if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 16) {
         ["greeting", "weather"].forEach((part) => {
           if ((!loadedSettings[`${part}Fill`] || loadedSettings[`${part}Fill`] === "solid") && !loadedSettings[`${part}Color`]) loadedSettings[`${part}Fill`] = "clock";
@@ -1185,7 +1208,7 @@ const StorageManager = (() => {
         ...packagedWallpaperDefaults,
         interfaceOpacity,
         surfaceOpacity,
-        settingsLayoutVersion: 16,
+        settingsLayoutVersion: 18,
         clockPosition:
           normalizeClockPosition(loadedSettings.clockPosition) ??
           DEFAULT_SETTINGS.clockPosition,
@@ -1563,9 +1586,21 @@ const StorageManager = (() => {
       v.startsWith("data:image/") ||
       v.startsWith("data:video/"));
 
+  function movedFonts(o) {
+    if (!o || typeof o !== "object") return o;
+    const app = { inter: "legible", "sans-serif": "helvetica", slab: "typewriter" };
+    const clock = { inter: "lexend", slab: "typewriter" };
+    if (app[o.fontFamily]) o.fontFamily = app[o.fontFamily];
+    ["clockFont", "greetingFont", "weatherFont", "tasksFont"].forEach((k) => {
+      if (clock[o[k]]) o[k] = clock[o[k]];
+    });
+    return o;
+  }
+
   function sanitizeSettings(raw) {
     const base = deepClone(DEFAULT_SETTINGS);
     if (!raw || typeof raw !== "object") return base;
+    raw = movedFonts({ ...raw });
     const handled = new Set();
     const out = new Proxy(base, {
       set(t, k, v) {
@@ -1664,8 +1699,8 @@ const StorageManager = (() => {
         ? raw.wallpaperFit
         : undefined,
     );
-    pick("wallpaperPosX", num(raw.wallpaperPosX, -300, 300));
-    pick("wallpaperPosY", num(raw.wallpaperPosY, -300, 300));
+    pick("wallpaperPosX", num(raw.wallpaperPosX, -250, 350));
+    pick("wallpaperPosY", num(raw.wallpaperPosY, -250, 350));
     pick(
       "wallpaperMuted",
       typeof raw.wallpaperMuted === "boolean" ? raw.wallpaperMuted : undefined,
@@ -1992,6 +2027,10 @@ const StorageManager = (() => {
           }
         : undefined,
     );
+    pick(
+      "wpPalette",
+      Array.isArray(raw.wpPalette) ? raw.wpPalette.filter((c) => HEX.test(c || "")).slice(0, 5) : undefined,
+    );
     pick("lastSavedBoardId", str(raw.lastSavedBoardId, 120));
 
     pick(
@@ -2166,6 +2205,7 @@ const StorageManager = (() => {
     drainInboxQueue,
     drainClipQueue,
     drainPopupQueue,
+    queuedWork,
     INBOX_QUEUE_KEY,
     UPDATE_PENDING_KEY,
     flushSync,

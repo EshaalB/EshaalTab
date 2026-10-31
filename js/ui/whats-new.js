@@ -11,17 +11,56 @@
   const SEEN_KEY = "et_seen_version";
 
   const CHANGELOG = {
-    "2.0.354": [
-      "Restoring a backup now brings back your exact Home arrangement and your wallpaper, including uploaded ones. Backups you made earlier restore correctly too.",
-      "Saved looks keep their wallpaper and apply it again.",
-      "Website icons no longer get stuck on a plain globe after you open a tab while offline.",
-      "Wallpapers are fitted to your screen: just as sharp, and lighter on memory.",
-      "Tasks on Home grow downwards instead of pushing the heading up, and the full task list is tidier.",
-      "Links in Notes open with a plain click, and accent colours in Notes stay readable in light and dark mode.",
-      "Calmer weather with a regular-weight temperature. Right-click it to change city.",
-      "Clearer tinted pin icons, a simpler search engine list, and tidier board headers.",
-      "Firefox: website icons and weather now ask first, using Firefox's own permission prompt.",
-    ],
+    "2.0.384": {
+      top: [
+        "Search finds links even with typos, and learns your favourites",
+        "Accent colours picked straight from your wallpaper",
+        "Pin up to 2 boards to the top bar",
+      ],
+      more: [
+        "Suggested links when you open search, based on your habits",
+        "Saving a page picks the right board for you and warns about duplicates",
+        "Arrow keys move between pinned links and board tiles",
+        "Undo a deleted note, and press Ctrl+Z to undo from any toast",
+        "A Tidy button in arrange mode fixes overlapping widgets",
+        "Smoother, faster notes editing",
+        "Fresh, easier-to-read fonts",
+        "Calmer pinned links with a Chrome-style hover",
+        "Notes export cleanly to text, Markdown and web pages",
+        "Drag an image or video onto the wallpaper card",
+        "Vivid colours option for wallpapers",
+        "Quicker switching between Home, Boards and Notes",
+        "Fewer tooltips getting in the way",
+      ],
+    },
+    "2.0.355": {
+      top: [
+        "Widgets stay exactly where you put them",
+        "Upload any image or video, optimised for you",
+        "Wallpaper zoom and position move freely",
+      ],
+      more: [
+        "Checklists in your notes stay in those notes",
+        "A new Engraved text style",
+        "Reset buttons next to the wallpaper sliders",
+        "Clearer delete buttons and a simpler Presets page",
+      ],
+    },
+    "2.0.354": {
+      top: [
+        "Backups restore your layout and wallpaper",
+        "Sharper wallpapers that use less memory",
+        "Website icons recover after being offline",
+      ],
+      more: [
+        "Saved looks keep their wallpaper",
+        "Tasks on Home grow downwards",
+        "Links in Notes open with one click",
+        "Calmer weather; right-click it to change city",
+        "Clearer pin icons and a simpler search engine list",
+        "Firefox asks before loading icons or weather",
+      ],
+    },
     "2.0.345": [
       "A calmer look: Settings, menus and dialogs use a soft charcoal in dark mode and a warm cream in light mode, with lighter text and fewer boxes.",
       "Settings is easier to read: clear sections, a short description under each option, and it remembers the page and sections you left open.",
@@ -277,7 +316,7 @@
     window.addEventListener("focus", check, { passive: true });
   }
 
-  function showNotes(version, lines) {
+  function showNotes(version, lines, more = []) {
     const overlay = document.createElement("div");
     overlay.className = "dialog-overlay";
     overlay.setAttribute("role", "dialog");
@@ -289,7 +328,7 @@
 
     const title = document.createElement("h3");
     title.className = "dialog-modal-title";
-    title.textContent = "What's new in " + version;
+    title.textContent = "What's new";
     card.appendChild(title);
 
     const list = document.createElement("ul");
@@ -300,6 +339,22 @@
       list.appendChild(li);
     }
     card.appendChild(list);
+
+    if (more.length) {
+      const details = document.createElement("details");
+      details.className = "whats-new-more";
+      const summary = document.createElement("summary");
+      summary.textContent = `${more.length} more improvement${more.length === 1 ? "" : "s"}`;
+      const extra = document.createElement("ul");
+      extra.className = "whats-new-list is-quiet";
+      for (const line of more) {
+        const li = document.createElement("li");
+        li.textContent = line;
+        extra.appendChild(li);
+      }
+      details.append(summary, extra);
+      card.appendChild(details);
+    }
 
     const actions = document.createElement("div");
     actions.className = "dialog-modal-actions";
@@ -351,13 +406,20 @@
       }
       return 0;
     };
-    const latest = Object.keys(CHANGELOG)
+    const versions = Object.keys(CHANGELOG)
       .filter((v) => cmp(v, seen) > 0 && cmp(v, version) <= 0)
       .sort(cmp)
-      .pop();
-    const lines = latest && CHANGELOG[latest];
-    if (!lines || !lines.length) return;
-    showNotes(version, lines);
+      .reverse();
+    if (!versions.length) return;
+    const split = (entry) => (Array.isArray(entry) ? { top: entry.slice(0, 3), more: entry.slice(3) } : { top: entry.top || [], more: entry.more || [] });
+    const newest = split(CHANGELOG[versions[0]]);
+    const more = [...newest.more];
+    versions.slice(1).forEach((v) => {
+      const e = split(CHANGELOG[v]);
+      more.push(...e.top, ...e.more);
+    });
+    if (!newest.top.length) return;
+    showNotes(version, newest.top.slice(0, 3), [...new Set(more)]);
   }
 
   watchForUpdate();

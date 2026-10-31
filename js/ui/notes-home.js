@@ -129,6 +129,7 @@ const NotesRenderer = (() => {
     const area = $("notesArea");
     if (!area) return;
     setSafeHTML(area, NoteHTML.toEditor(stored));
+    repairHeadings(area);
     linkify(area);
     refreshEmpty();
   }
@@ -237,8 +238,31 @@ const NotesRenderer = (() => {
     if (!area) return;
     area.focus();
     try {
+      const sel = getSelection();
+      const fromHeading = /^insert(Un)?orderedList$/.test(command) && selectionElement()?.closest("h1, h2, h3");
+      let chars = -1;
+      if (fromHeading && sel.isCollapsed) {
+        const r = document.createRange();
+        r.setStart(fromHeading, 0);
+        r.setEnd(sel.focusNode, sel.focusOffset);
+        chars = r.toString().length;
+      }
+      if (fromHeading) document.execCommand("formatBlock", false, "<div>");
       document.execCommand(command, false, value);
+      const li = chars >= 0 && selectionElement()?.closest("li");
+      if (li) {
+        const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const n = walker.currentNode;
+          if (chars <= n.length) {
+            sel.collapse(n, chars);
+            break;
+          }
+          chars -= n.length;
+        }
+      }
     } catch {}
+    repairHeadings(area);
     commitEdit();
   }
 
@@ -653,10 +677,114 @@ const NotesRenderer = (() => {
     });
   }
 
+  function selectedLines(area) {
+    const sel = getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed) return [];
+    const range = sel.getRangeAt(0);
+    return [...area.querySelectorAll("li, p, div, h1, h2, h3, blockquote")].filter((el) => {
+      if (!range.intersectsNode(el)) return false;
+      if (el.tagName === "LI") return true;
+      if (el.closest("li")) return false;
+      return !el.querySelector("li, p, div, h1, h2, h3, blockquote");
+    });
+  }
+
+  function splitListAround(list, items) {
+    const all = [...list.children].filter((c) => c.tagName === "LI");
+    const first = all.indexOf(items[0]);
+    const last = all.indexOf(items[items.length - 1]);
+    const make = (lis) => {
+      const l = document.createElement(list.tagName.toLowerCase());
+      if (list.className) l.className = list.className;
+      l.append(...lis);
+      return l;
+    };
+    const before = all.slice(0, first);
+    const middle = all.slice(first, last + 1);
+    const after = all.slice(last + 1);
+    const mid = make(middle);
+    const parts = [before.length ? make(before) : null, mid, after.length ? make(after) : null].filter(Boolean);
+    list.replaceWith(...parts);
+    return mid;
+  }
+
+  function mergeChecklists(area) {
+    area.querySelectorAll("ul.et-note-checklist").forEach((ul) => {
+      let next = ul.nextElementSibling;
+      while (next && next.matches("ul.et-note-checklist")) {
+        ul.append(...next.children);
+        next.remove();
+        next = ul.nextElementSibling;
+      }
+    });
+  }
+
+  function convertLinesToChecklist(area, lines) {
+    const off = lines.every((el) => el.tagName === "LI" && el.closest("ul.et-note-checklist"));
+    const lists = new Map();
+    const loose = [];
+    lines.forEach((el) => {
+      if (el.tagName === "LI") {
+        const list = el.parentElement;
+        if (!lists.has(list)) lists.set(list, []);
+        lists.get(list).push(el);
+      } else loose.push(el);
+    });
+    lists.forEach((items, list) => {
+      const mid = splitListAround(list, items);
+      if (off) {
+        clearChecklist(mid);
+        return;
+      }
+      let target = mid;
+      if (mid.tagName === "OL") {
+        target = document.createElement("ul");
+        target.append(...mid.children);
+        mid.replaceWith(target);
+      }
+      target.classList.add("et-note-checklist");
+      target.querySelectorAll(":scope > li").forEach((li) => {
+        if (!li.hasAttribute("data-checked")) li.setAttribute("data-checked", "false");
+      });
+    });
+    if (!off)
+      loose.forEach((el) => {
+        if (!el.textContent.trim() && !el.querySelector("img")) return;
+        const ul = document.createElement("ul");
+        ul.className = "et-note-checklist";
+        const li = document.createElement("li");
+        li.setAttribute("data-checked", "false");
+        li.append(...el.childNodes);
+        ul.append(li);
+        el.replaceWith(ul);
+      });
+    mergeChecklists(area);
+  }
+
   function toggleChecklist() {
     const area = $("notesArea");
     if (!area) return;
     area.focus();
+    const lines = selectedLines(area);
+    if (lines.length > 1) {
+      const tail = lines[lines.length - 1];
+      const marker = document.createTextNode("");
+      tail.append(marker);
+      convertLinesToChecklist(area, lines);
+      if (marker.isConnected) {
+        const r = document.createRange();
+        r.setStartAfter(marker);
+        r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        marker.remove();
+      }
+      stripExecStyles();
+      commitEdit();
+      updateToolbarState();
+      return;
+    }
     const list = currentList("ul");
 
     if (list && list.classList.contains("et-note-checklist")) {
@@ -666,11 +794,15 @@ const NotesRenderer = (() => {
       return;
     }
 
-    if (!list) {
-      const numbered = currentList("ol");
-      if (numbered) exec("insertOrderedList");
-      exec("insertUnorderedList");
+    const numbered = !list && currentList("ol");
+    if (numbered) {
+      convertLinesToChecklist(area, [...numbered.querySelectorAll(":scope > li")]);
+      stripExecStyles();
+      commitEdit();
+      updateToolbarState();
+      return;
     }
+    if (!list) exec("insertUnorderedList");
     const made = currentList("ul");
     if (!made) return;
     made.classList.add("et-note-checklist");
@@ -719,44 +851,83 @@ const NotesRenderer = (() => {
     });
   }
 
+  function repairHeadings(root) {
+    if (!root) return;
+    const sel = getSelection();
+    const caret = sel?.rangeCount && root.contains(sel.focusNode) ? [sel.focusNode, sel.focusOffset] : null;
+    root.querySelectorAll("h1, h2, h3").forEach((h) => {
+      if (!h.isConnected) return;
+      if (h.querySelector("h1, h2, h3, ul, ol, li, p, div")) h.replaceWith(...h.childNodes);
+    });
+    root.querySelectorAll("p").forEach((p) => {
+      if (p.querySelector("ul, ol, h1, h2, h3")) p.replaceWith(...p.childNodes);
+    });
+    root.querySelectorAll('span[style*="font-family: inherit"]').forEach((span) => {
+      span.style.removeProperty("font-family");
+      if (/rgba?\(0, 0, 0, 0\.88\)|rgba?\(241, 245, 249/.test(span.style.color)) span.style.removeProperty("color");
+      if (!span.getAttribute("style")?.trim()) span.replaceWith(...span.childNodes);
+    });
+    root.querySelectorAll("ul.et-note-checklist ul:not(.et-note-checklist)").forEach((ul) => {
+      ul.classList.add("et-note-checklist");
+      ul.querySelectorAll(":scope > li:not([data-checked])").forEach((li) => li.setAttribute("data-checked", "false"));
+    });
+    if (caret && caret[0].isConnected && (sel.focusNode !== caret[0] || sel.focusOffset !== caret[1])) {
+      try {
+        sel.collapse(caret[0], caret[1]);
+      } catch {}
+    }
+  }
+
   function toggleHeading() {
-    const block = currentBlock();
-    exec("formatBlock", /^H[123]$/.test(block?.tagName || "") ? "<p>" : "<h3>");
+    const area = $("notesArea");
+    const node = window.getSelection()?.anchorNode;
+    const el = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    if (!area || !el || !area.contains(el)) return;
+    const heading = el.closest("h1, h2, h3");
+    if (heading && area.contains(heading)) {
+      exec("formatBlock", "<p>");
+      repairHeadings(area);
+      return;
+    }
+    const li = el.closest("li");
+    if (li && area.contains(li)) {
+      const list = li.closest("ul, ol");
+      exec(list?.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
+    }
+    exec("formatBlock", "<h3>");
+    repairHeadings(area);
   }
 
   function deleteNote(id) {
     const note = NotesManager.list().find((n) => n.id === id);
     if (!note) return;
 
-    if (NotesManager.list().length < 2) {
-      ToastSystem.info("This is your only note. Add another note before deleting it.");
+    const regular = NotesManager.list().filter((n) => !n.tasks);
+    if (NotesManager.list().length < 2 || (!note.tasks && regular.length < 2)) {
+      ToastSystem.info("You need at least one note. Add another note before deleting this one.");
       return;
     }
 
-    const doDelete = () => {
-      const wasActive = id === NotesManager.getActiveId();
-      if (wasActive) commitSessionToHistory();
-      if (!NotesManager.remove(id)) return;
+    const wasActive = id === NotesManager.getActiveId();
+    if (wasActive) commitCurrent();
+    const index = NotesManager.list().findIndex((n) => n.id === id);
+    const removed = NotesManager.remove(id);
+    if (!removed) return;
+    const showActive = () => {
       const area = $("notesArea");
-      if (wasActive && area) {
+      if (area) {
         writeEditor(NotesManager.get());
         updateStats(NotesManager.get());
         markSaved(true);
         sessionStart = null;
       }
       renderTabs();
-      ToastSystem.info("Note deleted");
+      HomeRenderer.renderTodos();
     };
-
-    showCustomModal(
-      "Delete note?",
-      `<p class="dialog-message">“${escapeHtml(NotesManager.titleOf(note))}” will be deleted. This cannot be undone.</p>`,
-      () => {
-        doDelete();
-        return true;
-      },
-      "Delete",
-    );
+    showActive();
+    ToastSystem.action(`“${NotesManager.titleOf(removed)}” deleted`, "Undo", () => {
+      if (NotesManager.restore(removed, index)) showActive();
+    });
   }
 
   function createNote() {
@@ -1447,7 +1618,7 @@ const NotesRenderer = (() => {
     renderHead();
 
     if (sideMode === "notes") {
-      const notes = [...NotesManager.list()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const notes = [...NotesManager.list()].filter((n) => !n.tasks || n.id === NotesManager.getActiveId()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       const activeId = NotesManager.getActiveId();
       list.setAttribute("aria-label", "Notes");
       setSafeHTML(
@@ -1738,6 +1909,12 @@ const NotesRenderer = (() => {
 
       let editTimer = null;
       area.addEventListener("input", (e) => {
+        if (e.inputType === "insertParagraph") {
+          const node = getSelection()?.anchorNode;
+          const li = (node?.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest?.("li[data-checked]");
+          if (li && area.contains(li) && !li.textContent.trim()) li.setAttribute("data-checked", "false");
+        }
+        if (e.inputType.startsWith("delete")) repairHeadings(area);
         if (e.inputType === "insertText" && /\s/.test(e.data || "") || e.inputType === "insertParagraph") linkify(area, true);
         dirty = true;
         lastEditAt = Date.now();
@@ -1763,10 +1940,6 @@ const NotesRenderer = (() => {
         openNoteLink(a);
       });
 
-      area.addEventListener("mouseover", (e) => {
-        const a = e.target.closest("a[href]");
-        if (a && !a.title) a.title = `Open ${a.hostname || "link"}`;
-      });
 
 
       area.addEventListener("blur", () => {
@@ -2061,7 +2234,8 @@ const HomeRenderer = (() => {
   }
 
   function collectTodos() {
-    const notes = [...NotesManager.list()].sort(
+    const tasksId = NotesManager.list().find((n) => n.tasks)?.id || "-";
+    const notes = [...NotesManager.list()].filter((n) => !tasksId || n.id === tasksId).sort(
       (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
     );
     const items = [];
@@ -2193,11 +2367,6 @@ const HomeRenderer = (() => {
       const open = document.createElement("button");
       open.type = "button";
       open.className = "et-home-todo-open";
-      open.title = due && item.due
-        ? `From "${item.noteTitle}": due ${due.label} (click to open)`
-        : due
-        ? `From "${item.noteTitle}": read "${due.matched}" as ${due.label} (click to open)`
-        : `From "${item.noteTitle}" (click to open)`;
       setSafeHTML(
         open,
         `
@@ -2474,8 +2643,14 @@ const HomeRenderer = (() => {
           return false;
         }
 
-        const boardId = boards[0]?.id;
-        const bm = BookmarkManager.add(boardId, title || url, url, []);
+        const existing = BoardGuess.findUrl(BoardManager.getAll(), /^https?:\/\//i.test(url) ? url : `https://${url}`);
+        if (existing?.bm.pinnedToHome) {
+          markInvalid(urlEl, true);
+          showModalError("That link is already pinned.");
+          return false;
+        }
+        const boardId = existing?.board.id || boards[0]?.id;
+        const bm = existing?.bm || BookmarkManager.add(boardId, title || url, url, []);
         if (!bm) {
           markInvalid(urlEl, true);
           showModalError("That does not look like a valid link.");
@@ -2502,8 +2677,7 @@ const HomeRenderer = (() => {
     if (!wrap) return;
     const settings = StorageManager.getSettings();
     const linksOn = !settings.hidePinnedOnHome;
-    const boardsOn = typeof PinnedBoards !== "undefined" && PinnedBoards.enabled();
-    if (!linksOn && !boardsOn) {
+    if (!linksOn) {
       wrap.style.display = "none";
       return;
     }
@@ -2577,7 +2751,6 @@ const HomeRenderer = (() => {
         try { pinName = new URL(bm.url).hostname.replace(/^www\./, ""); } catch { pinName = bm.url; }
       }
       a.setAttribute("aria-label", pinName);
-      a.setAttribute("data-tooltip", pinName);
       setSafeHTML(
         a,
         `
@@ -2593,10 +2766,9 @@ const HomeRenderer = (() => {
       menuBtn.type = "button";
       menuBtn.className = "dock-pin-menu-btn";
       menuBtn.setAttribute("aria-label", `Options for ${bm.title}`);
-      menuBtn.setAttribute("data-tooltip", "Options");
       setSafeHTML(
         menuBtn,
-        `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`,
+        `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>`,
       );
 
       const showMenu = (e) => {
@@ -2624,29 +2796,9 @@ const HomeRenderer = (() => {
       frag.appendChild(cell);
     });
 
-    const appendBoardsButton = () => {
-      if (typeof PinnedBoards === "undefined" || !PinnedBoards.enabled()) return;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "pinnedBoardsBtn";
-      btn.className = "dock-pin dock-pin-boards";
-      btn.dataset.popoverTrigger = "pinned-boards";
-      btn.setAttribute("aria-label", "Pinned boards");
-      btn.setAttribute("aria-haspopup", "dialog");
-      btn.setAttribute("aria-controls", "pinnedBoardsPanel");
-      btn.setAttribute("aria-expanded", String(PinnedBoards.isOpen()));
-      btn.setAttribute("data-tooltip", "Pinned boards");
-      setSafeHTML(
-        btn,
-        `<span class="dock-pin-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 7.5v8"/><path d="M12 7.5v4.5"/><path d="M16 7.5v6.5"/></svg></span>`,
-      );
-      btn.addEventListener("click", (e) => PinnedBoards.toggle(e.detail === 0));
-      frag.appendChild(btn);
-    };
-
     if (!linksOn || pinned.length >= BookmarkManager.PIN_LIMIT) {
-      appendBoardsButton();
       wrap.replaceChildren(frag);
+      balancePins();
       return;
     }
 
@@ -2654,7 +2806,6 @@ const HomeRenderer = (() => {
     add.type = "button";
     add.className = "dock-pin dock-pin-add";
     add.setAttribute("aria-label", "Add a link and pin it to Home");
-    add.setAttribute("data-tooltip", pinned.length ? "Add pin" : "Pin a link");
     setSafeHTML(
       add,
       `
@@ -2664,9 +2815,33 @@ const HomeRenderer = (() => {
     `,
     );
     add.addEventListener("click", showAddPinModal);
-    appendBoardsButton();
     frag.appendChild(add);
     wrap.replaceChildren(frag);
+    balancePins();
   }
+
+  let balanceQueued = 0;
+  function balancePins() {
+    if (balanceQueued) return;
+    balanceQueued = requestAnimationFrame(() => {
+      balanceQueued = 0;
+      const wrap = $("homePinned");
+      if (!wrap || wrap.dataset.display !== "flex") return wrap?.style.removeProperty("max-width");
+      wrap.style.removeProperty("max-width");
+      const items = [...wrap.children].filter((c) => c.offsetWidth);
+      if (items.length < 3) return;
+      const top0 = items[0].offsetTop;
+      const perRow = items.filter((c) => Math.abs(c.offsetTop - top0) < 2).length;
+      if (perRow >= items.length) return;
+      const rows = Math.ceil(items.length / perRow);
+      const per = Math.ceil(items.length / rows);
+      if (per >= perRow) return;
+      const gap = parseFloat(getComputedStyle(wrap).columnGap) || 0;
+      const step = items[1].offsetLeft - items[0].offsetLeft || items[0].offsetWidth + gap;
+      wrap.style.setProperty("max-width", `${Math.ceil(step * per - gap + 1)}px`, "important");
+    });
+  }
+  window.addEventListener("resize", () => balancePins(), { passive: true });
+
   return { init, render, renderPinned, renderTodos, openTodoModal, showAddPinModal, collectTodos, completeTodo };
 })();

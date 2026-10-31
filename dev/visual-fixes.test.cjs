@@ -38,7 +38,8 @@ const server = http.createServer((req, res) => {
       s.widgets.clock = true; s.widgets.date = true; s.widgets.weather = true; s.widgets.notesTodos = true;
       s.use12h = true; s.clockFill = 'gradient'; s.clockGradient = { from: '#ff0000', to: '#0000ff', angle: 90 };
       s.dateWithClock = true; s.weatherWithDate = true;
-      NotesManager.setImmediate('<ul class="et-note-checklist"><li>Review the design tomorrow</li><li>Finish today’s work</li></ul>');
+      NotesManager.addChecklistItem('Review the design tomorrow', NotesManager.tasksNoteId());
+      NotesManager.addChecklistItem('Finish today’s work', NotesManager.tasksNoteId());
       HomeRenderer.render(); WidgetsRenderer.applyWidgetVisibility();
       document.getElementById('weatherWidget').innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg><span>24°</span>';
       SettingsRenderer.openSideSheet('style');

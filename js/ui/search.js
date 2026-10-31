@@ -425,6 +425,11 @@ const SearchRenderer = (() => {
       return;
     }
 
+    if (!trimmed && LinkUsage.suggest(1).length) {
+      renderMixed("", ++searchToken);
+      return;
+    }
+
     if (!trimmed) {
       setSafeHTML(
         resultsContainer,
@@ -532,15 +537,30 @@ const SearchRenderer = (() => {
     return `${start > 0 ? "…" : ""}${before}<strong>${match}</strong>${after}${end < text.length ? "…" : ""}`;
   }
 
-  async function renderMixed(trimmed, token, scope = "all") {
+  const itemKey = (el) => el.dataset.url || el.dataset.noteId || el.dataset.boardId || el.dataset.act || "";
+
+  const noteTexts = new Map();
+  function noteText(n) {
+    const hit = noteTexts.get(n.id);
+    if (hit && hit.at === n.updatedAt && hit.src === n.text) return hit.text;
+    const text = NoteHTML.toText(n.text || "");
+    noteTexts.set(n.id, { at: n.updatedAt, src: n.text, text });
+    return text;
+  }
+
+  async function renderMixed(trimmed, token, scope = "all", remote = null) {
     const boardsOnly = scope === "boards";
-    const [openTabs, hist] = boardsOnly
-      ? [[], []]
-      : await Promise.all([
-          BrowserSearch.tabs(trimmed),
-          BrowserSearch.history(trimmed),
-        ]);
+    if (!remote && !boardsOnly && trimmed) {
+      const pending = Promise.all([BrowserSearch.tabs(trimmed), BrowserSearch.history(trimmed)]);
+      renderMixed(trimmed, token, scope, [[], []]);
+      const got = await pending.catch(() => [[], []]);
+      if (token === searchToken && isOpen() && (got[0].length || got[1].length)) renderMixed(trimmed, token, scope, got);
+      return;
+    }
+    const [openTabs, hist] = remote || [[], []];
     if (token !== searchToken || !isOpen()) return;
+    const prev = remote ? resultsContainer.querySelectorAll(".search-result-item")[selIndex] : null;
+    const prevKey = prev ? itemKey(prev) : "";
 
     const bookmarks = trimmed ? BookmarkManager.searchAll(trimmed) : [];
     const q = trimmed.toLowerCase();
@@ -583,16 +603,35 @@ const SearchRenderer = (() => {
     const noteHits =
       !boardsOnly && typeof NotesManager !== "undefined"
         ? NotesManager.list()
-            .filter((n) =>
-              (n.text || "").toLowerCase().includes(trimmed.toLowerCase()),
-            )
-            .map((n) => ({
+            .map((n) => {
+              const body = noteText(n);
+              const title = NotesManager.titleOf(n);
+              const score = Math.max(Rank.score(trimmed, title) + 10, body.toLowerCase().includes(trimmed.toLowerCase()) ? 50 : 0);
+              return { n, title, score };
+            })
+            .filter((h) => trimmed && h.score > 10)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 6)
+            .map(({ n, title }) => ({
               id: n.id,
-              title: n.title,
+              title,
               snippet: buildSnippet(n.text, trimmed),
             }))
         : [];
+    const suggested = [];
+    if (!trimmed && !boardsOnly) {
+      const byKey = new Map();
+      BoardManager.getAll().forEach((b) => (b.bookmarks || []).forEach((bm) => {
+        const k = LinkUsage.norm(bm.url);
+        if (k && !byKey.has(k)) byKey.set(k, { bm, board: b });
+      }));
+      LinkUsage.suggest(5).forEach((k) => {
+        const hit = byKey.get(k);
+        if (hit) suggested.push({ title: hit.bm.title || Rank.host(hit.bm.url), url: hit.bm.url, subtitle: `${hit.board.name} • ${Rank.host(hit.bm.url)}` });
+      });
+    }
     const sections = [
+      { label: "Suggested now", kind: "bookmark", items: suggested },
       { label: "Go to", kind: "action", items: goItems },
       ...(boardsOnly ? [{ label: "Boards", kind: "board", items: boardHits }] : []),
       { label: "Open Tabs", kind: "tab", items: openTabs },
@@ -621,7 +660,7 @@ const SearchRenderer = (() => {
       },
       { label: "History", kind: "history", items: history },
       { label: "Web", kind: "action", items: webItems },
-    ].filter((s) => s.items.length);
+    ].filter((s) => s.items.length && (trimmed || s.items === suggested));
 
     if (!sections.length) {
       setSafeHTML(
@@ -655,6 +694,8 @@ const SearchRenderer = (() => {
     );
 
     const items = [...resultsContainer.querySelectorAll(".search-result-item")];
+    const keep = prevKey ? items.findIndex((el) => itemKey(el) === prevKey) : -1;
+    if (keep >= 0) selIndex = keep;
 
     if (items.length) selectAt(items, selIndex < 0 ? 0 : selIndex, false);
     else selIndex = -1;
@@ -694,6 +735,7 @@ const SearchRenderer = (() => {
           WidgetsRenderer.searchWeb(trimmed, e.ctrlKey || e.metaKey || e.shiftKey);
           return;
         } else {
+          LinkUsage.record(el.dataset.url);
           if (e.ctrlKey || e.metaKey || e.shiftKey)
             window.open(el.dataset.url, "_blank", "noopener");
           else window.location.assign(el.dataset.url);

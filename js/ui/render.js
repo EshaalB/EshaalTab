@@ -63,7 +63,7 @@ function paintBoardInk(card, ctx = sharedInkContext()) {
 
 function repaintBoardInk() {
   const ctx = boardInkContext();
-  document.querySelectorAll(".et-board-card").forEach((card) => paintBoardInk(card, ctx));
+  document.querySelectorAll(".et-board-card, .et-add-board-tile").forEach((card) => paintBoardInk(card, ctx));
 }
 
 const effectiveBoardAccent = () =>
@@ -240,7 +240,7 @@ const ContextMenu = (() => {
       <div class="board-menu-item" data-act="addlink"><span class="board-menu-icon">${icon("plus", 16)}</span><span class="board-menu-label">Add link</span></div>
       <div class="board-menu-item" data-act="openall"><span class="board-menu-icon">${icon("grid", 16)}</span><span class="board-menu-label">Open all in tabs</span></div>
       <div class="board-menu-item board-menu-check" data-act="titles" role="menuitemcheckbox" aria-checked="${!board.hideTitles}"><span class="board-menu-icon">${icon(board.hideTitles ? "eyeOff" : "eye", 16)}</span><span class="board-menu-label">Show titles</span><span class="board-menu-tick" aria-hidden="true">${board.hideTitles ? "" : icon("check", 14)}</span></div>
-      <div class="board-menu-item" data-act="pinboard"><span class="board-menu-icon">${icon("pin", 16)}</span><span class="board-menu-label">${board.pinnedToHome ? "Unpin from Home" : "Pin board to Home"}</span></div>
+      <div class="board-menu-item" data-act="pinboard"><span class="board-menu-icon">${icon("pin", 16)}</span><span class="board-menu-label">${board.pinnedToHome ? "Unpin from top bar" : "Pin to top bar"}</span></div>
       <div class="board-menu-sep"></div>
       <div class="board-menu-swatches" role="group" aria-label="Board colour">
         <button class="board-swatch is-default${board.color ? "" : " active"}" data-color="" title="Theme colour" aria-label="Theme colour"></button>
@@ -323,8 +323,8 @@ const ContextMenu = (() => {
             BoardRenderer.renderBoards();
             ToastSystem.success(
               now
-                ? `${board.name} is pinned to Home`
-                : `${board.name} is no longer pinned to Home`,
+                ? `${board.name} is pinned to the top bar`
+                : `${board.name} is no longer pinned to the top bar`,
             );
           }
         } else if (act === "moveup" || act === "movedown") {
@@ -724,6 +724,7 @@ const BoardRenderer = (() => {
 
   function followBoardLink(url, event) {
     const href = safeHref(url);
+    LinkUsage.record(href);
     if (
       event?.ctrlKey ||
       event?.metaKey ||
@@ -818,6 +819,19 @@ const BoardRenderer = (() => {
     const view = $("boardsView") || area;
 
     view.addEventListener("click", (e) => {
+      const showAll = e.target.closest("[data-show-all]");
+      if (showAll) {
+        const card = showAll.closest(".et-board-card");
+        const board = BoardManager.find(card?.dataset.id);
+        if (!board) return;
+        fullBoards.add(board.id);
+        const next = createBoardAccordionElement(board, card.classList.contains("is-expanded"));
+        card.replaceWith(next);
+        wireFavicons(next);
+        markOverflowingTiles();
+        next.querySelectorAll(".et-board-tile")[TILE_PREVIEW]?.focus({ preventScroll: true });
+        return;
+      }
       const boardMenu = e.target.closest(".et-board-menu-btn");
       if (boardMenu) {
         e.stopPropagation();
@@ -989,6 +1003,29 @@ const BoardRenderer = (() => {
     view.prepend(bar);
   }
 
+  const TILE_CAP = 60;
+  const TILE_PREVIEW = 48;
+  const fullBoards = new Set();
+  let paintToken = 0;
+  let pendingBoards = [];
+  let finishBoards = () => {};
+  let paintedSig = "";
+
+  function boardsSignature() {
+    try {
+      return JSON.stringify(BoardManager.getAll()) + JSON.stringify(StorageManager.getSettings());
+    } catch {
+      return String(Math.random());
+    }
+  }
+
+  function renderBoardsIfChanged() {
+    const sig = boardsSignature();
+    if (sig === paintedSig && $("boardsArea")?.childElementCount) return false;
+    renderBoards();
+    return true;
+  }
+
   function renderBoards() {
     if (renderBoardsRAF) cancelAnimationFrame(renderBoardsRAF);
     if (renderBoardsTimer) clearTimeout(renderBoardsTimer);
@@ -1018,7 +1055,23 @@ const BoardRenderer = (() => {
   }
 
 
+  let overflowQueued = 0;
+  window.addEventListener("resize", () => markOverflowingTiles(), { passive: true });
+  function markOverflowingTiles() {
+    if (overflowQueued) return;
+    overflowQueued = requestAnimationFrame(() => {
+      overflowQueued = 0;
+      document.querySelectorAll(".et-board-tiles").forEach((t) => t.classList.toggle("is-overflowing", t.scrollHeight > t.clientHeight + 2));
+    });
+  }
+
   function paintBoards() {
+    paintBoardsNow();
+    paintedSig = boardsSignature();
+  }
+
+  function paintBoardsNow() {
+    markOverflowingTiles();
     {
       const boardsArea = $("boardsArea");
       if (!boardsArea) return;
@@ -1158,6 +1211,7 @@ const BoardRenderer = (() => {
         })
         .forEach((board) => paintedColumns[displayCol(board.col)].push(board));
 
+      const queue = [];
       paintedColumns.forEach((colBoards, col) => {
         colBoards.forEach((board, i) => {
           boardPositions.set(board.id, {
@@ -1168,12 +1222,17 @@ const BoardRenderer = (() => {
             maxCol,
             folded,
           });
-          const isExp = !collapsedBoards.includes(board.id);
-          colElements[col].appendChild(
-            createBoardAccordionElement(board, isExp),
-          );
+          queue.push({ col, i, board });
         });
       });
+      queue.sort((a, b) => a.i - b.i || a.col - b.col);
+      const place = ({ col, board }) => {
+        const card = createBoardAccordionElement(board, !collapsedBoards.includes(board.id));
+        colElements[col].appendChild(card);
+        return card;
+      };
+      const firstRows = queue.splice(0, numCols * 2);
+      firstRows.forEach(place);
 
       const addTile = document.createElement("div");
       addTile.className = "et-add-board-tile";
@@ -1185,6 +1244,7 @@ const BoardRenderer = (() => {
         addTile,
         `<span class="et-add-board-plus" aria-hidden="true">+</span><span>Add board</span>`,
       );
+      paintBoardInk(addTile);
 
       const addLimit = Math.min(maxCol + 1, numCols - 1);
       let shortestNow = 0;
@@ -1196,11 +1256,33 @@ const BoardRenderer = (() => {
 
       wireFavicons(gridContainer);
       boardsArea.replaceChildren(gridContainer);
+
+      const token = ++paintToken;
+      pendingBoards = queue;
+      const step = () => {
+        if (token !== paintToken || !pendingBoards.length) return;
+        const started = performance.now();
+        const made = [];
+        while (pendingBoards.length && performance.now() - started < 8) made.push(place(pendingBoards.shift()));
+        colElements.forEach((c) => c.lastElementChild !== addTile && c.contains(addTile) && c.appendChild(addTile));
+        made.forEach((card) => wireFavicons(card));
+        if (pendingBoards.length) requestAnimationFrame(step);
+        else markOverflowingTiles();
+      };
+      finishBoards = () => {
+        while (token === paintToken && pendingBoards.length) {
+          const card = place(pendingBoards.shift());
+          wireFavicons(card);
+        }
+        colElements.forEach((c) => c.contains(addTile) && c.appendChild(addTile));
+      };
+      if (queue.length) requestAnimationFrame(step);
     }
   }
 
   function slideBoard(body, open, fromHeight = null) {
     slideHeight(body, open, "is-animating", fromHeight);
+    setTimeout(markOverflowingTiles, 400);
   }
 
   function toggleBoard(acc) {
@@ -1252,6 +1334,8 @@ const BoardRenderer = (() => {
     paintBoardInk(acc);
 
     const linkCount = (board.bookmarks || []).length;
+    const capped = linkCount > TILE_CAP && !fullBoards.has(board.id);
+    const visibleLinks = capped ? board.bookmarks.slice(0, TILE_PREVIEW) : board.bookmarks || [];
 
     setSafeHTML(
       acc,
@@ -1261,7 +1345,7 @@ const BoardRenderer = (() => {
           <div class="et-board-heading">
             <div class="et-board-title-row">
               <span class="et-board-card-title">${escapeHtml(board.name)}</span>
-              ${board.pinnedToHome ? `<span class="et-board-pinned" data-tooltip="Pinned to Home" role="img" aria-label="Pinned to Home">${icon("pinFilled", 12)}</span>` : ""}
+              ${board.pinnedToHome ? `<span class="et-board-pinned" role="img" aria-label="Pinned to top bar">${icon("pinFilled", 12)}</span>` : ""}
               <button class="et-board-chevron" aria-expanded="${isExpanded}"
                       aria-label="${isExpanded ? "Collapse" : "Expand"} board ${escapeHtml(board.name)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -1279,8 +1363,8 @@ const BoardRenderer = (() => {
        <div class="et-board-card-body-inner">
         <div class="et-board-tiles">
           ${
-            board.bookmarks && board.bookmarks.length > 0
-              ? board.bookmarks
+            visibleLinks.length > 0
+              ? visibleLinks
                   .map((bm) => {
                     const rawTitle = (bm.title || "").trim();
                     let host = bm.url;
@@ -1288,12 +1372,12 @@ const BoardRenderer = (() => {
                     const name = rawTitle || host;
                     return `
               <div class="et-board-tile${bm.pinnedToHome ? " is-pinned" : ""}${rawTitle ? "" : " is-icon-only"}" data-id="${bm.id}" draggable="true" role="button" tabindex="0"
-                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}" title="${escapeHtml(name)}">
+                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}"${rawTitle ? "" : ` title="${escapeHtml(name)}"`}>
                 <button type="button" class="et-board-tile-more" data-more="${bm.id}"
                         tabindex="-1" aria-label="More options for ${escapeHtml(name)}"
                         data-no-tooltip>${icon("more", 12)}</button>
                 <img class="et-board-tile-icon" ${faviconAttr(bm.url)} alt="" width="26" height="26" />
-                <span class="et-board-tile-title" title="${escapeHtml(rawTitle)}">${escapeHtml(rawTitle.replace(/([a-z])([A-Z])/g, "$1​$2"))}</span>
+                <span class="et-board-tile-title">${escapeHtml(rawTitle.replace(/([a-z])([A-Z])/g, "$1​$2"))}</span>
               </div>
             `;
                   })
@@ -1310,6 +1394,7 @@ const BoardRenderer = (() => {
           `
           }
         </div>
+        ${capped ? `<button type="button" class="et-board-more-links" data-show-all>Show ${linkCount - TILE_PREVIEW} more</button>` : ""}
        </div>
       </div>
     `,
@@ -1343,12 +1428,19 @@ const BoardRenderer = (() => {
         }
         let finalUrl = url;
         if (!/^https?:\/\//i.test(finalUrl)) finalUrl = "https://" + finalUrl;
+        const here = BoardGuess.findUrl([BoardManager.find(boardId)].filter(Boolean), finalUrl);
+        if (here) {
+          markInvalid(urlEl, true);
+          showModalError(`This link is already on ${here.board.name}.`);
+          return false;
+        }
+        const elsewhere = BoardGuess.findUrl(BoardManager.getAll(), finalUrl);
         if (BookmarkManager.add(boardId, title, finalUrl, [])) {
           StorageManager.saveImmediate();
           renderBoards();
           HomeRenderer.renderPinned();
         }
-        ToastSystem.success("Link added");
+        ToastSystem.success(elsewhere ? `Link added. It's also on ${elsewhere.board.name}.` : "Link added");
         return true;
       },
       "Add link",
@@ -1390,6 +1482,7 @@ const BoardRenderer = (() => {
   }
 
   function reveal(boardId) {
+    finishBoards();
     let done = false;
     const go = () => {
       if (done) return;
@@ -1456,6 +1549,8 @@ const BoardRenderer = (() => {
   return {
     init,
     renderBoards,
+    renderBoardsIfChanged,
+    finishBoards: () => finishBoards(),
     addBoardAtRight,
     showAddLinkPopup,
     showEditLinkPopup,
@@ -1517,9 +1612,7 @@ const ViewController = (() => {
     );
 
     if (tab === "boards") {
-      BoardRenderer.renderBoards();
-
-      BoardRenderer.flushBoards();
+      if (!BoardRenderer.renderBoardsIfChanged()) BoardRenderer.flushBoards();
     }
     else if (tab === "notes") NotesRenderer.render();
     else HomeRenderer.render();

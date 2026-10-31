@@ -320,8 +320,10 @@ const SettingsRenderer = (() => {
       const url = useBlob(key, out);
       await waitForImagePaint(url);
       const photoBg = $("photo-bg");
-      if (photoBg && StorageManager.getSettings().backgroundValue === key)
+      if (photoBg && StorageManager.getSettings().backgroundValue === key) {
         photoBg.style.backgroundImage = `url("${url}")`;
+        bakePageBlur();
+      }
     } catch {}
   }
 
@@ -350,9 +352,8 @@ const SettingsRenderer = (() => {
     return shown;
   }
 
-  const WP_KEEP_TYPES = /^image\/(webp|avif|jpeg)$/i;
+  const WP_KEEP_TYPES = /^image\/(webp|avif|gif)$/i;
   const WP_KEEP_BYTES = 12 * 1024 * 1024;
-  const WP_KEEP_PNG_BYTES = 6 * 1024 * 1024;
   const WP_LOSSLESS_BYTES = 4 * 1024 * 1024;
 
   function wallpaperTargetPx() {
@@ -369,12 +370,11 @@ const SettingsRenderer = (() => {
     try {
       bitmap = await createImageBitmap(file);
     } catch {
-      throw new Error("That file is not a readable image.");
+      throw new Error("This browser can't read that image format. Save it as JPG, PNG or WebP and try again.");
     }
     const long = Math.max(bitmap.width, bitmap.height);
     const target = wallpaperTargetPx();
-    const keep = long <= target && file.size <= WP_KEEP_BYTES &&
-      (WP_KEEP_TYPES.test(file.type) || (file.type === "image/png" && file.size <= WP_KEEP_PNG_BYTES));
+    const keep = long <= target && file.size <= WP_KEEP_BYTES && WP_KEEP_TYPES.test(file.type);
     if (keep) {
       bitmap.close();
       return readAsDataUrl(file);
@@ -407,11 +407,88 @@ const SettingsRenderer = (() => {
       const lossless = await canvasBlob(canvas, "image/webp", 1);
       const out = lossless && lossless.size <= WP_LOSSLESS_BYTES
         ? lossless
-        : (await canvasBlob(canvas, "image/webp", 0.95)) || (await canvasBlob(canvas, "image/jpeg", 0.95));
+        : (await canvasBlob(canvas, "image/webp", 0.92)) || (await canvasBlob(canvas, "image/jpeg", 0.92));
       if (!out) throw new Error("Could not process that image.");
       return readAsDataUrl(out);
     } finally {
       source.close?.();
+    }
+  }
+
+  const VIDEO_TYPES = ["video/webm;codecs=av01,opus", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  const MAX_VIDEO_SECONDS = 90;
+
+  async function optimiseVideo(file, onProgress) {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.playsInline = true;
+    video.src = url;
+    try {
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(new Error("This browser can't play that video format. Save it as MP4 (H.264) or WebM and try again."));
+      });
+      if (!video.videoWidth) throw new Error("This browser can't play that video format. Save it as MP4 (H.264) or WebM and try again.");
+      const target = fitTarget();
+      const scale = Math.min(1, Math.max(target.w / video.videoWidth, target.h / video.videoHeight), 2560 / Math.max(video.videoWidth, video.videoHeight));
+      const w = Math.round((video.videoWidth * scale) / 2) * 2;
+      const h = Math.round((video.videoHeight * scale) / 2) * 2;
+      const mime = VIDEO_TYPES.find((t) => window.MediaRecorder?.isTypeSupported?.(t));
+      const alreadyLight = /webm/i.test(file.type) && scale >= 0.98 && file.size <= MAX_VIDEO_BYTES;
+      if (!mime || alreadyLight) {
+        if (file.size > MAX_VIDEO_BYTES) throw new Error(`That video is ${(file.size / 1048576).toFixed(0)} MB. The limit is ${MAX_VIDEO_BYTES / 1048576} MB.`);
+        return readAsDataUrl(file);
+      }
+      const duration = Math.min(MAX_VIDEO_SECONDS, Number.isFinite(video.duration) ? video.duration : MAX_VIDEO_SECONDS);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const stream = canvas.captureStream(30);
+      let audio = null;
+      try {
+        audio = new AudioContext();
+        const dest = audio.createMediaStreamDestination();
+        audio.createMediaElementSource(video).connect(dest);
+        dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      } catch {}
+      const bits = Math.round(Math.min(12e6, Math.max(1.5e6, w * h * 30 * 0.08)));
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bits, audioBitsPerSecond: 96000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const done = new Promise((resolve) => (rec.onstop = resolve));
+      let stopped = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        if (rec.state !== "inactive") rec.stop();
+        video.pause();
+      };
+      const draw = () => {
+        if (stopped) return;
+        ctx.drawImage(video, 0, 0, w, h);
+        onProgress?.(Math.min(1, video.currentTime / duration));
+        if (video.currentTime >= duration || video.ended) return stop();
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw);
+        else requestAnimationFrame(draw);
+      };
+      video.onended = stop;
+      video.currentTime = 0;
+      rec.start(1000);
+      await video.play();
+      draw();
+      await done;
+      audio?.close().catch(() => {});
+      const out = new Blob(chunks, { type: mime.split(";")[0] });
+      if (!out.size) throw new Error("Could not convert that video.");
+      const best = out.size < file.size || file.size > MAX_VIDEO_BYTES ? out : file;
+      if (best.size > MAX_VIDEO_BYTES) throw new Error(`That video is still ${(best.size / 1048576).toFixed(0)} MB after optimising. Try a shorter clip.`);
+      return readAsDataUrl(best);
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -903,9 +980,9 @@ const SettingsRenderer = (() => {
             const cover = Math.max(w / img.naturalWidth, h / img.naturalHeight);
             const dw = img.naturalWidth * cover * zoom;
             const dh = img.naturalHeight * cover * zoom;
-            const px = (s.wallpaperPosX ?? 50) / 100;
-            const py = (s.wallpaperPosY ?? 50) / 100;
-            sampleCtx.drawImage(img, (w - dw) * px, (h - dh) * py, dw, dh);
+            const px = ((s.wallpaperPosX ?? 50) - 50) / 100;
+            const py = ((s.wallpaperPosY ?? 50) - 50) / 100;
+            sampleCtx.drawImage(img, (w - dw) / 2 - px * w, (h - dh) / 2 - py * h, dw, dh);
             samplePx = sampleCtx.getImageData(0, 0, w, h).data;
             hasWallpaper = true;
           } catch {
@@ -2337,21 +2414,26 @@ const SettingsRenderer = (() => {
     const settings = StorageManager.getSettings();
     const photoBg = $("photo-bg");
     const videoBg = $("video-bg");
-    const zoom = (settings.wallpaperZoom || 100) / 100;
     const posX = settings.wallpaperPosX ?? 50;
     const posY = settings.wallpaperPosY ?? 50;
+    const zoom = (settings.wallpaperZoom || 100) / 100;
+    const panX = `${-(posX - 50)}%`;
+    const panY = `${-(posY - 50)}%`;
+    const origin = "50% 50%";
 
-    const origin = `${posX}% ${posY}%`;
-
+    for (const layer of [photoBg, videoBg]) {
+      if (!layer) continue;
+      layer.style.setProperty("--wp-zoom", String(zoom));
+      layer.style.setProperty("--wp-origin", origin);
+      layer.style.setProperty("--wp-pan-x", panX);
+      layer.style.setProperty("--wp-pan-y", panY);
+    }
     if (photoBg) {
       photoBg.style.backgroundSize = settings.wallpaperFit || "cover";
       photoBg.style.backgroundPosition = origin;
-      photoBg.style.setProperty("--wp-zoom", String(zoom));
-      photoBg.style.setProperty("--wp-origin", origin);
     }
     if (videoBg) {
-      videoBg.style.setProperty("--wp-zoom", String(zoom));
-      videoBg.style.setProperty("--wp-origin", origin);
+      videoBg.style.objectFit = settings.wallpaperFit || "cover";
       videoBg.style.objectPosition = origin;
       const shouldMute = settings.wallpaperMuted !== false;
       videoBg.muted = shouldMute;
@@ -2368,10 +2450,13 @@ const SettingsRenderer = (() => {
 
   function applyWallpaperVignette() {
     const settings = StorageManager.getSettings();
-    const on =
-      !!settings.wallpaperVignette &&
-      ["image", "video"].includes(settings.backgroundType);
-    document.body.classList.toggle("wp-vignette-on", on);
+    const media = ["image", "video"].includes(settings.backgroundType);
+    document.body.classList.remove("wp-vignette-on");
+    const vivid = media ? Math.max(0, Math.min(100, Number(settings.wallpaperVivid) || 0)) / 100 : 0;
+    document.body.classList.toggle("wp-vivid", vivid > 0);
+    if (vivid > 0)
+      document.documentElement.style.setProperty("--wp-tone", `saturate(${(1 + vivid * 0.6).toFixed(3)}) contrast(${(1 + vivid * 0.12).toFixed(3)})`);
+    else document.documentElement.style.removeProperty("--wp-tone");
     document.documentElement.style.setProperty(
       "--wp-vignette-opacity",
       String(Math.max(0, Math.min(100, settings.wallpaperVignetteAmount ?? 45)) / 100),
@@ -2418,11 +2503,53 @@ const SettingsRenderer = (() => {
       "--wp-page-rel",
       String(on ? pageScale / blurScale : pageScale),
     );
+    bakePageBlur();
   }
 
   try {
     localStorage.removeItem("et_wp_bake");
   } catch {}
+
+  let pageBlurUrl = "";
+  let bakeToken = 0;
+  function bakePageBlur() {
+    const photoBg = $("photo-bg");
+    const settings = StorageManager.getSettings();
+    const token = ++bakeToken;
+    const src = /url\("?(.*?)"?\)$/.exec(photoBg?.style.backgroundImage || "")?.[1];
+    if (!photoBg || settings.backgroundType !== "image" || !src) {
+      document.body.classList.remove("wp-page-baked");
+      return;
+    }
+    (window.requestIdleCallback || setTimeout)(async () => {
+      try {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        if (token !== bakeToken) return;
+        const W = Math.max(8, Math.round(innerWidth / 8));
+        const H = Math.max(8, Math.round(innerHeight / 8));
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        const fit = (settings.wallpaperFit || "cover") === "cover" ? Math.max : Math.min;
+        const k = fit(W / img.naturalWidth, H / img.naturalHeight) * 1.08;
+        const dw = img.naturalWidth * k;
+        const dh = img.naturalHeight * k;
+        const extra = parseFloat(document.documentElement.style.getPropertyValue("--wp-page-extra")) || 8;
+        ctx.filter = `blur(${Math.max(0.6, extra / 8).toFixed(2)}px)`;
+        ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.86));
+        canvas.width = canvas.height = 0;
+        if (!blob || token !== bakeToken) return;
+        if (pageBlurUrl) URL.revokeObjectURL(pageBlurUrl);
+        pageBlurUrl = URL.createObjectURL(blob);
+        photoBg.style.setProperty("--wp-page-img", `url("${pageBlurUrl}")`);
+        document.body.classList.add("wp-page-baked");
+      } catch {}
+    }, { timeout: 3000 });
+  }
 
   function applyWallpaperTone() {
     const settings = StorageManager.getSettings();
@@ -2556,6 +2683,7 @@ const SettingsRenderer = (() => {
     document.body.classList.toggle("topbar-plate", strengths.topbar >= 1);
     document.body.classList.toggle("widgets-plate", strengths.widgets >= 1);
     document.body.classList.toggle("pins-plate", strengths.pins >= 1);
+    document.body.classList.toggle("pins-faint", strengths.pins < 30);
 
     el.setProperty("--panel-opacity", px(strengths.panels));
 
@@ -2601,6 +2729,7 @@ const SettingsRenderer = (() => {
 
       const tileBg = isLight ? PIN_TILE_LIGHT : PIN_TILE_DARK;
       el.setProperty("--pin-tile-bg", tileBg);
+      el.setProperty("--pin-accent", Contrast.readable(ui, tileBg, 60));
       const tint = settings.pinTint === "on" || (settings.pinTint !== "off" && isLight);
       document.body.classList.toggle("icon-duotone", tint);
       if (tint) applyIconTint(ui, tileBg);
@@ -2641,6 +2770,7 @@ const SettingsRenderer = (() => {
       el.setProperty("--accent-display", display);
       el.setProperty("--accent-wp", Contrast.readable(display, inkGround(settings), INK_MIN_LC));
 
+      el.setProperty("--pin-accent", Contrast.readable(ui, "#ffffff", 60));
       const tint = settings.pinTint === "on";
       document.body.classList.toggle("icon-duotone", tint);
       if (tint) applyIconTint(ui);
@@ -2657,9 +2787,9 @@ const SettingsRenderer = (() => {
       const a = hexToRgb(accent);
       const rgb = isLight
         ? {
-            r: Math.round(a.r * 0.35 + 240 * 0.65),
-            g: Math.round(a.g * 0.35 + 240 * 0.65),
-            b: Math.round(a.b * 0.35 + 240 * 0.65),
+            r: Math.round(a.r * 0.06 + 248 * 0.94),
+            g: Math.round(a.g * 0.06 + 241 * 0.94),
+            b: Math.round(a.b * 0.06 + 226 * 0.94),
           }
         : {
             r: Math.round(a.r * 0.06 + 20 * 0.94),
@@ -3037,7 +3167,7 @@ const SettingsRenderer = (() => {
 
   const INK_MIN_LC = 60;
 
-  const PIN_TILE_LIGHT = "#ffffff";
+  const PIN_TILE_LIGHT = "#f8f7f3";
   const PIN_TILE_DARK = "#25262c";
 
   const FILL_MIN_LC = 25;
@@ -3248,6 +3378,7 @@ const SettingsRenderer = (() => {
     packagedWallpapers,
     readAsDataUrl,
     downscaleImage,
+    optimiseVideo,
     localiseImage,
     localiseAllRemoteWallpapers,
     resolveMode,

@@ -690,3 +690,26 @@ html.is-lite .et-custom-tooltip {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+:is(.st-action-btn, .et-modal-btn, .et-side-add):not([disabled]) {
+  transition:
+    transform var(--dur-spring-sm) var(--ease-spring),
+    background-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    filter var(--dur-1) var(--ease-out);
+}
+
+:is(.st-action-btn, .et-modal-btn, .et-side-add):not([disabled]):active {
+  transform: scale(0.96);
+  transition-duration: 60ms;
+}
+
+.et-side-add:not([disabled]):hover {
+  filter: brightness(1.04) saturate(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.st-action-btn, .et-modal-btn, .et-side-add):not([disabled]):active {
+    transform: none;
+  }
+}

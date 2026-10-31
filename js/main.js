@@ -71,7 +71,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         settings.backgroundValue,
         false,
       );
-      if (!settings.wpTone) {
+      if (!settings.wpTone || !Array.isArray(settings.wpPalette)) {
         SettingsRenderer.autoExtractColor(
           await StorageManager.resolveMedia(settings.backgroundValue),
           settings.backgroundType === "video",
@@ -80,9 +80,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     })().catch(() => {});
 
-    await StorageManager.drainInboxQueue();
-    await StorageManager.drainClipQueue();
-    await StorageManager.drainPopupQueue();
+    const queued = await StorageManager.queuedWork();
+    if (queued.inbox) await StorageManager.drainInboxQueue();
+    if (queued.clip) await StorageManager.drainClipQueue();
+    if (queued.popup) await StorageManager.drainPopupQueue();
 
     BoardRenderer.init();
     WidgetsRenderer.init();

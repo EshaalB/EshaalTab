@@ -721,7 +721,6 @@ body.grid-arranging .et-grid-stage.has-group .et-grid-item .et-grid-handle {
   transition: opacity var(--dur-2) var(--ease-out);
 }
 
-.et-home-pinned:hover > .dock-pin-add,
 .et-home-pinned > .dock-pin-add:focus-visible {
   opacity: 1;
 }
@@ -774,3 +773,7 @@ body:is([data-drag-mode="nw"], [data-drag-mode="se"]) * { cursor: nwse-resize !i
 body:is([data-drag-mode="ne"], [data-drag-mode="sw"]) * { cursor: nesw-resize !important; }
 body:is([data-drag-mode="n"], [data-drag-mode="s"]) * { cursor: ns-resize !important; }
 body:is([data-drag-mode="e"], [data-drag-mode="w"]) * { cursor: ew-resize !important; }
+
+.et-grid-stage > .et-grid-item.is-settling {
+  transition: transform var(--dur-spring) var(--ease-spring);
+}

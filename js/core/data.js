@@ -336,23 +336,30 @@ const BookmarkManager = (() => {
   }
   function searchAll(query) {
     const isTag = query.startsWith("#");
-    const term = (isTag ? query.slice(1) : query).toLowerCase();
-    const out = [];
+    const term = (isTag ? query.slice(1) : query).toLowerCase().trim();
     const LIMIT = 25;
+    if (!term) return [];
+    const hits = [];
     for (const board of boards()) {
       for (const bm of board.bookmarks) {
-        const hit = isTag
-          ? (bm.tags || []).some((t) => t.includes(term))
-          : bm.title.toLowerCase().includes(term) ||
-            bm.url.toLowerCase().includes(term) ||
-            (bm.tags || []).some((t) => t.includes(term));
-        if (hit) {
-          out.push({ ...bm, boardId: board.id, boardName: board.name });
-          if (out.length >= LIMIT) return out;
-        }
+        const tags = bm.tags || [];
+        const base = isTag
+          ? Math.max(0, ...tags.map((t) => Rank.score(term, t)))
+          : Math.max(
+              Rank.score(term, bm.title),
+              Rank.score(term, Rank.host(bm.url)) * 0.9,
+              0,
+              ...tags.map((t) => Rank.score(term, t) * 0.8),
+            );
+        if (base <= 0) continue;
+        const used = LinkUsage.frecency(bm.url);
+        hits.push({ score: base + Math.min(30, 12 * Math.log2(1 + used)), bm, board });
       }
     }
-    return out;
+    return hits
+      .sort((a, b) => b.score - a.score)
+      .slice(0, LIMIT)
+      .map((h) => ({ ...h.bm, boardId: h.board.id, boardName: h.board.name }));
   }
   const PIN_LIMIT = 8;
 
@@ -553,6 +560,17 @@ const NotesManager = (() => {
     return removed;
   }
 
+  function restore(note, index) {
+    const list = tabs();
+    if (!note || list.some((t) => t.id === note.id) || list.length >= MAX_TABS) return false;
+    list.splice(Math.max(0, Math.min(index, list.length)), 0, note);
+    const d = StorageManager.getData();
+    d.activeNoteId = note.id;
+    d.notes = note.text || "";
+    StorageManager.saveImmediate();
+    return true;
+  }
+
   function rename(id, title) {
     const t = tabs().find((x) => x.id === id);
     if (!t) return false;
@@ -592,12 +610,12 @@ const NotesManager = (() => {
           continue;
         }
         if (child.nodeType !== 1) continue;
-        const inner = inline(child);
         const tag = child.tagName.toLowerCase();
+        if (tag === "ul" || tag === "ol") continue;
+        const inner = inline(child);
         if (tag === "br") out += "\n";
         else if (tag === "b" || tag === "strong") out += "**" + inner + "**";
         else if (tag === "i" || tag === "em") out += "*" + inner + "*";
-        else if (tag === "u") out += "_" + inner + "_";
         else if (tag === "s" || tag === "strike" || tag === "del")
           out += "~~" + inner + "~~";
         else if (tag === "code") out += "`" + inner + "`";
@@ -618,9 +636,8 @@ const NotesManager = (() => {
           let n = 1;
           for (const li of child.children) {
             if (li.tagName.toLowerCase() !== "li") continue;
-            const box = li.querySelector(':scope > input[type="checkbox"]');
-            const mark = box
-              ? box.checked
+            const mark = child.classList.contains("et-note-checklist")
+              ? li.getAttribute("data-checked") === "true"
                 ? "- [x] "
                 : "- [ ] "
               : tag === "ol"
@@ -629,7 +646,7 @@ const NotesManager = (() => {
             lines.push("  ".repeat(depth) + mark + inline(li).trim());
             walk(li, depth + 1);
           }
-          lines.push("");
+          if (!depth) lines.push("");
         } else if (tag === "blockquote") {
           lines.push("> " + inline(child).trim(), "");
         } else if (tag === "hr") {
@@ -670,15 +687,16 @@ const NotesManager = (() => {
 
   function exportTxt(format = "txt") {
     const t = activeTab();
-    const html = t.text || "";
+    const html = NoteHTML.toEditor(t.text || "");
     if (format === "html") {
       const title = escapeHtml(t.title || "Notes");
+      const firstLine = NoteHTML.toText(html).split("\n").map((l) => l.trim()).find(Boolean) || "";
+      const heading = t.title && firstLine.startsWith(t.title.trim()) ? "" : "<h1>" + title + "</h1>\n";
       saveAs(
         '<!doctype html>\n<meta charset="utf-8">\n<title>' +
           title +
-          '</title>\n<body style="font:16px/1.6 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem">\n<h1>' +
-          title +
-          "</h1>\n" +
+          '</title>\n<body style="font:16px/1.6 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem">\n<style>.et-note-checklist{list-style:none;padding-left:0}.et-note-checklist li::before{content:"\\2610  "}.et-note-checklist li[data-checked="true"]::before{content:"\\2611  "}.et-note-checklist li[data-checked="true"]{text-decoration:line-through;opacity:.6}</style>\n' +
+          heading +
           html +
           "\n</body>",
         "html",
@@ -686,14 +704,8 @@ const NotesManager = (() => {
       );
       return;
     }
-    const md = toMarkdown(html);
-    if (format === "md") saveAs(md, "md", "text/markdown");
-    else
-      saveAs(
-        md.replace(/^#{1,6} /gm, "").replace(/\*\*|~~|[*_`]/g, ""),
-        "txt",
-        "text/plain",
-      );
+    if (format === "md") saveAs(toMarkdown(html), "md", "text/markdown");
+    else saveAs(NoteHTML.toText(html), "txt", "text/plain");
   }
   return {
     get,
@@ -708,6 +720,7 @@ const NotesManager = (() => {
     setActive,
     add,
     remove,
+    restore,
     rename,
     titleOf,
     tasksNoteId,

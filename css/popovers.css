@@ -1088,7 +1088,7 @@
 }
 
 .et-search-overlay:is(.open, .active) .et-search-modal {
-  animation: et-zoom-in var(--dur-3) var(--ease-out);
+  animation: et-zoom-in var(--dur-spring-sm) var(--ease-spring);
 }
 
 .et-select-menu {
@@ -1365,4 +1365,63 @@ html body .et-pb-tab + .et-pb-tab::before {
 .et-pop-list :is(.et-session-meta, .et-readlater-meta, .et-session-count) {
   font-size: 12px;
   color: var(--text-dim);
+}
+
+.et-pb-panel.is-instant {
+  transition: none;
+}
+
+.et-board-chips {
+  display: flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale));
+  margin-inline-end: calc(6px * var(--ui-scale));
+  padding-inline-end: calc(8px * var(--ui-scale));
+  border-inline-end: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  color: var(--text);
+}
+
+.et-board-chips[hidden] {
+  display: none;
+}
+
+.et-board-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  max-width: calc(200px * var(--ui-scale));
+  min-height: calc(36px * var(--ui-scale));
+  padding: 0 calc(10px * var(--ui-scale)) 0 calc(9px * var(--ui-scale));
+  border-radius: var(--r-pill);
+  font-size: calc(15px * var(--ui-scale));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.et-board-chip > svg {
+  flex-shrink: 0;
+}
+
+.et-board-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.et-board-chip-caret {
+  opacity: 0.6;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.et-board-chip.is-open .et-board-chip-caret {
+  transform: rotate(180deg);
+}
+
+html body .et-board-chip:is(:hover, .is-open) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  opacity: 1;
+}
+
+.et-board-chip-name {
+  max-width: clamp(56px, 14vw, 160px);
 }

@@ -1,8 +1,36 @@
 @font-face {
-  font-family: "Inter";
-  src: url("../fonts/inter-latin.woff2") format("woff2");
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("../fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 300 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lexend";
+  src: url("../fonts/lexend-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("../fonts/newsreader-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Courier Prime";
+  src: url("../fonts/courier-prime-400-normal-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Courier Prime";
+  src: url("../fonts/courier-prime-700-normal-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
   font-display: swap;
 }
 @font-face {
@@ -40,20 +68,6 @@
   src: url("../fonts/young-serif-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Lora";
-  src: url("../fonts/lora-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Roboto Slab";
-  src: url("../fonts/roboto-slab-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400 700;
   font-display: swap;
 }
 
@@ -326,6 +340,9 @@ textarea::placeholder {
   --dur-3: 220ms;
   --dur-4: 280ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: linear(0, 0.017, 0.0612, 0.124, 0.1983, 0.2786, 0.3609, 0.4418, 0.5191, 0.5913, 0.6575, 0.717, 0.7698, 0.8159, 0.8557, 0.8895, 0.9178, 0.9413, 0.9603, 0.9756, 0.9876, 0.9967, 1.0036, 1.0085, 1.0118, 1.0138, 1.0149, 1.0152, 1.0149, 1.0142, 1.0132, 1.0121, 1.0109, 1.0096, 1.0084, 1.0072, 1.0062, 1.0052, 1.0043, 1.0035, 1);
+  --dur-spring: 300ms;
+  --dur-spring-sm: 220ms;
   --texture-paper: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.035'/%3E%3C/svg%3E");
 
   --success: #22c55e;
@@ -446,4 +463,16 @@ body.has-custom-cursor,
 body.has-custom-cursor .app,
 body.has-custom-cursor .view {
   cursor: var(--app-cursor, default);
+}
+
+html.is-lite {
+  --dur-spring: 160ms;
+  --dur-spring-sm: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-spring: 0ms;
+    --dur-spring-sm: 0ms;
+  }
 }

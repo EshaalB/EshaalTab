@@ -93,31 +93,17 @@ const CORNER_STYLES = [
 ];
 
 const APP_FONTS = [
-  {
-    value: "helvetica",
-    label: "Helvetica",
-    stack: "'Helvetica Neue', Helvetica, Arial, sans-serif",
-  },
-  {
-    value: "inter",
-    label: "Inter",
-    stack:
-      "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  },
-  {
-    value: "sans-serif",
-    label: "System UI",
-    stack:
-      "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  },
-  { value: "grotesk", label: "Bricolage Grotesque", stack: "'Bricolage Grotesque', system-ui, sans-serif" },
-  { value: "rounded", label: "Nunito", stack: "'Nunito', system-ui, sans-serif" },
-  { value: "serif", label: "Lora", stack: "'Lora', Georgia, serif" },
-  { value: "slab", label: "Roboto Slab", stack: "'Roboto Slab', Georgia, serif" },
-  { value: "monospace", label: "JetBrains Mono", stack: "'JetBrains Mono', monospace" },
+  { value: "helvetica", label: "Helvetica", stack: "'Helvetica Neue', Helvetica, Arial, sans-serif" },
+  { value: "legible", label: "Hyperlegible", stack: "'Atkinson Hyperlegible Next', system-ui, sans-serif" },
+  { value: "lexend", label: "Calm (Lexend)", stack: "'Lexend', system-ui, sans-serif" },
+  { value: "grotesk", label: "Quirky (Bricolage)", stack: "'Bricolage Grotesque', system-ui, sans-serif" },
+  { value: "rounded", label: "Rounded (Nunito)", stack: "'Nunito', system-ui, sans-serif" },
+  { value: "serif", label: "Bookish (Newsreader)", stack: "'Newsreader', Georgia, serif" },
+  { value: "typewriter", label: "Typewriter", stack: "'Courier Prime', 'Courier New', monospace" },
+  { value: "monospace", label: "Code (JetBrains Mono)", stack: "'JetBrains Mono', monospace" },
   {
     value: "handwriting",
-    label: "Caveat",
+    label: "Handwritten (Caveat)",
     stack: "'Caveat', ui-rounded, cursive",
     cls: "font-handwriting",
   },
@@ -129,14 +115,14 @@ const APP_FONT_VALUES = APP_FONTS.map((f) => f.value);
 const CLOCK_FONTS = [
   { value: "app", label: "Match app font", stack: "var(--font-app, var(--font-default, 'Helvetica Neue', Helvetica, Arial, sans-serif))", weight: 500, spacing: "-0.02em" },
   { value: "system", label: "System", stack: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", weight: 400, spacing: "-0.03em" },
-  { value: "inter", label: "Modern (Inter)", stack: "'Inter', system-ui, sans-serif", weight: 500, spacing: "-0.035em" },
+  { value: "lexend", label: "Calm (Lexend)", stack: "'Lexend', system-ui, sans-serif", weight: 300, spacing: "-0.03em" },
   { value: "default", label: "Digital (Orbitron)", stack: "'Orbitron', var(--font-app, sans-serif)", weight: 700, spacing: "0.02em" },
   { value: "condensed", label: "Tall (Bebas Neue)", stack: "'Bebas Neue', Impact, sans-serif", weight: 400, spacing: "0.02em" },
   { value: "grotesk", label: "Quirky (Bricolage)", stack: "'Bricolage Grotesque', system-ui, sans-serif", weight: 600, spacing: "-0.03em" },
   { value: "rounded", label: "Rounded (Nunito)", stack: "'Nunito', system-ui, sans-serif", weight: 800, spacing: "-0.02em" },
   { value: "display", label: "Chunky serif (Young Serif)", stack: "'Young Serif', Georgia, serif", weight: 400, spacing: "-0.02em" },
-  { value: "serif", label: "Classic serif (Lora)", stack: "'Lora', Georgia, 'Times New Roman', serif", weight: 400, spacing: "normal" },
-  { value: "slab", label: "Slab (Roboto Slab)", stack: "'Roboto Slab', Rockwell, Georgia, serif", weight: 500, spacing: "-0.01em" },
+  { value: "serif", label: "Editorial serif (Newsreader)", stack: "'Newsreader', Georgia, serif", weight: 400, spacing: "-0.02em" },
+  { value: "typewriter", label: "Typewriter", stack: "'Courier Prime', 'Courier New', monospace", weight: 400, spacing: "-0.04em" },
   { value: "mono", label: "Monospace", stack: "'JetBrains Mono', ui-monospace, Consolas, monospace", weight: 400, spacing: "-0.03em" },
   { value: "handwriting", label: "Handwriting", stack: "'Caveat', cursive", weight: 700, spacing: "normal" },
 ];
@@ -856,10 +842,9 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
 
   const motionOk = !window.matchMedia("(prefers-reduced-motion: reduce)")
     .matches;
-  const dur =
-    parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--dur-3"),
-    ) || 300;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const dur = parseFloat(rootStyle.getPropertyValue("--dur-spring-sm")) || 0;
+  const springEase = rootStyle.getPropertyValue("--ease-spring").trim() || "cubic-bezier(0.16, 1, 0.3, 1)";
 
   body.__slide?.cancel();
 
@@ -901,7 +886,7 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
   anim = body.animate([{ height: `${from}px` }, { height: `${to}px` }], {
     duration: dur,
 
-    easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+    easing: springEase,
     fill: "forwards",
   });
 
@@ -1428,3 +1413,286 @@ const Contrast = (() => {
     INK_LIGHT,
   };
 })();
+
+const Rank = (() => {
+  const words = (text) =>
+    String(text || "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean);
+
+  function typos(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev2 = null;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        row[j] = v;
+        best = Math.min(best, v);
+      }
+      if (best > max) return max + 1;
+      prev2 = prev;
+      prev = row;
+    }
+    return prev[b.length];
+  }
+
+  const prepared = new Map();
+  function prep(text) {
+    const key = String(text || "");
+    let p = prepared.get(key);
+    if (!p) {
+      const ws = words(key);
+      p = { lower: key.toLowerCase(), ws, initials: ws.map((w) => w[0]).join("") };
+      if (prepared.size > 20000) prepared.delete(prepared.keys().next().value);
+      prepared.set(key, p);
+    }
+    return p;
+  }
+
+  function score(query, text) {
+    const q = String(query || "").toLowerCase().trim();
+    if (!q || !text) return 0;
+    const { lower: t, ws, initials } = prep(text);
+    if (!t) return 0;
+    if (t === q) return 120;
+    if (t.startsWith(q)) return 100 - Math.min(20, t.length - q.length);
+    if (ws.some((w) => w.startsWith(q))) return 85;
+    if (q.length >= 2 && initials.startsWith(q)) return 80;
+    const at = t.indexOf(q);
+    if (at >= 0) return 65 - Math.min(15, at);
+    if (q.length >= 3 && ws.some((w) => w[0] === q[0] || w[1] === q[0] || w[0] === q[1])) {
+      const max = q.length >= 6 ? 2 : 1;
+      const hit = ws.some((w) => typos(q, w.slice(0, q.length + 1), max) <= max || typos(q, w, max) <= max);
+      if (hit) return 45;
+    }
+    let i = 0;
+    let gaps = 0;
+    for (let j = 0; j < t.length && i < q.length; j++) {
+      if (t[j] === q[i]) i++;
+      else if (i) gaps++;
+    }
+    if (i === q.length && q.length >= 2) return Math.max(10, 35 - gaps) + (ws.some((w) => w[0] === q[0]) ? 20 : 0);
+    return 0;
+  }
+
+  const memo = (fn, cap = 5000) => {
+    const cache = new Map();
+    return (key) => {
+      if (cache.has(key)) return cache.get(key);
+      const value = fn(key);
+      if (cache.size >= cap) cache.delete(cache.keys().next().value);
+      cache.set(key, value);
+      return value;
+    };
+  };
+
+  const host = memo((url) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return String(url || "");
+    }
+  });
+
+  return { score, host, words, memo };
+})();
+
+const LinkUsage = (() => {
+  const KEY = "et-usage";
+  const MAX = 600;
+  const DAY = 86400000;
+  let opens = null;
+
+  const norm = Rank.memo((url) => {
+    try {
+      const u = new URL(url);
+      return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/+$/, "") + u.search).toLowerCase();
+    } catch {
+      return "";
+    }
+  });
+
+  function load() {
+    if (opens) return opens;
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || "[]");
+      opens = Array.isArray(raw) ? raw.filter((o) => Array.isArray(o) && typeof o[0] === "string" && Number.isFinite(o[1])) : [];
+    } catch {
+      opens = [];
+    }
+    return opens;
+  }
+
+  function record(url) {
+    const key = norm(url);
+    if (!key || !/^https?:/i.test(String(url))) return;
+    const list = load();
+    list.push([key, Date.now()]);
+    if (list.length > MAX) list.splice(0, list.length - MAX);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  let cache = null;
+  function frecency(url) {
+    const now = Date.now();
+    if (!cache || now - cache.at > 60000 || cache.n !== load().length) {
+      const map = new Map();
+      load().forEach(([k, t]) => map.set(k, (map.get(k) || 0) + Math.exp(-(now - t) / (14 * DAY))));
+      cache = { at: now, n: load().length, map };
+    }
+    return cache.map.get(norm(url)) || 0;
+  }
+
+  function suggest(limit = 5, when = new Date()) {
+    const now = when.getTime();
+    const hour = when.getHours() + when.getMinutes() / 60;
+    const weekend = (d) => d === 0 || d === 6;
+    const today = weekend(when.getDay());
+    const votes = new Map();
+    const counts = new Map();
+    load().forEach(([k, t]) => {
+      const d = new Date(t);
+      const dh = Math.abs(d.getHours() + d.getMinutes() / 60 - hour);
+      const gap = Math.min(dh, 24 - dh);
+      const w = Math.exp(-(gap * gap) / 8) * (weekend(d.getDay()) === today ? 1 : 0.4) * Math.exp(-(now - t) / (30 * DAY));
+      votes.set(k, (votes.get(k) || 0) + w);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    return [...votes]
+      .filter(([k, v]) => counts.get(k) >= 3 && v >= 0.8)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([k]) => k);
+  }
+
+  return { record, frecency, suggest, norm };
+})();
+
+["click", "auxclick"].forEach((type) =>
+  document.addEventListener(
+    type,
+    (e) => {
+      if (type === "auxclick" && e.button !== 1) return;
+      const a = e.target.closest?.("a.dock-pin[href], a.et-pb-link[href]");
+      if (a) LinkUsage.record(a.href);
+    },
+    true,
+  ),
+);
+
+const TopbarFit = (() => {
+  let queued = 0;
+  function fit() {
+    queued = 0;
+    const bar = document.querySelector(".et-topbar");
+    if (!bar) return;
+    bar.style.removeProperty("--ui-scale");
+    const base = parseFloat(getComputedStyle(bar).getPropertyValue("--ui-scale")) || 1;
+    const k = Math.max(0.75, Math.min(1, window.innerWidth / 1100, window.innerHeight / 720));
+    if (k < 1) bar.style.setProperty("--ui-scale", String(Math.round(base * k * 1000) / 1000));
+  }
+  const queue = () => {
+    if (!queued) queued = requestAnimationFrame(fit);
+  };
+  window.addEventListener("resize", queue, { passive: true });
+  document.addEventListener("DOMContentLoaded", queue);
+  return { fit: queue };
+})();
+
+const BoardGuess = (() => {
+  const SKIP = new Set(["www", "com", "org", "net", "co", "io", "app", "the", "and", "for", "with", "your", "you", "home", "page", "http", "https", "html", "index"]);
+  const cached = Rank.memo((key) => {
+    const cut = key.indexOf("\n");
+    return build(key.slice(0, cut), key.slice(cut + 1));
+  });
+  const tokens = (url, title) => cached(`${url || ""}\n${title || ""}`);
+  function build(url, title) {
+    const out = new Set();
+    let host = "";
+    try {
+      const u = new URL(url);
+      host = u.hostname.replace(/^www\./, "");
+      host.split(".").forEach((p) => p.length > 1 && !SKIP.has(p) && out.add(p));
+      u.pathname.toLowerCase().split(/[^a-z0-9]+/).forEach((p) => p.length > 2 && !SKIP.has(p) && out.add(p));
+    } catch {}
+    Rank.words(title).forEach((w) => w.length > 2 && !SKIP.has(w) && out.add(w));
+    return { host, set: out };
+  }
+
+  function similarity(a, b) {
+    if (a.host && a.host === b.host) return 1;
+    let shared = 0;
+    a.set.forEach((t) => b.set.has(t) && shared++);
+    if (!shared) return 0;
+    return shared / (a.set.size + b.set.size - shared);
+  }
+
+  function best(boards, url, title, k = 3) {
+    const item = tokens(url, title);
+    if (!item.set.size) return null;
+    const near = [];
+    (boards || []).forEach((board) =>
+      (board.bookmarks || []).forEach((bm) => {
+        const s = similarity(item, tokens(bm.url, bm.title));
+        if (s > 0) near.push([s, board.id]);
+      }),
+    );
+    if (!near.length) return null;
+    near.sort((a, b) => b[0] - a[0]);
+    const votes = new Map();
+    near.slice(0, k).forEach(([s, id]) => votes.set(id, (votes.get(id) || 0) + s));
+    const [id, score] = [...votes].sort((a, b) => b[1] - a[1])[0];
+    return score >= 0.25 ? { id, score } : null;
+  }
+
+  function findUrl(boards, url) {
+    const key = LinkUsage.norm(url);
+    if (!key) return null;
+    for (const board of boards || [])
+      for (const bm of board.bookmarks || []) if (LinkUsage.norm(bm.url) === key) return { board, bm };
+    return null;
+  }
+
+  return { best, findUrl, tokens };
+})();
+
+document.addEventListener("keydown", (e) => {
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.body.classList.contains("grid-arranging")) return;
+  const from = document.activeElement?.closest?.(".dock-pin, .et-board-tile, .et-board-chip");
+  if (!from) return;
+  const group = from.matches(".dock-pin") ? "#homePinned .dock-pin" : from.matches(".et-board-chip") ? ".et-board-chip" : ".et-board-tile";
+  const a = from.getBoundingClientRect();
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  document.querySelectorAll(group).forEach((el) => {
+    if (el === from || !el.offsetParent) return;
+    const r = el.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - ax;
+    const dy = r.top + r.height / 2 - ay;
+    const along = dx * dir[0] + dy * dir[1];
+    if (along <= 1) return;
+    const across = Math.abs(dir[0] ? dy : dx);
+    const score = along + across * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  });
+  if (!best) return;
+  e.preventDefault();
+  best.focus({ preventScroll: false });
+  best.scrollIntoView({ block: "nearest", inline: "nearest" });
+});

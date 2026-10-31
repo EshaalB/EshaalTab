@@ -36,13 +36,6 @@
       href="icons/icon128.png"
     />
 
-    <link
-      rel="preload"
-      href="fonts/inter-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
 
     <script src="js/core/boot.js"></script>
     <link rel="stylesheet" href="css/tokens.css" />
@@ -76,31 +69,31 @@
         <feComposite in2="edge" operator="in" result="s" />
         <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="s" /></feMerge>
       </filter>
-      <filter id="et-bevel" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-        <feOffset in="SourceAlpha" dx="1.4" dy="1.4" result="od" />
-        <feGaussianBlur in="od" stdDeviation="0.9" result="bd" />
-        <feComposite in="SourceAlpha" in2="bd" operator="out" result="ed" />
-        <feFlood flood-color="#000000" flood-opacity="0.65" />
-        <feComposite in2="ed" operator="in" result="shade" />
-        <feOffset in="SourceAlpha" dx="-1.4" dy="-1.4" result="ol" />
-        <feGaussianBlur in="ol" stdDeviation="0.9" result="bl" />
-        <feComposite in="SourceAlpha" in2="bl" operator="out" result="el" />
-        <feFlood flood-color="#ffffff" flood-opacity="0.35" />
-        <feComposite in2="el" operator="in" result="shine" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="shade" /><feMergeNode in="shine" /></feMerge>
+      <filter id="et-bevel" x="-10%" y="-15%" width="120%" height="135%" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0.62 0 0 0 0  0 0.62 0 0 0  0 0 0.62 0 0  0 0 0 1 0" result="fill" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.6" result="down" />
+        <feComposite in="SourceAlpha" in2="down" operator="out" result="topEdge" />
+        <feGaussianBlur in="topEdge" stdDeviation="0.35" result="topSoft" />
+        <feFlood flood-color="#000000" flood-opacity="0.7" />
+        <feComposite in2="topSoft" operator="in" result="cut" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.2" result="below" />
+        <feComposite in="below" in2="SourceAlpha" operator="out" result="lip" />
+        <feFlood flood-color="#ffffff" flood-opacity="0.38" />
+        <feComposite in2="lip" operator="in" result="shine" />
+        <feMerge><feMergeNode in="shine" /><feMergeNode in="fill" /><feMergeNode in="cut" /></feMerge>
       </filter>
-      <filter id="et-bevel-light" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-        <feOffset in="SourceAlpha" dx="1.4" dy="1.4" result="od" />
-        <feGaussianBlur in="od" stdDeviation="0.9" result="bd" />
-        <feComposite in="SourceAlpha" in2="bd" operator="out" result="ed" />
-        <feFlood flood-color="#000000" flood-opacity="0.45" />
-        <feComposite in2="ed" operator="in" result="shade" />
-        <feOffset in="SourceAlpha" dx="-1.4" dy="-1.4" result="ol" />
-        <feGaussianBlur in="ol" stdDeviation="0.9" result="bl" />
-        <feComposite in="SourceAlpha" in2="bl" operator="out" result="el" />
-        <feFlood flood-color="#ffffff" flood-opacity="0.85" />
-        <feComposite in2="el" operator="in" result="shine" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="shade" /><feMergeNode in="shine" /></feMerge>
+      <filter id="et-bevel-light" x="-10%" y="-15%" width="120%" height="135%" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0.78 0 0 0 0  0 0.78 0 0 0  0 0 0.78 0 0  0 0 0 1 0" result="fill" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.6" result="down" />
+        <feComposite in="SourceAlpha" in2="down" operator="out" result="topEdge" />
+        <feGaussianBlur in="topEdge" stdDeviation="0.35" result="topSoft" />
+        <feFlood flood-color="#000000" flood-opacity="0.5" />
+        <feComposite in2="topSoft" operator="in" result="cut" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.2" result="below" />
+        <feComposite in="below" in2="SourceAlpha" operator="out" result="lip" />
+        <feFlood flood-color="#ffffff" flood-opacity="0.95" />
+        <feComposite in2="lip" operator="in" result="shine" />
+        <feMerge><feMergeNode in="shine" /><feMergeNode in="fill" /><feMergeNode in="cut" /></feMerge>
       </filter>
     </svg>
 
@@ -114,6 +107,7 @@
       <div class="et-topbar">
 
         <div class="et-top-left" id="topLeft">
+          <div class="et-board-chips" id="boardChips" role="group" aria-label="Pinned boards" hidden></div>
           <button class="et-topbar-btn" id="sessionsBtn" data-popover-trigger="sessions" data-tooltip="Library: saved tabs and read later" title="Library" aria-label="Library: sessions, read later and workspaces">
           <svg
           width="24"
@@ -197,6 +191,9 @@
             role="toolbar"
             aria-label="Home controls"
           >
+            <button class="et-dock-btn has-label" id="dockTidyBtn" type="button" hidden title="Fix overlaps and bring everything on screen" aria-label="Tidy layout">
+              <span class="et-dock-btn-label">Tidy</span>
+            </button>
             <button
               class="et-dock-btn et-dock-collapse has-label"
               id="dockCollapseBtn"
@@ -638,7 +635,7 @@
         <input
           type="file"
           id="fileInput"
-          accept="image/*,video/mp4"
+          accept="image/*,video/*,.heic,.heif,.avif,.mkv,.mov,.m4v,.webm"
           aria-label="Wallpaper image or video file"
           style="display: none"
         />

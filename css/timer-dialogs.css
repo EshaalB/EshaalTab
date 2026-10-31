@@ -24,7 +24,7 @@
   background: var(--panel-solid, var(--panel));
   color: var(--text);
   text-align: left;
-  animation: et-dialog-in var(--dur-2) var(--ease-out, ease-out);
+  animation: et-dialog-in var(--dur-spring-sm) var(--ease-spring);
 }
 
 @keyframes et-dialog-in {
@@ -655,7 +655,46 @@
 }
 
 .whats-new-list li::marker {
-  color: var(--accent-ink, var(--accent-color));
+  color: var(--accent-color);
+}
+
+.whats-new-list:not(.is-quiet) {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.whats-new-more {
+  margin-top: var(--sp-4);
+}
+
+.whats-new-more > summary {
+  width: fit-content;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.whats-new-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.whats-new-more > summary::after {
+  content: " ▾";
+}
+
+.whats-new-more[open] > summary::after {
+  content: " ▴";
+}
+
+.whats-new-more > summary:hover {
+  color: var(--text);
+}
+
+.whats-new-list.is-quiet {
+  margin-top: var(--sp-3);
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
 }
 
 .et-pomo-overlay.is-zen .et-pomo-preset-row,

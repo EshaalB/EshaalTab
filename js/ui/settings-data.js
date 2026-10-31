@@ -503,7 +503,7 @@
             <div class="st-accordion-body">
               <div class="st-card st-data-stack">
                 <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Export a backup</div><div class="st-hint">Saves your boards, notes, settings and wallpapers to one file.</div></div><button id="stExportBtn" class="st-action-btn primary st-icon-download">Export</button></div>
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Restore a backup</div><div class="st-hint">Replaces everything here with a backup file.</div></div><label class="st-action-btn st-icon-upload" for="btnImportJsonFile">Restore</label></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Restore a backup</div><div class="st-hint">Replaces everything here with a backup file.</div></div><label class="st-action-btn is-outline st-icon-upload" for="btnImportJsonFile">Restore</label></div>
                 <input type="file" id="btnImportJsonFile" accept=".json" aria-label="Restore from a JSON backup" style="display:none;" />
                 ${backupReminderHtml(settings)}
               </div>

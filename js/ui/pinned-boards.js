@@ -1,29 +1,42 @@
 "use strict";
 
 const PinnedBoards = (() => {
-  const MAX_PINNED = 6;
+  const MAX_PINNED = 2;
+  const WARM_DELAY = 380;
+  const WARM_GRACE = 600;
   let activeId = null;
   let bound = false;
+  let anchor = null;
+  let hoverTimer = null;
+  let leaveTimer = null;
+  let closedAt = 0;
+  let hoverMuted = false;
 
-  const btnEl = () => $("pinnedBoardsBtn");
   const panelEl = () => $("pinnedBoardsPanel");
   const pinned = () => BoardManager.getAll().filter((b) => b.pinnedToHome);
   const enabled = () =>
-    StorageManager.getSettings().widgets?.pinnedBoards !== false;
+    StorageManager.getSettings().widgets?.pinnedBoards === true;
 
   const isPinned = (id) => !!BoardManager.find(id)?.pinnedToHome;
 
-  const shown = () => pinned();
+  const shown = () => pinned().slice(0, MAX_PINNED);
 
   function togglePin(id) {
     const board = BoardManager.find(id);
     if (!board) return null;
     if (!board.pinnedToHome && pinned().length >= MAX_PINNED) {
-      ToastSystem.info(`Up to ${MAX_PINNED} boards can be pinned to Home.`);
+      ToastSystem.info(`You can pin up to ${MAX_PINNED} boards. Unpin one first.`);
       return null;
     }
     if (board.pinnedToHome) delete board.pinnedToHome;
-    else board.pinnedToHome = true;
+    else {
+      board.pinnedToHome = true;
+      const s = StorageManager.getSettings();
+      if (s.widgets.pinnedBoards !== true) {
+        s.widgets.pinnedBoards = true;
+        StorageManager.saveSettings();
+      }
+    }
     StorageManager.save();
     render();
     return !!board.pinnedToHome;
@@ -34,11 +47,68 @@ const PinnedBoards = (() => {
   function render() {
     if (!enabled()) {
       close();
+      renderChips();
       return;
     }
     const list = shown();
     if (!list.some((b) => b.id === activeId)) activeId = list[0]?.id || null;
+    renderChips();
     if (isOpen()) paint();
+  }
+
+  const LAST_KEY = "et-pb-last";
+  const lastId = () => {
+    try {
+      return localStorage.getItem(LAST_KEY);
+    } catch {
+      return null;
+    }
+  };
+  const remember = (id) => {
+    try {
+      localStorage.setItem(LAST_KEY, id);
+    } catch {}
+  };
+
+  function renderChips() {
+    const bar = $("boardChips");
+    if (!bar) return;
+    const list = enabled() ? shown() : [];
+    if (!list.length) {
+      bar.replaceChildren();
+      bar.hidden = true;
+      return;
+    }
+    const board = list.find((b) => b.id === lastId()) || list[0];
+    const current = bar.querySelector(".et-board-chip");
+    if (current && !bar.hidden && current.dataset.board === board.id && current.querySelector(".et-board-chip-name")?.textContent === board.name) {
+      syncChips();
+      return;
+    }
+    const label = list.length > 1 ? `Pinned boards: ${board.name} and ${list.length - 1} more` : `Pinned board: ${board.name}`;
+    setSafeHTML(
+      bar,
+      `<button type="button" class="et-topbar-link et-board-chip" data-popover-trigger="pinned-boards" data-board="${escapeHtml(board.id)}" aria-haspopup="dialog" aria-controls="pinnedBoardsPanel" aria-expanded="false" aria-label="${escapeHtml(label)}"><span class="et-board-chip-name">${escapeHtml(board.name)}</span><svg class="et-board-chip-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`,
+    );
+    bar.hidden = false;
+    syncChips();
+  }
+
+  function syncChips() {
+    const open = isOpen();
+    document.querySelectorAll(".et-board-chip").forEach((c) => {
+      const on = open && c === anchor;
+      c.classList.toggle("is-open", on);
+      c.setAttribute("aria-expanded", String(on));
+    });
+  }
+
+  function openFrom(chip, focusInside = false) {
+    clearTimeout(hoverTimer);
+    clearTimeout(leaveTimer);
+    activeId = isOpen() ? activeId : lastId() && shown().some((b) => b.id === lastId()) ? lastId() : chip.dataset.board;
+    anchor = chip;
+    open(focusInside);
   }
 
   function paintEmpty(panel) {
@@ -83,7 +153,7 @@ const PinnedBoards = (() => {
       ? links
           .map(
             (bm) => `
-        <a class="et-pb-link" href="${escapeHtml(safeHref(bm.url))}" title="${escapeHtml(bm.url)}">
+        <a class="et-pb-link" href="${escapeHtml(safeHref(bm.url))}">
           <img class="et-pb-fav" ${faviconAttr(bm.url)} alt="" width="22" height="22" />
           <span class="et-pb-name">${escapeHtml(bm.title || bm.url)}</span>
         </a>`,
@@ -104,30 +174,35 @@ const PinnedBoards = (() => {
   }
 
   function open(focusInside = false) {
-    const btn = btnEl();
     const panel = panelEl();
-    if (!btn || !panel) return;
+    if (!anchor?.isConnected) anchor = document.querySelector(".et-board-chip") || document.querySelector('.et-main-tab[data-tab="boards"]');
+    if (!anchor || !panel) return;
+    const warm = isOpen();
     PopoverRegistry.closeAll("pinned-boards");
     paint();
+    panel.classList.toggle("is-instant", warm || Date.now() - closedAt < WARM_GRACE);
     panel.classList.add("open");
-
     const width = Math.min(480, window.innerWidth - 48);
-    PopoverRegistry.position(panel, btn, { width });
-    const row = (document.getElementById("homePinned") || btn).getBoundingClientRect();
-    const left = row.left + row.width / 2 - width / 2;
+    PopoverRegistry.position(panel, anchor, { width });
+    const r = anchor.getBoundingClientRect();
+    const left = r.left + r.width / 2 - width / 2;
     panel.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8)))}px`;
-    btn.setAttribute("aria-expanded", "true");
+    syncChips();
     if (focusInside)
       panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row")?.focus();
   }
 
   function close(returnFocus = false) {
     const panel = panelEl();
+    clearTimeout(hoverTimer);
+    clearTimeout(leaveTimer);
     if (!panel?.classList.contains("open")) return;
     panel.classList.remove("open");
-    const btn = btnEl();
-    btn?.setAttribute("aria-expanded", "false");
-    if (returnFocus) btn?.focus();
+    closedAt = Date.now();
+    const refocus = returnFocus && anchor?.classList.contains("et-board-chip");
+    renderChips();
+    if (refocus) anchor = document.querySelector(".et-board-chip");
+    if (returnFocus) anchor?.focus();
   }
 
   function toggle(focusInside = false) {
@@ -135,8 +210,49 @@ const PinnedBoards = (() => {
     else open(focusInside);
   }
 
+  function bindChips() {
+    const bar = $("boardChips");
+    if (!bar) return;
+    const hoverable = matchMedia("(hover: hover)");
+    const scheduleClose = () => {
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        if (!bar.matches(":hover") && !panelEl()?.matches(":hover, :focus-within")) close();
+      }, 280);
+    };
+    bar.addEventListener("click", (e) => {
+      const chip = e.target.closest(".et-board-chip");
+      if (!chip) return;
+      if (isOpen() && anchor === chip) {
+        hoverMuted = true;
+        close();
+      } else openFrom(chip, e.detail === 0);
+    });
+    bar.addEventListener("pointerover", (e) => {
+      const chip = e.target.closest(".et-board-chip");
+      if (!chip || hoverMuted || !hoverable.matches || e.pointerType !== "mouse") return;
+      clearTimeout(leaveTimer);
+      if (isOpen() && anchor === chip) return;
+      clearTimeout(hoverTimer);
+      const warm = isOpen() || Date.now() - closedAt < WARM_GRACE;
+      if (warm) openFrom(chip);
+      else hoverTimer = setTimeout(() => openFrom(chip), WARM_DELAY);
+    });
+    bar.addEventListener("pointerleave", (e) => {
+      hoverMuted = false;
+      if (e.pointerType !== "mouse") return;
+      clearTimeout(hoverTimer);
+      if (isOpen()) scheduleClose();
+    });
+    panelEl()?.addEventListener("pointerenter", () => clearTimeout(leaveTimer));
+    panelEl()?.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse" && isOpen()) scheduleClose();
+    });
+  }
+
   function selectTab(id) {
     activeId = id;
+    remember(id);
     paint();
     panelEl()?.querySelector(".et-pb-tab.is-active")?.focus();
   }
@@ -219,6 +335,7 @@ const PinnedBoards = (() => {
     });
 
     PopoverRegistry.register("pinned-boards", panelEl, () => close());
+    bindChips();
     render();
   }
 

@@ -404,6 +404,38 @@ const HomeGrid = (() => {
     return { x: (clientX - b.left) / zoomNow, y: (clientY - b.top) / zoomNow };
   }
 
+  function glideFrom(before) {
+    const dur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dur-spring")) || 0;
+    if (!dur) return;
+    const ease = getComputedStyle(document.documentElement).getPropertyValue("--ease-spring").trim();
+    before.forEach((was, gid) => {
+      const el = document.getElementById(gid);
+      if (!el || !was) return;
+      const now = el.getBoundingClientRect();
+      const dx = was.left - now.left;
+      const dy = was.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: dur, easing: ease || "ease-out" }).finished.then(() => guardTop(), () => {});
+    });
+  }
+
+  function anchorNearest(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.getClientRects().length) return;
+    const r = canvasRect(el);
+    const l = edgeVar("--edge-l", 0), rr = edgeVar("--edge-r", SW);
+    const t = edgeVar("--edge-t", 0), b = edgeVar("--edge-b", SH);
+    const cx = (r.left + r.width / 2 - l) / Math.max(1, rr - l);
+    const cy = (r.top + r.height / 2 - t) / Math.max(1, b - t);
+    const px = cx < 0.34 ? "l" : cx > 0.66 ? "r" : "";
+    let py = cy < 0.34 ? "t" : cy > 0.66 ? "b" : "";
+    if (id === "homeTodos" && py !== "b") py = "t";
+    if (px || py) pinStore()[id] = [px, py];
+    else delete pinStore()[id];
+    setSpot(id, spotFromRect(id, r, spotOf(id)));
+    place(el, spotOf(id));
+  }
+
   function canvasRect(el) {
     const b = el.getBoundingClientRect();
     const s = stage().getBoundingClientRect();
@@ -431,6 +463,117 @@ const HomeGrid = (() => {
     });
     save();
     apply();
+  }
+
+  function nudgeSpot(id, dx, dy) {
+    const [px, py] = pinOf(id);
+    const sp = spotOf(id);
+    sp.x = px === "l" ? sp.x + dx / REF_W : px === "r" ? sp.x - dx / REF_W : sp.x + dx / SW;
+    sp.y = py === "t" ? sp.y + dy / REF_H : py === "b" ? sp.y - dy / REF_H : sp.y + dy / SH;
+    setSpot(id, sp);
+  }
+
+  function tidy(anchorId = "") {
+    if (stage()?.classList.contains("is-stack") || LAYOUTS[S().homeLayout]?.stack) return false;
+    const gap = 12;
+    const bounds = { l: 12, t: 64, r: window.innerWidth - 12, b: window.innerHeight - 12 };
+    const items = ITEMS.map(({ id }) => document.getElementById(id))
+      .filter((el) => el && getComputedStyle(el).display !== "none")
+      .map((el) => ({ id: el.id, r: el.getBoundingClientRect(), dx: 0, dy: 0 }))
+      .filter((it) => it.r.width && it.r.height);
+    if (items.length < 2) return false;
+    const box = (it) => ({ l: it.r.left + it.dx, t: it.r.top + it.dy, r: it.r.right + it.dx, b: it.r.bottom + it.dy });
+    const sep = (a, b) => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b);
+    const first = items.map((it) => ({ l: it.r.left, t: it.r.top, r: it.r.right, b: it.r.bottom }));
+    const gaps = first.map((a) => first.map((b) => Math.max(gap, Math.min(40, sep(a, b)))));
+    const overlap = (a, b, g) => {
+      const w = Math.min(a.r, b.r) - Math.max(a.l, b.l) + g;
+      const h = Math.min(a.b, b.b) - Math.max(a.t, b.t) + g;
+      if (w <= 0 || h <= 0) return 0;
+      return w * h + 40 * Math.min(w, h, a.r - b.l + g, b.r - a.l + g, a.b - b.t + g, b.b - a.t + g);
+    };
+    const outside = (a) =>
+      (Math.max(0, bounds.l - a.l) + Math.max(0, a.r - bounds.r)) * (a.b - a.t) +
+      (Math.max(0, bounds.t - a.t) + Math.max(0, a.b - bounds.b)) * (a.r - a.l);
+    const cost = () => {
+      let c = 0;
+      const boxes = items.map(box);
+      for (let i = 0; i < items.length; i++) {
+        c += outside(boxes[i]) * 4;
+        c += (items[i].dx ** 2 + items[i].dy ** 2) * (items[i].id === anchorId ? 2 : 0.15);
+        for (let j = i + 1; j < items.length; j++) c += overlap(boxes[i], boxes[j], gaps[i][j]) * 6;
+      }
+      return c;
+    };
+    let best = cost();
+    const start = best;
+    const all = { all: true };
+    for (let step = 32; step >= 1; step /= 2) {
+      let improved = true;
+      for (let round = 0; improved && round < 60; round++) {
+        improved = false;
+        for (const it of [...items, all]) {
+          if (it === all) {
+            for (const my of [step, -step]) {
+              items.forEach((x) => (x.dy += my));
+              const c = cost();
+              if (c < best - 0.5) {
+                best = c;
+                improved = true;
+              } else items.forEach((x) => (x.dy -= my));
+            }
+            continue;
+          }
+          for (const [mx, my] of [[0, step], [0, -step], [step, 0], [-step, 0]]) {
+            it.dx += mx;
+            it.dy += my;
+            const c = cost();
+            if (c < best - 0.5) {
+              best = c;
+              improved = true;
+            } else {
+              it.dx -= mx;
+              it.dy -= my;
+            }
+          }
+        }
+      }
+    }
+    if (best >= start - 0.5) return false;
+    items.forEach((it) => {
+      if (it.dx || it.dy) nudgeSpot(it.id, it.dx / zoomNow, it.dy / zoomNow);
+    });
+    save();
+    apply();
+    return true;
+  }
+
+  function tidyLayout() {
+    const stacked = stage()?.classList.contains("is-stack");
+    if (stacked) return false;
+    mark();
+    const moved = tidy();
+    if (!moved) undoStack.pop();
+    return moved;
+  }
+
+  function keepTop(id, before) {
+    const el = document.getElementById(id);
+    if (!el || !before?.height || stage()?.classList.contains("is-stack") || LAYOUTS[S().homeLayout]?.stack) return;
+    const after = el.getBoundingClientRect();
+    nudgeSpot(id, 0, (before.top - after.top) / zoomNow);
+    apply();
+    const r = el.getBoundingClientRect();
+    ITEMS.forEach(({ id: other }) => {
+      const o = document.getElementById(other);
+      if (!o || o === el || getComputedStyle(o).display === "none") return;
+      const q = o.getBoundingClientRect();
+      if (!q.height || q.top < before.bottom - 2 || q.left >= r.right || r.left >= q.right) return;
+      if (q.top < r.bottom + 12) nudgeSpot(other, 0, (r.bottom + 12 - q.top) / zoomNow);
+    });
+    apply();
+    tidy(id);
+    save();
   }
 
   function apply() {
@@ -697,6 +840,9 @@ const HomeGrid = (() => {
     }
     cancelDrag();
     editing = want;
+    try {
+      if (editing) sessionStorage.setItem("et-arranging", "1");
+    } catch {}
     view()?.classList.toggle("is-arranging", editing);
     document.body.classList.toggle("grid-arranging", editing);
     if (!editing) {
@@ -1092,18 +1238,30 @@ const HomeGrid = (() => {
           shown.push({ y: sy.line });
         }
       }
+      const L = edgeVar("--edge-l", 0), R = edgeVar("--edge-r", SW);
+      const T = edgeVar("--edge-t", 0), B = edgeVar("--edge-b", SH);
+      let minDy = T - union.top;
       ids.forEach((gid) => {
         const b = boxes[gid];
-        const floor = safeTop({ ...b, left: b.left + dx });
-        if (b.top + dy < floor) dy = floor - b.top;
+        minDy = Math.max(minDy, safeTop({ ...b, left: b.left + dx }) - b.top);
       });
+      const minDx = L - union.left, maxDx = R - union.width - union.left;
+      const maxDy = B - union.height - union.top;
+      const restDx = minDx <= maxDx ? clamp(dx, minDx, maxDx) : dx;
+      const restDy = minDy <= maxDy ? clamp(dy, minDy, maxDy) : Math.max(dy, minDy);
+      const rub = (over, dim) => (1 - 1 / ((over * 0.55) / dim + 1)) * dim;
+      const vdx = dx < restDx ? restDx - rub(restDx - dx, R - L) : dx > restDx ? restDx + rub(dx - restDx, R - L) : dx;
+      const vdy = dy < restDy ? restDy - rub(restDy - dy, B - T) : dy > restDy ? restDy + rub(dy - restDy, B - T) : dy;
       guides(shown);
+      drag.rest = {};
       ids.forEach((gid) => {
         const b = boxes[gid];
-        result[gid] = spotFromRect(gid, { ...b, left: b.left + dx, top: b.top + dy }, drag.from[gid]);
+        result[gid] = spotFromRect(gid, { ...b, left: b.left + vdx, top: b.top + vdy }, drag.from[gid]);
+        drag.rest[gid] = vdx === restDx && vdy === restDy ? result[gid] : spotFromRect(gid, { ...b, left: b.left + restDx, top: b.top + restDy }, drag.from[gid]);
       });
       sizeTip("", 0, 0);
     } else if ((mode === "e" || mode === "w") && WIDE.has(drag.id) && ids.length === 1) {
+      drag.rest = null;
       const b = boxes[drag.id];
       const sp = drag.from[drag.id];
       const fixed = e.altKey ? b.left + b.width / 2 : mode === "e" ? b.left : b.left + b.width;
@@ -1149,19 +1307,30 @@ const HomeGrid = (() => {
         guides(hits[0] ? [hits[0].g] : null);
       } else guides(null);
       const lead = drag.from[drag.id];
-      let s = clamp(lead.s * r, MIN_S, MAX_S);
+      const raw = lead.s * r;
+      let s = clamp(raw, MIN_S, MAX_S);
       if (e.ctrlKey || e.metaKey) s = Math.round(s * 10) / 10;
-      const ratio = s / lead.s;
-      const scaledBoxes = Object.fromEntries(ids.map((gid) => {
-        const b = boxes[gid];
-        return [gid, { left: F.x + (b.left - F.x) * ratio, top: F.y + (b.top - F.y) * ratio, width: b.width * ratio, height: b.height * ratio }];
-      }));
-      const lift = Math.max(0, ...Object.values(scaledBoxes).map((b) => safeTop(b) - b.top));
-      ids.forEach((gid) => {
-        const sp = drag.from[gid];
-        const b = scaledBoxes[gid];
-        result[gid] = spotFromRect(gid, { ...b, top: b.top + lift }, { ...sp, s: clamp(sp.s * ratio, MIN_S, MAX_S) });
-      });
+      const over = raw - s;
+      const span = MAX_S - MIN_S;
+      const shown = over ? s + Math.sign(over) * (1 - 1 / ((Math.abs(over) * 0.55) / span + 1)) * span * 0.25 : s;
+      const build = (target, loose) => {
+        const ratio = target / lead.s;
+        const scaledBoxes = Object.fromEntries(ids.map((gid) => {
+          const b = boxes[gid];
+          return [gid, { left: F.x + (b.left - F.x) * ratio, top: F.y + (b.top - F.y) * ratio, width: b.width * ratio, height: b.height * ratio }];
+        }));
+        const lift = Math.max(0, ...Object.values(scaledBoxes).map((b) => safeTop(b) - b.top));
+        const out = {};
+        ids.forEach((gid) => {
+          const sp = drag.from[gid];
+          const b = scaledBoxes[gid];
+          const sc = sp.s * ratio;
+          out[gid] = spotFromRect(gid, { ...b, top: b.top + lift }, { ...sp, s: loose ? sc : clamp(sc, MIN_S, MAX_S) });
+        });
+        return out;
+      };
+      Object.assign(result, build(shown, true));
+      drag.rest = over ? build(s, false) : null;
       sizeTip(`${Math.round(s * 100)}%`, e.clientX, e.clientY);
     }
 
@@ -1192,8 +1361,19 @@ const HomeGrid = (() => {
     if (commit && d.moved && d.result) {
       mark();
       S().homeLayout = "";
-      Object.entries(d.result).forEach(([gid, sp]) => setSpot(gid, sp));
+      const before = new Map(d.ids.map((gid) => [gid, document.getElementById(gid)?.getBoundingClientRect()]));
+      if (d.rest && d.mode !== "move") {
+        d.ids.forEach((gid) => document.getElementById(gid)?.classList.add("is-settling"));
+        setTimeout(() => d.ids.forEach((gid) => document.getElementById(gid)?.classList.remove("is-settling")), 360);
+      }
+      Object.entries(d.rest || d.result).forEach(([gid, sp]) => setSpot(gid, sp));
+      d.ids.forEach((gid) => {
+        const el = document.getElementById(gid);
+        if (el) place(el, spotOf(gid));
+      });
+      d.ids.forEach(anchorNearest);
       save();
+      d.glide = before;
     } else {
       d.ids.forEach((gid) => {
         const el = document.getElementById(gid);
@@ -1204,6 +1384,7 @@ const HomeGrid = (() => {
     selected = d.id;
     paintChrome();
     guardTop();
+    if (d.glide) glideFrom(d.glide);
     optionsRail(editing);
   }
 
@@ -1720,6 +1901,16 @@ const HomeGrid = (() => {
     document.fonts?.ready?.then(() => {
       reflow();
       guardTop();
+      setTimeout(() => {
+        const g = store();
+        if (g.anchored || S().homeLayout || drag || editing || !document.body.classList.contains("view-home")) return;
+        ITEMS.forEach(({ id }) => {
+          const el = document.getElementById(id);
+          if (el && isShown(el) && !(parseFloat(el.style.getPropertyValue("--w-push")) || 0)) anchorNearest(id);
+        });
+        g.anchored = 1;
+        save();
+      }, 1200);
     });
     document.fonts?.addEventListener?.("loadingdone", () => {
       reflow();
@@ -1742,12 +1933,6 @@ const HomeGrid = (() => {
           if (was !== h) moved = true;
           heights.set(en.target, h);
           if (en.target.id === "homeTodos") en.target.style.marginBottom = stackPreset() ? `${-Math.max(0, h - 120)}px` : "";
-          if (en.target.id === "homeTodos" && was > 0 && was !== h && !drag && !LAYOUTS[S().homeLayout]?.flow && pinOf("homeTodos")[1] === "") {
-            const sp = spotOf("homeTodos");
-            setSpot("homeTodos", { ...sp, y: clamp(sp.y + ((h - was) * (sp.s ?? 1)) / 2 / SH, LO, HI) });
-            place(en.target, spotOf("homeTodos"));
-            save();
-          }
         });
         if (!moved || queued) return;
         queued = true;
@@ -1770,7 +1955,11 @@ const HomeGrid = (() => {
     reveal();
 
     const resume = () => {
-      if (!S().layoutLocked && !editing) setEditing(true);
+      let here = false;
+      try {
+        here = sessionStorage.getItem("et-arranging") === "1";
+      } catch {}
+      if (here && !S().layoutLocked && !editing) setEditing(true);
     };
     const welcome = document.getElementById("welcomeScreen");
     if (welcome)
@@ -1811,6 +2000,8 @@ const HomeGrid = (() => {
     alignOf,
     setAlign,
     placeAt,
+    keepTop,
+    tidyLayout,
     layoutList,
     shapeOf,
     anchorOf,

@@ -13,6 +13,7 @@
     rememberWallpaper,
     readAsDataUrl,
     downscaleImage,
+    optimiseVideo,
     localiseImage,
     resolveMode,
     hexToRgb,
@@ -228,8 +229,59 @@
 
   const BAND = 0.2;
 
+  function kMeansPalette(points, k = 6, rounds = 10) {
+    if (points.length < k) return [];
+    const dist = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+    const centres = [points[Math.floor(points.length / 2)]];
+    while (centres.length < k) {
+      let far = points[0];
+      let best = -1;
+      for (const p of points) {
+        const d = Math.min(...centres.map((c) => dist(p, c)));
+        if (d > best) {
+          best = d;
+          far = p;
+        }
+      }
+      centres.push(far);
+    }
+    let groups = [];
+    for (let r = 0; r < rounds; r++) {
+      groups = centres.map(() => ({ r: 0, g: 0, b: 0, n: 0 }));
+      for (const p of points) {
+        let at = 0;
+        let near = Infinity;
+        centres.forEach((c, i) => {
+          const d = dist(p, c);
+          if (d < near) {
+            near = d;
+            at = i;
+          }
+        });
+        const g = groups[at];
+        g.r += p[0];
+        g.g += p[1];
+        g.b += p[2];
+        g.n++;
+      }
+      let moved = 0;
+      groups.forEach((g, i) => {
+        if (!g.n) return;
+        const next = [g.r / g.n, g.g / g.n, g.b / g.n];
+        moved += dist(next, centres[i]);
+        centres[i] = next;
+      });
+      if (moved < 1) break;
+    }
+    return groups
+      .map((g, i) => ({ r: centres[i][0], g: centres[i][1], b: centres[i][2], n: g.n }))
+      .filter((g) => g.n);
+  }
+
   function analyzeWallpaper(data, size) {
     const buckets = new Map();
+    const points = [];
+    const stride = Math.max(1, Math.round(size / 48));
     const bandRows = Math.max(1, Math.round(size * BAND));
 
     const bands = [0, 1, 2, 3].map(() => ({ r: 0, g: 0, b: 0, n: 0 }));
@@ -256,6 +308,7 @@
         sumY += Y;
         sumY2 += Y * Y;
 
+        if (x % stride === 0 && y % stride === 0) points.push([r, g, b]);
         const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
         let e = buckets.get(key);
         if (!e) buckets.set(key, (e = { r: 0, g: 0, b: 0, n: 0 }));
@@ -275,14 +328,31 @@
         ? Contrast.toHex({ r: t.r / t.n, g: t.g / t.n, b: t.b / t.n })
         : "#4a4a52";
 
+    const palette = rankColours(kMeansPalette(points));
     return {
-      accent: pickAccent(buckets),
+      accent: palette[0] || pickAccent(buckets),
+      palette,
       top: avg(bands[0]),
       middle: avg(bands[1]),
       bottom: avg(bands[2]),
       overall: avg(bands[3]),
       spread,
     };
+  }
+
+  function rankColours(groups) {
+    return groups
+      .map((e) => {
+        const mx = Math.max(e.r, e.g, e.b);
+        const mn = Math.min(e.r, e.g, e.b);
+        const chroma = mx === 0 ? 0 : (mx - mn) / mx;
+        const lum = (0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b) / 255;
+        const usable = Math.max(0.04, 1 - Math.pow((lum - 0.5) / 0.5, 4));
+        return { hex: Contrast.toHex({ r: e.r, g: e.g, b: e.b }), score: e.n * (chroma * chroma * 3 + 0.05) * usable };
+      })
+      .sort((a, b) => b.score - a.score)
+      .map((c) => c.hex)
+      .slice(0, 5);
   }
 
   function pickAccent(buckets) {
@@ -320,6 +390,18 @@
 
       settings.wpExtractedAccent = accent;
     }
+    const kept = [];
+    tone.palette
+      .map((c) => Contrast.tint(c, Contrast.isLight(tone.overall) ? "light" : "dark"))
+      .forEach((c) => {
+        const p = Contrast.toRgb(c);
+        const near = kept.some((k) => {
+          const q = Contrast.toRgb(k);
+          return (p.r - q.r) ** 2 + (p.g - q.g) ** 2 + (p.b - q.b) ** 2 < 900;
+        });
+        if (!near) kept.push(c);
+      });
+    settings.wpPalette = kept;
     settings.wpTone = {
       top: tone.top,
       middle: tone.middle,
@@ -631,20 +713,20 @@
         const file = e.target.files[0];
         e.target.value = "";
         if (!file) return;
-        const isVideo = file.type.startsWith("video/");
+        const isVideo = file.type.startsWith("video/") || /\.(mp4|m4v|mov|webm|mkv|ogv|avi|wmv|3gp)$/i.test(file.name);
         const type = isVideo ? "video" : "image";
 
-        if (isVideo && file.size > MAX_VIDEO_BYTES) {
-          ToastSystem.error(
-            `That video is ${(file.size / 1048576).toFixed(0)} MB. The limit is ${MAX_VIDEO_BYTES / 1048576} MB.`,
-          );
+        if (isVideo && file.size > 1024 * 1048576) {
+          ToastSystem.error("That video is over 1 GB. Try a shorter clip.");
           return;
         }
 
         uploadBtn.disabled = true;
+        const labelEl = uploadBtn.querySelector("span") || uploadBtn;
+        const label = labelEl.textContent;
         try {
           const dataUrl = isVideo
-            ? await readAsDataUrl(file)
+            ? await optimiseVideo(file, (p) => (labelEl.textContent = `Optimising ${Math.round(p * 100)}%`))
             : await downscaleImage(file);
           const id = uuid();
           const ref = await StorageManager.putMedia(id, dataUrl);
@@ -658,8 +740,42 @@
           ToastSystem.error(err?.message || "Could not use that file.");
         } finally {
           uploadBtn.disabled = false;
+          labelEl.textContent = label;
         }
       };
+    }
+
+    const dropZone = $("themeWpControls")?.closest(".st-card");
+    if (dropZone && fileInput?.onchange) {
+      let depth = 0;
+      const hasFile = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+      dropZone.addEventListener("dragenter", (e) => {
+        if (!hasFile(e)) return;
+        e.preventDefault();
+        depth++;
+        dropZone.classList.add("is-dropping");
+      });
+      dropZone.addEventListener("dragover", (e) => {
+        if (!hasFile(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      });
+      dropZone.addEventListener("dragleave", () => {
+        depth = Math.max(0, depth - 1);
+        if (!depth) dropZone.classList.remove("is-dropping");
+      });
+      dropZone.addEventListener("drop", (e) => {
+        if (!hasFile(e)) return;
+        e.preventDefault();
+        depth = 0;
+        dropZone.classList.remove("is-dropping");
+        const file = [...e.dataTransfer.files].find((f) => /^(image|video)\//.test(f.type) || /\.(heic|heif|avif|mkv|mov|m4v|webm)$/i.test(f.name));
+        if (!file) {
+          ToastSystem.info("Drop an image or video file");
+          return;
+        }
+        fileInput.onchange({ target: { files: [file], value: "" } });
+      });
     }
 
     const urlBtn = $("wpUrlApplyBtn");
@@ -668,7 +784,7 @@
       urlBtn.onclick = async () => {
         const val = urlInp.value.trim();
         if (!val) {
-          ToastSystem.info("Paste an image or .mp4 link first");
+          ToastSystem.info("Paste an image or video link first");
           return;
         }
         if (!/^https?:\/\//i.test(val)) {
@@ -676,7 +792,7 @@
           return;
         }
 
-        const isVideo = /\.(mp4|webm|ogg)(\?|$)/i.test(val);
+        const isVideo = /\.(mp4|m4v|mov|webm|ogg|ogv)(\?|$)/i.test(val);
         const type = isVideo ? "video" : "image";
 
         urlBtn.disabled = true;
@@ -848,19 +964,20 @@
             </div>
             <div class="st-row">
               <label class="st-label" for="stAccent1Picker">Primary accent</label>
-              <input type="color" id="stAccent1Picker" class="st-color" value="${effectiveAccent()}" />
+              <span class="st-row-tools">
+                <button id="stAccentResetBtn" class="et-wp-reset" type="button" title="Reset accent colours" aria-label="Reset accent colours">Reset</button>
+                <input type="color" id="stAccent1Picker" class="st-color" value="${effectiveAccent()}" />
+              </span>
             </div>
             <div class="st-row"${settings.accentGradient ? "" : ' hidden'} id="stAccent2Row">
               <label class="st-label" for="stAccent2Picker">Secondary accent</label>
               <input type="color" id="stAccent2Picker" class="st-color" value="${HEX6.test(settings.accent2 || "") ? settings.accent2 : effectiveAccent()}" />
             </div>
-            <button id="stAccentResetBtn" class="st-action-btn st-icon-reset" style="margin-top:2px;">Reset accent colours</button>
             <div class="st-row">
-              <label class="st-label" for="myntColorPicker">Base background</label>
+              <label class="st-label st-label-stack" for="myntColorPicker"><span>Base background</span><span class="st-hint">Used when no wallpaper is set</span></label>
               <input type="color" id="myntColorPicker" class="st-color"
                      value="${/^#[0-9a-f]{6}$/i.test(settings.solidSeed || "") ? settings.solidSeed : settings.mode === "light" ? "#c7d2fe" : "#090a0f"}" />
             </div>
-            <div class="st-hint">Used when no wallpaper is set.</div>
               </div>
             </div>
           </div>
@@ -875,13 +992,13 @@
             <div>
               <div id="themeWpControls" style="display:flex; flex-direction:column; gap:12px;">
                 <div class="st-wallpaper-source-row">
-                  <button class="mynt-wp-upload-btn st-action-btn primary st-icon-upload" id="wpUploadBtn">
+                  <button class="mynt-wp-upload-btn st-action-btn primary" id="wpUploadBtn">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="20" height="20" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                     <span>Upload media</span>
                   </button>
-                  <span class="st-wallpaper-or">or</span>
+                  <span class="st-hint st-wp-drop-hint">Drag a file here, or paste a link</span>
                   <div class="st-wallpaper-url-row">
-                    <input type="text" id="wpUrlInp" class="st-input" placeholder="Image or .mp4 link" />
+                    <input type="text" id="wpUrlInp" class="st-input" placeholder="Image or video link" />
                     <button id="wpUrlApplyBtn" class="st-action-btn st-icon-link">Use URL</button>
                   </div>
                 </div>

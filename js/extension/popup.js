@@ -204,10 +204,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     : [{ value: "new", label: "Create Inbox Board" }];
 
   const lastBoardId = localSettings?.lastSavedBoardId;
+  const guess = activeTab ? BoardGuess.best(boards, activeTab.url, activeTab.title) : null;
+  const saved = activeTab ? BoardGuess.findUrl(boards, activeTab.url) : null;
   const defaultValue =
-    lastBoardId && options.some((o) => o.value === lastBoardId)
-      ? lastBoardId
-      : options[0].value;
+    saved && options.some((o) => o.value === saved.board.id)
+      ? saved.board.id
+      : guess && options.some((o) => o.value === guess.id)
+        ? guess.id
+        : lastBoardId && options.some((o) => o.value === lastBoardId)
+          ? lastBoardId
+          : options[0].value;
 
   if (boardSelectContainer) {
     setSafeHTML(
@@ -222,6 +228,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   const errorMsg = $("errorMsg");
+  if (saved && errorMsg) {
+    errorMsg.classList.add("qs-info");
+    errorMsg.textContent = `Already saved in ${saved.board.name}.`;
+    errorMsg.style.display = "block";
+  }
   const fail = (msg) => {
     saving = false;
     saveBtn.disabled = false;
@@ -465,6 +476,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const boardSelect = $("boardSelect");
     const boardId = boardSelect ? boardSelect.value : "new";
+    const dupe = BoardGuess.findUrl(boards.filter((b) => b.id === boardId), url);
+    if (dupe) {
+      fail(`Already saved in ${dupe.board.name}.`);
+      return;
+    }
     const newBookmark = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       title,

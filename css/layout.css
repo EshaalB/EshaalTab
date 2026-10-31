@@ -11,7 +11,7 @@
   z-index: 0;
   opacity: 0;
   transition: opacity var(--dur-4) var(--ease-out);
-  transform: translateZ(0) scale(calc(var(--wp-zoom, 1) * var(--wp-layer-scale, 1)));
+  transform: translateZ(0) translate(var(--wp-pan-x, 0%), var(--wp-pan-y, 0%)) scale(calc(var(--wp-zoom, 1) * var(--wp-layer-scale, 1)));
   transform-origin: var(--wp-origin, 50% 50%);
 }
 
@@ -21,10 +21,14 @@
   background-repeat: no-repeat;
 }
 
+body.wp-vivid :is(#photo-bg, #video-bg) {
+  filter: var(--wp-tone);
+}
+
 body.wp-blur-on #photo-bg,
 body.wp-blur-on #video-bg {
   --wp-layer-scale: var(--wp-blur-scale, 1);
-  filter: blur(var(--wp-blur-amount, 0px));
+  filter: var(--wp-tone, saturate(1)) blur(var(--wp-blur-amount, 0px));
   transition:
     filter var(--dur-3) var(--ease-out),
     opacity var(--dur-4) var(--ease-out);
@@ -49,6 +53,11 @@ body:is(.view-boards, .view-notes) #photo-bg::after {
   opacity: 1;
 }
 
+body.wp-page-baked #photo-bg::after {
+  background: var(--wp-page-img) center / 100% 100% no-repeat;
+  filter: none;
+}
+
 @starting-style {
   body:is(.view-boards, .view-notes) #photo-bg::after {
     opacity: 0;
@@ -57,7 +66,7 @@ body:is(.view-boards, .view-notes) #photo-bg::after {
 
 body:is(.view-boards, .view-notes) #video-bg.active {
   --wp-layer-scale: var(--wp-page-scale, 1.04);
-  filter: blur(var(--wp-page-blur, 8px));
+  filter: var(--wp-tone, saturate(1)) blur(var(--wp-page-blur, 8px));
 }
 
 html.is-lite {
@@ -441,7 +450,7 @@ body.theme-light .et-topbar-link:hover {
   color: var(--text);
   box-shadow: var(--e3);
   transform: translateX(-50%);
-  animation: et-welcome-in var(--dur-3) var(--ease-out) both;
+  animation: et-welcome-in var(--dur-spring) var(--ease-spring) both;
 }
 
 .et-welcome[hidden] {
@@ -700,7 +709,7 @@ body.wallpaper-mode {
     var(--accent-ink, var(--accent-color)) 62%,
     var(--wp-ink-mid, #fff)
   );
-  --plate-rgb: 0, 0, 0;
+  --plate-rgb: 30, 31, 36;
   --plate-ink: #ffffff;
 }
 
@@ -1198,8 +1207,8 @@ body.wallpaper-mode .et-home-pinned {
   position: relative;
   display: grid;
   place-items: center;
-  width: calc(64px * var(--ui-scale));
-  height: calc(64px * var(--ui-scale));
+  width: calc(56px * var(--ui-scale));
+  height: calc(56px * var(--ui-scale));
   flex-shrink: 0;
   padding: 0;
   border: none;
@@ -1226,8 +1235,8 @@ body.wallpaper-mode .et-home-pinned {
   position: relative;
   display: grid;
   place-items: center;
-  width: calc(52px * var(--ui-scale));
-  height: calc(52px * var(--ui-scale));
+  width: calc(44px * var(--ui-scale));
+  height: calc(44px * var(--ui-scale));
   border-radius: var(--r-md);
 
   background: rgba(var(--wp-ink-rgb, 255, 255, 255), 0.14);
@@ -1262,8 +1271,8 @@ body.radius-sharp .dock-pin-menu-btn {
 }
 
 .dock-pin-fav {
-  width: calc(26px * var(--ui-scale));
-  height: calc(26px * var(--ui-scale));
+  width: calc(22px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
   object-fit: contain;
 }
 
@@ -1271,20 +1280,9 @@ body.radius-sharp .dock-pin-menu-btn {
   transition: transform var(--dur-3) var(--ease-out);
 }
 
-.dock-pin:hover .dock-pin-fav,
-.dock-pin:focus-visible .dock-pin-fav,
 .dock-pin-add:hover .dock-pin-icon > svg,
 .dock-pin-add:focus-visible .dock-pin-icon > svg {
   transform: scale(1.22);
-}
-
-.dock-pin:active .dock-pin-fav {
-  transform: scale(1.06);
-}
-
-body.wallpaper-mode .dock-pin:hover .dock-pin-icon,
-body.wallpaper-mode .dock-pin:focus-visible .dock-pin-icon {
-  background: rgba(var(--wp-ink-rgb, 255, 255, 255), 0.24);
 }
 
 body.wallpaper-mode.pins-plate .dock-pin:focus-visible .dock-pin-icon {
@@ -1294,21 +1292,17 @@ body.wallpaper-mode.pins-plate .dock-pin:focus-visible .dock-pin-icon {
 body.solid-mode .dock-pin-icon {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 18%, transparent);
 }
 
 body.solid-mode.theme-dark .dock-pin-icon {
   background: var(--pin-tile-bg, #25262c);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-body.solid-mode .dock-pin:hover .dock-pin-icon,
 body.icon-duotone .dock-pin-fav:not(.is-fallback) {
   filter: url("#et-icon-tint");
 }
 
-body.icon-duotone .dock-pin:hover .dock-pin-fav,
-body.icon-duotone .dock-pin:focus-visible .dock-pin-fav {
+body.icon-duotone .dock-pin-wrap:is(:hover, :focus-within) .dock-pin-fav {
   filter: none;
 }
 
@@ -1423,16 +1417,16 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
   .dock-pin-wrap,
   .et-home-pinned > .dock-pin-add,
 .et-home-pinned > .dock-pin-boards {
-    width: 56px;
-    height: 56px;
+    width: 50px;
+    height: 50px;
   }
   .dock-pin-icon {
-    width: 46px;
-    height: 46px;
+    width: 40px;
+    height: 40px;
   }
   .dock-pin-fav {
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
   }
 }
 
@@ -1468,7 +1462,7 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
   pointer-events: auto;
   opacity: 0;
   transform: translateY(6px);
-  animation: toastSlideIn var(--dur-2) var(--ease-out) forwards;
+  animation: toastSlideIn var(--dur-spring) var(--ease-spring) forwards;
   transition:
     transform var(--dur-2) var(--ease-out),
     opacity var(--dur-2) var(--ease-out);
@@ -1933,7 +1927,7 @@ body.theme-light:not(.wallpaper-mode) .dock-pin-add:hover .dock-pin-icon {
 }
 
 body.wallpaper-mode.theme-light {
-  --plate-rgb: 255, 255, 255;
+  --plate-rgb: 247, 245, 240;
   --plate-ink: #14151a;
 }
 
@@ -2386,34 +2380,18 @@ body.has-meta-color #homeDate .et-home-date {
   font-weight: 700;
 }
 
-.et-home-pinned > .dock-pin-add:not(:only-child) {
-  margin-left: calc(12px * var(--ui-scale));
-}
-
 .et-home-pinned.is-column > .dock-pin-boards {
   margin-left: 0;
   margin-top: calc(8px * var(--ui-scale));
 }
 
-.et-home-pinned.is-column > .dock-pin-add:not(:only-child) {
-  left: 50%;
-  top: 100%;
-  margin-left: 0;
-  margin-top: calc(12px * var(--ui-scale));
-  transform: translateX(-50%);
-}
-
-.et-home-pinned:is(.has-fixed-cols, .has-fixed-rows) > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
+.et-home-pinned:is(.has-fixed-cols, .has-fixed-rows) > .dock-pin-boards {
   position: relative;
   inset: auto;
   margin: 0;
   transform: none;
   justify-self: center;
   align-self: center;
-}
-
-.et-home-pinned:is(.has-fixed-cols, .has-fixed-rows) > .dock-pin-add:not(:only-child) {
-  opacity: 0.6;
 }
 
 body.shadow-clock-off :is(#clockTime, #clockTime *) {
@@ -2527,22 +2505,8 @@ body.shadow-tasks-strong :is(#homeTodos, #homeTodos *) {
   opacity: 1;
 }
 
-.et-home-pinned > .dock-pin-add:not(:only-child) {
-  position: relative;
-  left: auto;
-  top: auto;
-  margin: 0;
-  transform: none;
-}
-
-.et-home-pinned > .dock-pin-add:not(:only-child):hover,
-.et-home-pinned > .dock-pin-add:focus-visible {
-  opacity: 1;
-}
-
 body.wallpaper-mode .dock-pin-wrap .dock-pin-icon {
   background: rgba(var(--plate-rgb, 0, 0, 0), calc(var(--pins-opacity, 0.5) * 0.65));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff calc(var(--pins-opacity, 0.5) * 28%), transparent);
 }
 
 .dock-pin {
@@ -2603,12 +2567,12 @@ body.wallpaper-mode .dock-pin-wrap .dock-pin-icon {
   flex-shrink: 0;
 }
 
-.et-home-pinned.has-titles > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
+.et-home-pinned.has-titles > .dock-pin-boards {
   align-self: start;
 }
 
 .et-home-pinned.has-titles > :is(.dock-pin-boards, .dock-pin-add:not(:only-child)) {
-  height: calc(52px * var(--ui-scale));
+  height: calc(44px * var(--ui-scale));
 }
 
 body.wallpaper-mode {

@@ -150,6 +150,7 @@ const ToastSystem = (() => {
       onAction();
       dismiss(toast);
     });
+    if (actionLabel === "Undo") toast.dataset.undo = "";
     toast
       .querySelector(".toast-dismiss-btn")
       ?.addEventListener("click", () => dismiss(toast));
@@ -158,6 +159,22 @@ const ToastSystem = (() => {
 
     return createController(toast);
   }
+
+  function undoLatest() {
+    const toasts = [...($("toastContainer")?.querySelectorAll(".toast-msg[data-undo]:not(.is-exiting)") || [])];
+    const btn = toasts.at(-1)?.querySelector(".toast-action-btn");
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+    if (document.body.classList.contains("grid-arranging")) return;
+    const t = e.target;
+    if (t instanceof Element && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+    if (undoLatest()) e.preventDefault();
+  });
 
   function dismiss(toast) {
     if (!toast || toast.classList.contains("is-exiting")) return;
@@ -181,6 +198,7 @@ const ToastSystem = (() => {
     show,
     action,
     dismiss,
+    undoLatest,
     default: (msg, dur, detail) => show(msg, "info", dur, detail),
     success: (msg, dur, detail) => show(msg, "success", dur, detail),
     error: (msg, dur, detail) => show(msg, "error", Math.max(dur || 0, 7000), detail),
