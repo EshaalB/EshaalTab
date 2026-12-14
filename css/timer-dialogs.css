@@ -45,8 +45,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-soft);
 }
 
 .dialog-modal-title {
@@ -143,7 +141,11 @@
 
 .et-modal-btn.primary:hover {
   background: var(--accent-fill, var(--accent-color));
-  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 14%, transparent);
+  box-shadow: var(--accent-hover);
+}
+
+.et-modal-btn.primary:active {
+  box-shadow: var(--accent-press);
 }
 
 .et-modal-btn.primary.danger {
@@ -622,25 +624,49 @@
     visibility var(--dur-4) var(--ease-out);
 }
 
-.et-pomo-status-badge {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.15em;
-  color: rgba(255, 255, 255, 0.25);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
+.et-pomo-status-badge,
 .et-pomo-sessions-badge {
+  color: rgba(255, 255, 255, 0.66);
   font-size: var(--fs-xs);
-  color: rgba(255, 255, 255, 0.18);
   white-space: nowrap;
 }
 
-.et-pomo-sessions-badge::before {
-  content: "·";
-  margin-right: var(--sp-4);
-  color: rgba(255, 255, 255, 0.14);
+.et-pomo-status-badge {
+  font-weight: 600;
+}
+
+.et-pomo-week {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.et-pomo-week[hidden] {
+  display: none;
+}
+
+.et-pomo-day {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 14px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.et-pomo-day i {
+  width: 8px;
+  border-radius: var(--r-xs);
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.et-pomo-day.is-today {
+  color: #fff;
+}
+
+.et-pomo-day.is-today i {
+  background: #fff;
 }
 
 .whats-new-list {

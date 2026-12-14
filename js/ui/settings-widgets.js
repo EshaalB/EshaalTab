@@ -180,8 +180,7 @@
 
       setSafeHTML(grid, APP_FONTS.map(f => `
         <button type="button" class="st-font-card ${f.value === current ? 'is-active' : ''}" data-font="${f.value}" style="font-family: ${f.stack};">
-          <div class="st-font-preview">Sunday</div>
-          <div class="st-font-name">${escapeHtml(f.label)}</div>
+          <span class="st-font-preview">${escapeHtml(f.label)}</span>
         </button>
       `).join(""));
 
@@ -207,9 +206,9 @@
     const tile = (wp, removable) => `<div class="wp-gallery-item ${wp.value === settings.backgroundValue ? "active" : ""}" data-wp-val="${escapeHtml(wp.value)}" data-wp-type="${wp.type}" role="button" tabindex="0" aria-label="${escapeHtml(wp.name || "Wallpaper")}"><div class="wp-gallery-thumb" data-wp-thumb="${escapeHtml(wp.value)}" data-wp-thumb-type="${wp.type}"></div>${removable ? `<button class="wp-gallery-del" data-wp-del="${escapeHtml(wp.value)}" aria-label="Delete wallpaper" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>` : ""}</div>`;
     return `
         <div class="st-container">
-          <div class="st-accordion is-expanded" data-page="appearance">
+          <div class="st-accordion is-expanded" data-page="appearance" data-accordion-key="general appearance">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">General appearance</span>
+              <span class="st-group-title">Corners and font</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
@@ -241,8 +240,8 @@
             </button>
             <div class="st-accordion-body">
               <div class="st-card wp-library-card">
-                ${saved.length ? `<div class="st-label">Saved</div><div class="wp-gallery-grid wp-saved-grid">${saved.map((w) => tile(w, true)).join("")}</div>` : ""}
-                <div class="st-label">Presets</div>
+                ${saved.length ? `<h3>Saved</h3><div class="wp-gallery-grid wp-saved-grid">${saved.map((w) => tile(w, true)).join("")}</div>` : ""}
+                ${saved.length ? `<h3>Included</h3>` : ""}
                 <div class="wp-gallery-grid">${packaged.map((w) => tile(w, false)).join("")}</div>
               </div>
             </div>
@@ -270,10 +269,9 @@
                 <div class="se-label et-wp-slider-head"><span>Vertical position</span><span class="et-wp-slider-tools"><span id="stWpPosYVal" data-slider-val="stWpPosY" data-slider-suffix="%">${settings.wallpaperPosY ?? 50}%</span><button type="button" class="et-wp-reset" data-wp-reset="stWpPosY" aria-label="Reset vertical position" title="Reset">Reset</button></span></div>
                 <input type="range" class="se-slider" id="stWpPosY" min="-250" max="350" value="${settings.wallpaperPosY ?? 50}" />
 
-                <label class="st-row" style="cursor:pointer;"><span class="st-label">Dim bright wallpapers</span><input type="checkbox" id="stWpOverlayToggle" ${settings.wallpaperOverlay ? "checked" : ""} /></label>
-                <div class="st-hint">Darkens the whole wallpaper so text stays readable.</div>
+                <label class="st-row" style="cursor:pointer;"><span class="st-label">Dim the wallpaper</span><input type="checkbox" id="stWpOverlayToggle" ${settings.wallpaperOverlay ? "checked" : ""} /></label>
                 <div id="stWpOverlayOpacityRow" style="display:${settings.wallpaperOverlay ? "flex" : "none"}; flex-direction:column; gap:6px;">
-                  <div class="se-label" style="display:flex; justify-content:space-between;"><span>Dim amount</span><span id="stWpOverlayOpacityVal" data-slider-val="stWpOverlayOpacity" data-slider-suffix="%">${settings.wallpaperOverlayOpacity ?? 35}%</span></div>
+                  <div class="se-label" style="display:flex; justify-content:space-between;"><span>Amount</span><span id="stWpOverlayOpacityVal" data-slider-val="stWpOverlayOpacity" data-slider-suffix="%">${settings.wallpaperOverlayOpacity ?? 35}%</span></div>
                   <input type="range" class="se-slider" id="stWpOverlayOpacity" min="0" max="90" step="5" value="${settings.wallpaperOverlayOpacity ?? 35}" />
                 </div>
 
@@ -281,10 +279,9 @@
                 <input type="range" class="se-slider" id="stWpVivid" min="0" max="100" step="5" value="${settings.wallpaperVivid ?? 0}" />
                 <div class="st-hint">Richer colour and contrast for washed-out wallpapers.</div>
 
-                <label class="st-row" style="cursor:pointer;"><span class="st-label">Soften wallpaper on Home</span><input type="checkbox" id="stWpBlurToggle" ${settings.wallpaperBlur ? "checked" : ""} /></label>
-                <div class="st-hint">Blurs the wallpaper on Home so text stands out.</div>
+                <label class="st-row" style="cursor:pointer;"><span class="st-label">Blur on Home</span><input type="checkbox" id="stWpBlurToggle" ${settings.wallpaperBlur ? "checked" : ""} /></label>
                 <div id="stWpBlurAmountRow" style="display:${settings.wallpaperBlur ? "flex" : "none"}; flex-direction:column; gap:6px;">
-                  <div class="se-label" style="display:flex; justify-content:space-between;"><span>Softness</span><span id="stWpBlurAmountVal" data-slider-val="stWpBlurAmount" data-slider-suffix="%">${settings.wallpaperBlurAmount ?? 40}%</span></div>
+                  <div class="se-label" style="display:flex; justify-content:space-between;"><span>Amount</span><span id="stWpBlurAmountVal" data-slider-val="stWpBlurAmount" data-slider-suffix="%">${settings.wallpaperBlurAmount ?? 40}%</span></div>
                   <input type="range" class="se-slider" id="stWpBlurAmount" min="0" max="100" step="1" value="${settings.wallpaperBlurAmount ?? 40}" />
                 </div>
                 ${settings.backgroundType === "video" ? `<label class="st-row" style="cursor:pointer;"><span class="st-label">Mute video</span><input type="checkbox" id="stWpMuteToggle" ${settings.wallpaperMuted !== false ? "checked" : ""} /></label><div class="se-label" style="display:flex; justify-content:space-between;"><span>Volume</span><span id="stWpVolumeVal" data-slider-val="stWpVolume" data-slider-suffix="%">${Math.round((settings.wallpaperVolume ?? 0.5) * 100)}%</span></div><input type="range" class="se-slider" id="stWpVolume" min="0" max="100" step="5" value="${Math.round((settings.wallpaperVolume ?? 0.5) * 100)}" />` : ""}

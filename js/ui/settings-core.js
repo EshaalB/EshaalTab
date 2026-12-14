@@ -632,7 +632,7 @@ const SettingsRenderer = (() => {
       items: [
         { id: "widgets", label: "Home widgets", tabs: [], find: "clock time date day AM PM greeting name weather tasks todos to-dos font size colour color shadow position rotation alignment visibility gmail mail email" },
         { id: "boards", label: "Boards", tabs: [], find: "board width columns colour color background opacity" },
-        { id: "notes", label: "Notes & tasks", tabs: [], find: "notes todos to-dos checklist text size background colour color opacity" },
+        { id: "notes", label: "Notepad", tabs: [], find: "notepad notes todos to-dos checklist clipboard snippets prompts text size background colour color opacity" },
       ],
     },
     {
@@ -693,6 +693,49 @@ const SettingsRenderer = (() => {
       ? !(contextPage() === "widgets" && pageById("widget:navSearch"))
       : !["widgets", "boards", "notes"].includes(id) || id === contextPage();
 
+  const NAV_ICON_PATHS = {
+    style: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a6 6 0 0 0 6-6c0-4.4-4.5-8.6-10-8.6z"/>',
+    wallpaper: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    surfaces: '<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+    presets: '<path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    widgets: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    boards: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+    notes: '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.4z"/><path d="M13 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    privacy: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    dot: '<circle cx="12" cy="12" r="3"/>',
+  };
+  const navIcon = (it) => {
+    if (String(it.id).startsWith("widget:")) {
+      const raw = window.ControlDock?.widgetIcon?.(it.id.slice(7));
+      if (raw) return raw.replace(/<svg[^>]*>/, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">');
+    }
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICON_PATHS[it.id] || NAV_ICON_PATHS.dot}</svg>`;
+  };
+  const NAV_FOLD_KEY = "et-set-nav-folded";
+  const foldedGroups = () => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(NAV_FOLD_KEY) || "[]"));
+    } catch {
+      return new Set();
+    }
+  };
+  function toggleNavGroup(name) {
+    const set = foldedGroups();
+    if (set.has(name)) set.delete(name);
+    else set.add(name);
+    try {
+      localStorage.setItem(NAV_FOLD_KEY, JSON.stringify([...set]));
+    } catch {}
+    const group = [...document.querySelectorAll("#settingsNav .et-set-nav-group")].find((g) => g.querySelector(".et-set-nav-group-title")?.dataset.navGroup === name);
+    if (!group || group.classList.contains("is-current")) return;
+    const folded = set.has(name);
+    group.classList.toggle("is-folded", folded);
+    group.querySelector(".et-set-nav-group-title")?.setAttribute("aria-expanded", String(!folded));
+  }
+
   function renderSettingsNav(filter = "") {
     const nav = $("settingsNav");
     if (!nav) return;
@@ -718,20 +761,25 @@ const SettingsRenderer = (() => {
       return;
     }
 
+    const folded = q ? new Set() : foldedGroups();
     setSafeHTML(
       nav,
       groups
-        .map(
-          (g) => `
-        <div class="et-set-nav-group">
-          <div class="et-set-nav-group-title">${escapeHtml(g.group)}</div>
+        .map((g) => {
+          const current = g.items.some((it) => it.id === activePage);
+          const open = current || !folded.has(g.group);
+          return `
+        <div class="et-set-nav-group${current ? " is-current" : ""}${open ? "" : " is-folded"}">
+          <button type="button" class="et-set-nav-group-title" data-nav-group="${escapeHtml(g.group)}" aria-expanded="${open}">${escapeHtml(g.group)}</button>
+          <div class="et-set-nav-items">
           ${g.items
             .map(
-              (it) => `<button type="button" class="et-set-nav-item${it.sub ? " is-sub" : ""}" data-page="${it.id}">${escapeHtml(it.label)}</button>`,
+              (it) => `<button type="button" class="et-set-nav-item${it.sub ? " is-sub" : ""}" data-page="${it.id}"><span class="et-set-nav-icon">${navIcon(it)}</span><span class="et-set-nav-label">${escapeHtml(it.label)}</span></button>`,
             )
             .join("")}
-        </div>`,
-        )
+          </div>
+        </div>`;
+        })
         .join(""),
     );
     markActiveNavItem();
@@ -752,6 +800,16 @@ const SettingsRenderer = (() => {
   }
 
   function markActiveNavItem() {
+    $$("#settingsNav .et-set-nav-group").forEach((group) => {
+      const items = [...group.querySelectorAll(".et-set-nav-item")];
+      const at = items.findIndex((el) => el.dataset.page === activePage);
+      group.classList.toggle("is-current", at >= 0);
+      if (at >= 0) {
+        group.classList.remove("is-folded");
+        group.querySelector(".et-set-nav-group-title")?.setAttribute("aria-expanded", "true");
+      }
+      items.forEach((el, i) => el.classList.toggle("is-before", at >= 0 && i < at));
+    });
     $$("#settingsNav .et-set-nav-item").forEach((el) => {
       const on = el.dataset.page === activePage;
       el.classList.toggle("is-active", on);
@@ -826,7 +884,7 @@ const SettingsRenderer = (() => {
 
         pop = document.createElement("div");
         pop.className = "st-picker";
-        const targetLabel = ({ clockColor: "Time colour", dayColor: "Day colour", dateColor: "Date colour", greetingColor: "Greeting colour", weatherColor: "Weather colour", tasksColor: "Tasks colour", boardsBackground: "Boards background", notesBackground: "Notes background", notesBannerColor: "Banner colour", tasksBackground: "Tasks background", searchBackground: "Search bar background", clockGradFrom: "Gradient start", clockGradTo: "Gradient end" })[input.dataset.colour]
+        const targetLabel = ({ clockColor: "Time colour", dayColor: "Day colour", dateColor: "Date colour", greetingColor: "Greeting colour", weatherColor: "Weather colour", tasksColor: "Tasks colour", boardsBackground: "Boards background", notesBackground: "Notes background", notesBannerColor: "Banner colour", tasksBackground: "Tasks background", searchBackground: "Search bar background", topbarBackground: "Top bar background", clockGradFrom: "Gradient start", clockGradTo: "Gradient end" })[input.dataset.colour]
           || input.closest(".st-row")?.querySelector(".st-label")?.textContent.trim()
           || input.getAttribute("aria-label") || "Colour";
         pop.setAttribute("role", "dialog");
@@ -1385,6 +1443,11 @@ const SettingsRenderer = (() => {
 
     const nav = $("settingsNav");
     nav?.addEventListener("click", (e) => {
+      const head = e.target.closest("[data-nav-group]");
+      if (head) {
+        toggleNavGroup(head.dataset.navGroup);
+        return;
+      }
       const item = e.target.closest(".et-set-nav-item");
       if (item) goToPage(item.dataset.page);
     });
@@ -1544,6 +1607,7 @@ const SettingsRenderer = (() => {
       btn.append(preview, "Custom");
       const label = input.closest(".st-row")?.querySelector(".st-label")?.textContent;
       btn.setAttribute("aria-label", `${label?.trim() || input.getAttribute("aria-label") || "Colour"}: choose custom colour`);
+      btn.title = "Custom colour";
       input.before(btn);
       input.hidden = true;
       input.tabIndex = -1;
@@ -1690,14 +1754,18 @@ const SettingsRenderer = (() => {
         const effects = document.createElement("section");
         effects.className = "et-settings-section";
         effects.dataset.accordionKey = "wallpaper effects";
-        setSafeHTML(effects, '<h3>Effects</h3><div class="et-settings-section-body"></div>');
+        setSafeHTML(effects, '<h3>Dimming and blur</h3><div class="et-settings-section-body"></div>');
         const items = [...card.children];
         effects.lastElementChild.append(...items.slice(items.indexOf(effectsStart)));
         fit.after(effects);
       }
     }
     const library = host.querySelector(".wp-library-card")?.closest(".et-settings-section, .wp-library");
-    if (library) host.prepend(library);
+    if (library) {
+      library.querySelector(":scope > h3")?.remove();
+      library.setAttribute("aria-label", "Wallpapers");
+      host.prepend(library);
+    }
   }
 
   function renderPageInto(host, page, hide = []) {
@@ -1838,13 +1906,80 @@ const SettingsRenderer = (() => {
     return Math.max(0, Math.min(100, raw));
   }
 
+  const TOPBAR_SOLID = 90;
+  const topbarStyle = (settings = StorageManager.getSettings()) => {
+    const s = surfaceStrengths(settings).topbar;
+    return s < 1 ? "none" : s < TOPBAR_SOLID ? "glass" : "solid";
+  };
+
+  function paintTopbar(settings = StorageManager.getSettings()) {
+    const el = document.documentElement.style;
+    const body = document.body.classList;
+    const style = topbarStyle(settings);
+    body.toggle("topbar-plate", style !== "none");
+    body.toggle("topbar-glass", style === "glass");
+    if (style === "none") {
+      ["--bar-fill", "--bar-plate-ink", "--bar-pill", "--bar-accent"].forEach((k) => el.removeProperty(k));
+      return;
+    }
+
+    const onWallpaper = ["image", "video"].includes(settings.backgroundType);
+    const light = resolveMode() === "light";
+    const scrim = onWallpaper && settings.wallpaperOverlay ? (settings.wallpaperOverlayOpacity ?? 35) / 100 : 0;
+    const behind = hexToRgb(
+      (onWallpaper && (settings.wpTone?.top || settings.wpTone?.overall)) ||
+        (onWallpaper ? "#14161c" : el.getPropertyValue("--page-bg").trim()) ||
+        (light ? "#f4f6f8" : "#14161c"),
+    );
+    const ground = mixRgb({ r: 0, g: 0, b: 0 }, behind, scrim);
+    const groundLight = Contrast.isLight(Contrast.toHex(ground));
+
+    const custom = HEX6.test(settings.topbarBackground || "") ? hexToRgb(settings.topbarBackground) : null;
+    const base =
+      custom ||
+      (style === "solid"
+        ? hexToRgb(light ? "#faf8f5" : "#1a1a1e")
+        : onWallpaper
+          ? hexToRgb(groundLight ? "#f7f5f0" : "#1e1f24")
+          : hexToRgb(groundLight ? "#14151a" : "#ffffff"));
+
+    const inkOn = (bg) => (Contrast.ratio(Contrast.INK_DARK, bg) >= Contrast.ratio(Contrast.INK_LIGHT, bg) ? Contrast.INK_DARK : Contrast.INK_LIGHT);
+    const strength = surfaceStrengths(settings).topbar / TOPBAR_SOLID;
+    let alpha = 1;
+    let surface = base;
+    let ink = inkOn(Contrast.toHex(base));
+    if (style === "glass") {
+      const still = document.documentElement.classList.contains("is-lite") || !!settings.performanceMode;
+      alpha = custom || onWallpaper ? 0.25 + strength * 0.55 : 0.04 + strength * 0.1;
+      if (still && onWallpaper) alpha = Math.max(alpha, 0.72);
+      surface = mixRgb(base, ground, alpha);
+      ink = inkOn(Contrast.toHex(surface));
+      if (onWallpaper) {
+        ink = inkOn(Contrast.toHex(base));
+        const worst = mixRgb(hexToRgb(ink), ground, 0.35);
+        while (alpha < 0.98 && Contrast.ratio(ink, Contrast.toHex(mixRgb(base, worst, alpha))) < 5.5) alpha += 0.03;
+        surface = mixRgb(base, ground, alpha);
+      }
+    }
+    const accent = el.getPropertyValue("--accent-display").trim() || DEFAULT_ACCENT;
+    const lift = (tone) => Contrast.toHex(mixRgb(hexToRgb(tone), surface, 0.12));
+    const other = ink === Contrast.INK_DARK ? Contrast.INK_LIGHT : Contrast.INK_DARK;
+    const pill = Contrast.ratio(ink, lift(ink)) >= 4.5 ? ink : other;
+    const picked = lift(pill);
+    const tinted = Contrast.readable(accent, picked, 60);
+    el.setProperty("--bar-fill", `rgba(${base.r}, ${base.g}, ${base.b}, ${alpha.toFixed(3)})`);
+    el.setProperty("--bar-plate-ink", ink);
+    el.setProperty("--bar-pill", pill);
+    el.setProperty("--bar-accent", Contrast.ratio(tinted, picked) >= 4.5 ? tinted : ink);
+  }
+
   function surfaceStrengths(settings) {
     const t = overallStrength(settings) / 100;
 
     const lift = (amount) => (t + amount * t * (1 - t) * 4) * 100;
     const auto = {
       boards: t * 100,
-      topbar: lift(0.04),
+      topbar: Math.min(TOPBAR_SOLID - 5, lift(0.04)),
       search: lift(0.04),
       notes: t * 100,
       widgets: lift(0.08),
@@ -2605,6 +2740,7 @@ const SettingsRenderer = (() => {
       Contrast.isLight(dim(tone.overall)),
     );
     applyTextHalo(settings, { spread: tone.spread, worstLc });
+    paintTopbar(settings);
   }
 
   const HALO_FLOOR_LC = 78;
@@ -2677,10 +2813,8 @@ const SettingsRenderer = (() => {
     el.setProperty("--search-opacity", px(strengths.search));
     document.body.classList.toggle("search-thin", strengths.search < 90);
     el.setProperty("--notes-opacity", px(strengths.notes));
-    el.setProperty("--topbar-opacity", String(Number((px(strengths.topbar) * 0.55).toFixed(4))));
     el.setProperty("--widgets-opacity", px(strengths.widgets));
     el.setProperty("--pins-opacity", px(strengths.pins));
-    document.body.classList.toggle("topbar-plate", strengths.topbar >= 1);
     document.body.classList.toggle("widgets-plate", strengths.widgets >= 1);
     document.body.classList.toggle("pins-plate", strengths.pins >= 1);
     document.body.classList.toggle("pins-faint", strengths.pins < 30);
@@ -2830,6 +2964,7 @@ const SettingsRenderer = (() => {
     }
 
     applyWallpaperStyle();
+    paintTopbar(settings);
     const ground = typeof boardBackdrop === "function" ? boardBackdrop((k) => el.getPropertyValue(k).trim()) : null;
     const alphaOf = { notes: strengths.notes, tasks: strengths.widgets, search: strengths.search };
     ["boards", "notes", "tasks", "search"].forEach((key) => {
@@ -3051,6 +3186,8 @@ const SettingsRenderer = (() => {
     if (settings.backgroundValue !== value || settings.backgroundType !== type) {
       if (settings.clockFill !== "gradient") settings.clockFill = "accent";
       ["clockColor", "greetingColor", "weatherColor", "dateColor", "dayColor"].forEach((k) => (settings[k] = ""));
+      if ((type === "image" || type === "video") && settings.lastWallpaper?.value !== value)
+        Object.assign(settings, { wallpaperFit: "cover", wallpaperZoom: 100, wallpaperPosX: 50, wallpaperPosY: 50 });
     }
     settings.backgroundType = type;
     settings.backgroundValue = value;
@@ -3421,6 +3558,7 @@ const SettingsRenderer = (() => {
     },
     registerTab,
     loadTab,
+    topbarStyle,
     surfaceStrengths,
     paintSwatches,
     closeColorPopover: () => closeColorPopover(),

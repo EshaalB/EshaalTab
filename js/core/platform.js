@@ -335,6 +335,17 @@ const DataConsent = (() => {
       return Promise.resolve(false);
     }
   }
+  if (gated) {
+    const sync = () =>
+      load().then(() => {
+        if (typeof refreshFavicons === "function") refreshFavicons(document);
+        document.dispatchEvent(new CustomEvent("et:icons-allowed"));
+      });
+    try {
+      api()?.onAdded?.addListener(sync);
+      api()?.onRemoved?.addListener(sync);
+    } catch {}
+  }
   return { gated, load, has, ask };
 })();
 
@@ -444,6 +455,7 @@ function remoteFaviconsAllowed() {
 const FAV_MEMO_KEY = "et-fav-memo";
 let favMemo = null;
 const isLocalFavicon = (src) => /\/_favicon\/|^data:/.test(src || "");
+const isGuessedFavicon = (src) => /^https:\/\/icons\.duckduckgo\.com\//.test(src || "");
 function favMemoGet(domain) {
   if (!favMemo) {
     try {
@@ -451,7 +463,7 @@ function favMemoGet(domain) {
     } catch {
       favMemo = {};
     }
-    const stale = Object.keys(favMemo).filter((d) => isLocalFavicon(favMemo[d]));
+    const stale = Object.keys(favMemo).filter((d) => isLocalFavicon(favMemo[d]) || isGuessedFavicon(favMemo[d]));
     if (stale.length) {
       stale.forEach((d) => delete favMemo[d]);
       try {
@@ -462,7 +474,7 @@ function favMemoGet(domain) {
   return favMemo[domain] || "";
 }
 function favMemoSet(domain, src) {
-  if (!domain || isLocalFavicon(src) || favMemoGet(domain) === src) return;
+  if (!domain || isLocalFavicon(src) || isGuessedFavicon(src) || favMemoGet(domain) === src) return;
   favMemo[domain] = src;
   try {
     localStorage.setItem(FAV_MEMO_KEY, JSON.stringify(favMemo));
@@ -485,11 +497,24 @@ function faviconSrcSet(url) {
     domain = u.hostname;
   } catch {}
 
-  const chain = [favMemoGet(domain)];
+  const chain = [];
   const bundledIcons = {
+    "github.com": "icons/favicons/github.svg",
     "youtube.com": "icons/favicons/youtube.svg",
     "www.youtube.com": "icons/favicons/youtube.svg",
-    "mail.google.com": "icons/favicons/gmail.svg",
+    "mail.google.com": "icons/google-apps/gmail.png",
+    "calendar.google.com": "icons/google-apps/calendar.png",
+    "drive.google.com": "icons/google-apps/drive.png",
+    "docs.google.com": "icons/google-apps/docs.png",
+    "classroom.google.com": "icons/google-apps/classroom.png",
+    "scholar.google.com": "icons/google-apps/scholar.png",
+    "translate.google.com": "icons/google-apps/translate.png",
+    "gemini.google.com": "icons/google-apps/gemini.png",
+    "aistudio.google.com": "icons/google-apps/ai-studio.png",
+    "notebooklm.google.com": "icons/google-apps/notebooklm.png",
+    "keep.google.com": "icons/google-apps/keep.png",
+    "meet.google.com": "icons/google-apps/meet.png",
+    "photos.google.com": "icons/google-apps/photos.png",
   };
   if (bundledIcons[domain]) {
     try {
@@ -502,16 +527,17 @@ function faviconSrcSet(url) {
       chain.push(bundledIcons[domain]);
     }
   }
+  chain.push(favMemoGet(domain));
   const allowRemote = remoteFaviconsAllowed();
   if (domain && allowRemote) {
     chain.push(
       `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(url)}&sz=${FAVICON_PX <= 32 ? 64 : 128}`,
     );
-    chain.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
   }
   if (origin && allowRemote && /^https?:$/.test(new URL(origin).protocol)) {
     chain.push(origin + "/favicon.ico");
   }
+  if (domain && allowRemote) chain.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
   const ext = extFaviconUrl(url);
   if (ext) chain.push(ext);
   const uniq = [...new Set(chain.filter(Boolean))];
@@ -592,6 +618,7 @@ function wireFavicons(root) {
 
       while (fbIndex < fbs.length) {
         const nextUrl = fbs[fbIndex++];
+        if (smallButReal && isGuessedFavicon(nextUrl)) continue;
         if (nextUrl && !triedUrls.has(nextUrl)) {
           triedUrls.add(nextUrl);
           img.src = nextUrl;
@@ -599,10 +626,12 @@ function wireFavicons(root) {
         }
       }
 
-      if (smallButReal && img.src !== smallButReal) {
+      if (smallButReal) {
         const best = smallButReal;
         smallButReal = null;
-        img.src = best;
+        fbIndex = fbs.length;
+        if (img.src === best) handleLoad();
+        else img.src = best;
         return;
       }
 
@@ -617,7 +646,8 @@ function wireFavicons(root) {
       }
 
       const natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
-      if (natural > 0 && natural < 32 && fbIndex < fbs.length && img.src !== remembered) {
+      const bundled = /\/icons\/(favicons|google-apps)\//.test(img.src);
+      if (!bundled && natural > 0 && natural < 32 && fbIndex < fbs.length && img.src !== remembered) {
         smallButReal = img.src;
         tryNextFallback();
         return;
@@ -922,7 +952,7 @@ const CustomSelect = (() => {
     const selectedLabel = selectedOpt.label;
     const selectedValue = selectedOpt.value;
 
-    const showSearch = normOptions.length > 9;
+    const showSearch = normOptions.length > 15;
     const searchHtml = showSearch
       ? `<div class="et-select-search-wrap"><input type="text" class="et-select-search" placeholder="Search options…" autocomplete="off" /></div>`
       : "";
@@ -1192,7 +1222,12 @@ const PopoverRegistry = (() => {
     return true;
   }
 
-  return { register, position, closeAll, closeTop };
+  const anchor = (id) => {
+    const btn = document.getElementById(id);
+    return btn?.offsetWidth ? btn : document.getElementById("barMenuBtn") || btn;
+  };
+
+  return { register, position, closeAll, closeTop, anchor };
 })();
 
 const Contrast = (() => {
@@ -1275,6 +1310,15 @@ const Contrast = (() => {
   };
   const gamma = (v) =>
     255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+
+  function ratio(a, b) {
+    const y = (color) => {
+      const { r, g, b: blue } = toRgb(color);
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(blue);
+    };
+    const [hi, lo] = [y(a), y(b)].sort((m, n) => n - m);
+    return (hi + 0.05) / (lo + 0.05);
+  }
 
   function toOklch(color) {
     const { r, g, b } = toRgb(color);
@@ -1404,6 +1448,7 @@ const Contrast = (() => {
     ink,
     isLight,
     readable,
+    ratio,
     tint,
     toRgb,
     toHex,
@@ -1599,6 +1644,7 @@ const TopbarFit = (() => {
     const base = parseFloat(getComputedStyle(bar).getPropertyValue("--ui-scale")) || 1;
     const k = Math.max(0.75, Math.min(1, window.innerWidth / 1100, window.innerHeight / 720));
     if (k < 1) bar.style.setProperty("--ui-scale", String(Math.round(base * k * 1000) / 1000));
+    document.documentElement.style.setProperty("--topbar-fit", String(Math.round(k * 1000) / 1000));
   }
   const queue = () => {
     if (!queued) queued = requestAnimationFrame(fit);

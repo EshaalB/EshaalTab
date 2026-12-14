@@ -549,8 +549,7 @@ body.radius-sharp .et-search-submit {
 }
 
 .nsb-eng-section + .nsb-eng-section {
-  padding-top: var(--sp-1);
-  border-top: 1px solid var(--menu-border);
+  margin-top: var(--sp-3);
 }
 
 .nsb-eng-menu .et-search-opt {
@@ -574,7 +573,8 @@ body.radius-sharp .et-search-submit {
 
 .nsb-eng-edit {
   align-self: flex-end;
-  padding: 4px 10px;
+  min-height: 32px;
+  padding: 0 10px;
   border: none;
   border-radius: var(--r-sm);
   background: transparent;

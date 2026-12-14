@@ -648,7 +648,12 @@ const PomodoroMode = (() => {
     updateSessions();
     WidgetsRenderer.initFocusStats();
     playChime();
-    if (statusText) statusText.textContent = "Session complete";
+    const minutes = Math.round(workDuration / 60);
+    if (statusText) statusText.textContent = minutes ? `${minutes} minute${minutes === 1 ? "" : "s"} of focus, done` : "Session complete";
+    if (!calmMotion())
+      overlay?.querySelectorAll(".et-flip-card").forEach((card, i) =>
+        card.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.05)", offset: 0.4 }, { transform: "scale(1)" }], { duration: 420, delay: i * 90, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }),
+      );
     timeLeft = workDuration;
     updateDisplay();
     updateRunningUI();
@@ -713,14 +718,35 @@ const PomodoroMode = (() => {
       first.length > 2 || second.length > 2,
     );
   }
+  const focusKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
   function updateSessions() {
     if (!sessionsCount) return;
     const today = todayKey();
     const data = StorageManager.getData();
     const count = (data.focus && data.focus[today]) || 0;
 
-    sessionsCount.hidden = count < 2;
-    sessionsCount.textContent = count >= 2 ? `${count} sessions today` : "";
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - 6 + i);
+      return { d, n: (data.focus && data.focus[focusKey(d)]) || 0 };
+    });
+    const total = days.reduce((sum, x) => sum + x.n, 0);
+    const week = $("pomoWeek");
+    sessionsCount.hidden = !total;
+    sessionsCount.textContent = total ? `${count} today, ${total} in 7 days` : "";
+    if (!week) return;
+    week.hidden = !total;
+    if (!total) return;
+    const top = Math.max(...days.map((x) => x.n));
+    const name = (d, weekday) => new Intl.DateTimeFormat(undefined, { weekday }).format(d);
+    week.setAttribute("aria-label", `Focus sessions: ${days.map((x) => `${name(x.d, "long")} ${x.n}`).join(", ")}`);
+    setSafeHTML(
+      week,
+      days
+        .map((x, i) => `<span class="et-pomo-day${i === 6 ? " is-today" : ""}" title="${escapeHtml(name(x.d, "long"))}: ${x.n}"><i style="height:${x.n ? Math.round(6 + (x.n / top) * 18) : 2}px"></i>${escapeHtml(name(x.d, "narrow"))}</span>`)
+        .join(""),
+    );
   }
   function playChime() {
     try {

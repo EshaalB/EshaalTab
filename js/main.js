@@ -110,7 +110,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
 
     WelcomeScreen.maybeShow();
-    Tour.maybeStart();
     const flushAll = () => {
       NotesRenderer.flushPending();
       StorageManager.flush();

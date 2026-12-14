@@ -484,7 +484,8 @@ const SessionsRenderer = (() => {
     else render();
     pop.classList.add("open");
     btn.classList.add("is-active");
-    PopoverRegistry.position(pop, btn, { width: 390 });
+    const from = PopoverRegistry.anchor("sessionsBtn");
+    PopoverRegistry.position(pop, from, { width: 390, align: from === btn ? "left" : "right" });
   }
 
   function close() {
@@ -514,6 +515,23 @@ const SessionsRenderer = (() => {
       </div>`;
   }
 
+  function faviconStack(tabs) {
+    const seen = new Set();
+    const sites = tabs.filter((t) => {
+      const host = Rank.host(t.url);
+      return host && !seen.has(host) && seen.add(host);
+    });
+    if (!sites.length) return "";
+    const shown = sites.slice(0, 4);
+    const extra = sites.length - shown.length;
+    return `<span class="et-session-sites" aria-hidden="true">${shown.map((t) => `<img ${faviconAttr(t.url)} alt="" width="16" height="16" />`).join("")}${extra > 0 ? `<span>+${extra}</span>` : ""}</span>`;
+  }
+
+  function openRowMenu(btn, items) {
+    const r = btn.getBoundingClientRect();
+    ContextMenu.openList(r.left, r.bottom + 4, items.map((it) => ({ ...it, icon: wsIcon(it.icon) })));
+  }
+
   function sessionHtml(s) {
     const isShowing = expanded.has(s.id);
     const count = s.tabs.length;
@@ -527,19 +545,10 @@ const SessionsRenderer = (() => {
             <span class="et-session-name" data-act="rename" title="Double-click to rename">${escapeHtml(SessionManager.displayName(s))}</span>
             <span class="et-session-count">${count} tab${count === 1 ? "" : "s"}</span>
           </div>
+          ${faviconStack(s.tabs)}
           <div class="et-session-actions">
-            <button class="et-session-btn" data-act="restore" title="Reopen in this window" aria-label="Reopen in this window">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
-            </button>
-            <button class="et-session-btn" data-act="restore-window" title="Reopen in a new window" aria-label="Reopen in a new window">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg>
-            </button>
-            <button class="et-session-btn" data-act="board" title="Save these links to a board" aria-label="Save these links to a board">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            </button>
-            <button class="et-session-btn danger" data-act="delete" title="Delete this session" aria-label="Delete this session">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
-            </button>
+            <button class="et-session-open" data-act="restore" aria-label="Reopen ${escapeHtml(SessionManager.displayName(s))}">Reopen</button>
+            <button class="et-session-btn" data-act="more" aria-haspopup="menu" title="More actions" aria-label="More actions for ${escapeHtml(SessionManager.displayName(s))}">${wsIcon("more")}</button>
           </div>
         </div>
         ${isShowing ? `<div class="et-session-tabs">${s.tabs.map(tabRowHtml).join("")}</div>` : ""}
@@ -569,6 +578,8 @@ const SessionsRenderer = (() => {
   const openWorkspaces = new Set();
 
   const WS_ICONS = {
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    rename: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     window: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
     restore: '<path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/>',
     update: '<path d="M4 7h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -602,12 +613,10 @@ const SessionsRenderer = (() => {
             <span class="et-session-name" data-ws-act="rename" title="Double-click or press F2 to rename">${escapeHtml(name)}</span>
             <span class="et-session-count">${n} tab${n === 1 ? "" : "s"} · ${escapeHtml(when)}</span>
           </div>
+          ${faviconStack(ws.tabs)}
           <div class="et-session-actions">
-            <button class="et-session-btn" data-ws-act="restore-window" data-tooltip="Restore in a new window" aria-label="Restore ${escapeHtml(name)} in a new window">${wsIcon("window")}</button>
-            <button class="et-session-btn" data-ws-act="restore" data-tooltip="Restore in this window" aria-label="Restore ${escapeHtml(name)} in this window">${wsIcon("restore")}</button>
-            <button class="et-session-btn" data-ws-act="update" data-tooltip="Replace with the tabs open now" aria-label="Replace ${escapeHtml(name)} with the tabs open now">${wsIcon("update")}</button>
-            <button class="et-session-btn" data-ws-act="board" data-tooltip="Save as board" aria-label="Save ${escapeHtml(name)} as a new board">${wsIcon("board")}</button>
-            <button class="et-session-btn danger" data-ws-act="delete" data-tooltip="Delete" aria-label="Delete ${escapeHtml(name)}">${wsIcon("trash")}</button>
+            <button class="et-session-open" data-ws-act="restore" aria-label="Open ${escapeHtml(name)}">Open</button>
+            <button class="et-session-btn" data-ws-act="more" aria-haspopup="menu" title="More actions" aria-label="More actions for ${escapeHtml(name)}">${wsIcon("more")}</button>
           </div>
         </div>
         ${showing ? `<div class="et-session-tabs">${ws.tabs.map(wsTabHtml).join("")}</div>` : ""}
@@ -618,7 +627,7 @@ const SessionsRenderer = (() => {
     const listEl = $("workspaceList");
     const badge = $("workspacesBadge");
     const all = WorkspaceManager.getAll();
-    if (badge) badge.textContent = all.length;
+    if (badge) badge.textContent = all.length || "";
     if (!listEl) return;
     setSafeHTML(
       listEl,
@@ -636,6 +645,158 @@ const SessionsRenderer = (() => {
       WorkspaceManager.rename(id, val);
       renderWorkspaces();
     });
+  }
+
+  function runWorkspace(id, act, btn) {
+    const ws = WorkspaceManager.find(id);
+    if (!ws) return;
+    if (act === "more") {
+      const run = (next) => () => runWorkspace(id, next);
+      openRowMenu(btn, [
+        { label: "Open in a new window", icon: "window", onClick: run("restore-window") },
+        { label: "Replace with open tabs", icon: "update", onClick: run("update") },
+        { label: "Save as a board", icon: "board", onClick: run("board") },
+        { label: "Rename", icon: "rename", onClick: () => renameWorkspace(id) },
+        { separator: true },
+        { label: "Delete", icon: "trash", danger: true, onClick: run("delete") },
+      ]);
+      return;
+    }
+    if (act === "restore" || act === "restore-window") {
+      const n = ws.tabs.length;
+      const go = async () => {
+        await WorkspaceManager.restore(id, { newWindow: act === "restore-window" });
+        ToastSystem.success(
+          `Restored ${WorkspaceManager.label(ws)} (${n} tab${n === 1 ? "" : "s"})`,
+        );
+      };
+      if (n > 10) {
+        showConfirm(
+          "Restore this workspace?",
+          `This opens ${n} tabs${act === "restore-window" ? " in a new window" : ""}.`,
+          go,
+          { tone: "info", confirmLabel: "Restore" },
+        );
+      } else {
+        go();
+      }
+      return;
+    }
+
+    if (act === "update") {
+      showConfirm(
+        "Replace this snapshot?",
+        `${WorkspaceManager.label(ws)} will hold the tabs open in this window now, instead of its ${ws.tabs.length}.`,
+        async () => {
+          const updated = await WorkspaceManager.recapture(id);
+          if (updated) {
+            renderWorkspaces();
+            ToastSystem.success(`Updated ${WorkspaceManager.label(updated)}`);
+          }
+        },
+        { tone: "info", confirmLabel: "Replace" },
+      );
+      return;
+    }
+
+    if (act === "board") {
+      const board = WorkspaceManager.toBoard(id);
+      if (board) {
+        ToastSystem.action(
+          `Saved ${ws.tabs.length} link${ws.tabs.length === 1 ? "" : "s"} to ${board.name}`,
+          "Open board",
+          () => {
+            close();
+            ViewController.show("boards");
+            BoardRenderer.reveal(board.id);
+          },
+          "success",
+        );
+      }
+      return;
+    }
+
+    if (act === "delete") {
+      showConfirm(
+        "Delete workspace?",
+        `${WorkspaceManager.label(ws)} holds ${ws.tabs.length} tab${ws.tabs.length === 1 ? "" : "s"}. This cannot be undone.`,
+        () => {
+          WorkspaceManager.remove(id);
+          openWorkspaces.delete(id);
+          renderWorkspaces();
+          ToastSystem.info("Workspace deleted");
+        },
+      );
+    }
+  }
+
+  function renameSession(id) {
+    const session = SessionManager.find(id);
+    if (!session) return;
+    showPrompt("Rename session", "Session name", session.name || "", (val) => {
+      SessionManager.rename(id, val);
+      render();
+    });
+  }
+
+  function runSession(id, act, btn) {
+    const session = SessionManager.find(id);
+    if (!session) return;
+    if (act === "more") {
+      const run = (next) => () => runSession(id, next);
+      openRowMenu(btn, [
+        { label: "Open in a new window", icon: "window", onClick: run("restore-window") },
+        { label: "Save as a board", icon: "board", onClick: run("board") },
+        { label: "Rename", icon: "rename", onClick: () => renameSession(id) },
+        { separator: true },
+        { label: "Delete", icon: "trash", danger: true, onClick: run("delete") },
+      ]);
+      return;
+    }
+    if (act === "restore" || act === "restore-window") {
+      const many = session.tabs.length;
+      const go = async () => {
+        await SessionManager.restore(id, {
+          newWindow: act === "restore-window",
+        });
+        ToastSystem.success(`Reopened ${many} tab${many === 1 ? "" : "s"}`);
+      };
+
+      if (many > 10) {
+        showConfirm(
+          "Reopen this session?",
+          `This opens ${many} tabs${act === "restore-window" ? " in a new window" : ""}.`,
+          go,
+          { tone: "info", confirmLabel: "Reopen" },
+        );
+      } else {
+        go();
+      }
+      return;
+    }
+
+    if (act === "board") {
+      const board = SessionManager.toBoard(id);
+      if (!board) return;
+      BoardRenderer.renderBoards();
+      ToastSystem.success(`Saved to board ${board.name}`);
+      return;
+    }
+
+    if (act === "delete") {
+      const label = SessionManager.displayName(session);
+      const n = session.tabs.length;
+      showConfirm(
+        "Delete session?",
+        `${label} holds ${n} tab${n === 1 ? "" : "s"}. This cannot be undone.`,
+        () => {
+          SessionManager.remove(id);
+          expanded.delete(id);
+          render();
+          ToastSystem.info("Session deleted");
+        },
+      );
+    }
   }
 
   function bindWorkspaces() {
@@ -694,6 +855,7 @@ const SessionsRenderer = (() => {
       const ws = WorkspaceManager.find(id);
       if (!ws) return;
       const act = e.target.closest("[data-ws-act]")?.dataset.wsAct;
+      if (act === "more") e.stopPropagation();
 
       const tabRow = e.target.closest(".et-session-tab");
       if (tabRow && !act) {
@@ -711,72 +873,7 @@ const SessionsRenderer = (() => {
         return;
       }
 
-      if (act === "restore" || act === "restore-window") {
-        const n = ws.tabs.length;
-        const go = async () => {
-          await WorkspaceManager.restore(id, { newWindow: act === "restore-window" });
-          ToastSystem.success(
-            `Restored ${WorkspaceManager.label(ws)} (${n} tab${n === 1 ? "" : "s"})`,
-          );
-        };
-        if (n > 10) {
-          showConfirm(
-            "Restore this workspace?",
-            `This opens ${n} tabs${act === "restore-window" ? " in a new window" : ""}.`,
-            go,
-            { tone: "info", confirmLabel: "Restore" },
-          );
-        } else {
-          go();
-        }
-        return;
-      }
-
-      if (act === "update") {
-        showConfirm(
-          "Replace this snapshot?",
-          `${WorkspaceManager.label(ws)} will hold the tabs open in this window now, instead of its ${ws.tabs.length}.`,
-          async () => {
-            const updated = await WorkspaceManager.recapture(id);
-            if (updated) {
-              renderWorkspaces();
-              ToastSystem.success(`Updated ${WorkspaceManager.label(updated)}`);
-            }
-          },
-          { tone: "info", confirmLabel: "Replace" },
-        );
-        return;
-      }
-
-      if (act === "board") {
-        const board = WorkspaceManager.toBoard(id);
-        if (board) {
-          ToastSystem.action(
-            `Saved ${ws.tabs.length} link${ws.tabs.length === 1 ? "" : "s"} to ${board.name}`,
-            "Open board",
-            () => {
-              close();
-              ViewController.show("boards");
-              BoardRenderer.reveal(board.id);
-            },
-            "success",
-          );
-        }
-        return;
-      }
-
-      if (act === "delete") {
-        showConfirm(
-          "Delete workspace?",
-          `${WorkspaceManager.label(ws)} holds ${ws.tabs.length} tab${ws.tabs.length === 1 ? "" : "s"}. This cannot be undone.`,
-          () => {
-            WorkspaceManager.remove(id);
-            openWorkspaces.delete(id);
-            renderWorkspaces();
-            ToastSystem.info("Workspace deleted");
-          },
-        );
-      }
+      runWorkspace(id, act, e.target.closest("[data-ws-act]"));
     });
 
     listEl?.addEventListener("dblclick", (e) => {
@@ -842,7 +939,7 @@ const SessionsRenderer = (() => {
 
     const items = ReadLaterManager.getAll();
     const unread = ReadLaterManager.unreadCount();
-    if (badge) badge.textContent = unread;
+    if (badge) badge.textContent = unread || "";
 
     setSafeHTML(
       listEl,
@@ -918,7 +1015,7 @@ const SessionsRenderer = (() => {
     if (!listEl) return;
 
     const sessions = SessionManager.getAll();
-    if (badge) badge.textContent = sessions.length;
+    if (badge) badge.textContent = sessions.length || "";
 
     setSafeHTML(
       listEl,
@@ -949,6 +1046,7 @@ const SessionsRenderer = (() => {
 
       const actEl = e.target.closest("[data-act]");
       const act = actEl?.dataset.act;
+      if (act === "more") e.stopPropagation();
 
       if (act === "to-read-later") {
         const tabEl = e.target.closest(".et-session-tab");
@@ -980,62 +1078,13 @@ const SessionsRenderer = (() => {
         return;
       }
 
-      if (act === "restore" || act === "restore-window") {
-        const many = session.tabs.length;
-        const go = async () => {
-          await SessionManager.restore(id, {
-            newWindow: act === "restore-window",
-          });
-          ToastSystem.success(`Reopened ${many} tab${many === 1 ? "" : "s"}`);
-        };
-
-        if (many > 10) {
-          showConfirm(
-            "Reopen this session?",
-            `This opens ${many} tabs${act === "restore-window" ? " in a new window" : ""}.`,
-            go,
-            { tone: "info", confirmLabel: "Reopen" },
-          );
-        } else {
-          go();
-        }
-        return;
-      }
-
-      if (act === "board") {
-        const board = SessionManager.toBoard(id);
-        if (!board) return;
-        BoardRenderer.renderBoards();
-        ToastSystem.success(`Saved to board ${board.name}`);
-        return;
-      }
-
-      if (act === "delete") {
-        const label = SessionManager.displayName(session);
-        const n = session.tabs.length;
-        showConfirm(
-          "Delete session?",
-          `${label} holds ${n} tab${n === 1 ? "" : "s"}. This cannot be undone.`,
-          () => {
-            SessionManager.remove(id);
-            expanded.delete(id);
-            render();
-            ToastSystem.info("Session deleted");
-          },
-        );
-      }
+      runSession(id, act, actEl);
     });
 
     $("sessionsPopList")?.addEventListener("dblclick", (e) => {
       const nameEl = e.target.closest(".et-session-name");
       if (!nameEl) return;
-      const id = e.target.closest(".et-session")?.dataset.id;
-      const session = SessionManager.find(id);
-      if (!session) return;
-      showPrompt("Rename session", "Session name", session.name || "", (val) => {
-        SessionManager.rename(id, val);
-        render();
-      });
+      renameSession(e.target.closest(".et-session")?.dataset.id);
     });
 
     bindReadLater();

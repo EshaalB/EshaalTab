@@ -355,7 +355,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const existing = (localData.readLater || []).some((i) => i && i.url === url);
       await enqueue({ type: "readLater", url, title });
-      readLaterBtn.textContent = existing ? "Moved to top ✓" : "Saved ✓";
+      readLaterBtn.textContent = existing ? "Moved to top" : "Saved";
       setTimeout(() => window.close(), 700);
       return;
     } catch {

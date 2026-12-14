@@ -462,7 +462,7 @@ const NotesManager = (() => {
       .split("\n")
       .map((l) => l.trim())
       .find(Boolean);
-    return first ? first.slice(0, 40) : "New note";
+    return first ? first.slice(0, 40) : "Untitled note";
   }
 
   function write(text) {

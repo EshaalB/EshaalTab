@@ -2,15 +2,11 @@
 
 const PinnedBoards = (() => {
   const MAX_PINNED = 2;
-  const WARM_DELAY = 380;
   const WARM_GRACE = 600;
   let activeId = null;
   let bound = false;
   let anchor = null;
-  let hoverTimer = null;
-  let leaveTimer = null;
   let closedAt = 0;
-  let hoverMuted = false;
 
   const panelEl = () => $("pinnedBoardsPanel");
   const pinned = () => BoardManager.getAll().filter((b) => b.pinnedToHome);
@@ -104,8 +100,6 @@ const PinnedBoards = (() => {
   }
 
   function openFrom(chip, focusInside = false) {
-    clearTimeout(hoverTimer);
-    clearTimeout(leaveTimer);
     activeId = isOpen() ? activeId : lastId() && shown().some((b) => b.id === lastId()) ? lastId() : chip.dataset.board;
     anchor = chip;
     open(focusInside);
@@ -159,16 +153,16 @@ const PinnedBoards = (() => {
         </a>`,
           )
           .join("")
-      : `<div class="et-pb-empty">No links on this board yet.</div>`;
+      : `<div class="et-pb-empty">No links yet</div>`;
 
     setSafeHTML(
       panel,
       `
       <div class="et-pb-head">
-        <div class="et-pb-tabs" role="tablist" aria-label="Pinned boards">${tabs}</div>
+        ${list.length > 1 ? `<div class="et-pb-tabs" role="tablist" aria-label="Pinned boards">${tabs}</div>` : `<h2 class="et-pb-title" id="pbTab-${escapeHtml(board.id)}">${escapeHtml(board.name)}</h2>`}
         <button type="button" class="et-pb-edit" data-act="edit" data-tooltip="Edit on Boards" aria-label="Edit ${escapeHtml(board.name)} on Boards">${icon("edit", 16)}</button>
       </div>
-      <div class="et-pb-grid" id="pbGrid" role="tabpanel" aria-labelledby="pbTab-${escapeHtml(board.id)}">${grid}</div>`,
+      <div class="et-pb-grid" id="pbGrid" role="${list.length > 1 ? "tabpanel" : "group"}" aria-labelledby="pbTab-${escapeHtml(board.id)}">${grid}</div>`,
     );
     wireFavicons(panel);
   }
@@ -182,20 +176,20 @@ const PinnedBoards = (() => {
     paint();
     panel.classList.toggle("is-instant", warm || Date.now() - closedAt < WARM_GRACE);
     panel.classList.add("open");
-    const width = Math.min(480, window.innerWidth - 48);
+    const roomy = shown().some((b) => (b.bookmarks || []).length > 5);
+    panel.classList.toggle("is-slim", !roomy);
+    const width = Math.min(roomy ? 480 : 280, window.innerWidth - 48);
     PopoverRegistry.position(panel, anchor, { width });
     const r = anchor.getBoundingClientRect();
     const left = r.left + r.width / 2 - width / 2;
     panel.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8)))}px`;
     syncChips();
     if (focusInside)
-      panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row")?.focus();
+      panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row, .et-pb-link")?.focus();
   }
 
   function close(returnFocus = false) {
     const panel = panelEl();
-    clearTimeout(hoverTimer);
-    clearTimeout(leaveTimer);
     if (!panel?.classList.contains("open")) return;
     panel.classList.remove("open");
     closedAt = Date.now();
@@ -213,40 +207,12 @@ const PinnedBoards = (() => {
   function bindChips() {
     const bar = $("boardChips");
     if (!bar) return;
-    const hoverable = matchMedia("(hover: hover)");
-    const scheduleClose = () => {
-      clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(() => {
-        if (!bar.matches(":hover") && !panelEl()?.matches(":hover, :focus-within")) close();
-      }, 280);
-    };
     bar.addEventListener("click", (e) => {
       const chip = e.target.closest(".et-board-chip");
       if (!chip) return;
       if (isOpen() && anchor === chip) {
-        hoverMuted = true;
         close();
       } else openFrom(chip, e.detail === 0);
-    });
-    bar.addEventListener("pointerover", (e) => {
-      const chip = e.target.closest(".et-board-chip");
-      if (!chip || hoverMuted || !hoverable.matches || e.pointerType !== "mouse") return;
-      clearTimeout(leaveTimer);
-      if (isOpen() && anchor === chip) return;
-      clearTimeout(hoverTimer);
-      const warm = isOpen() || Date.now() - closedAt < WARM_GRACE;
-      if (warm) openFrom(chip);
-      else hoverTimer = setTimeout(() => openFrom(chip), WARM_DELAY);
-    });
-    bar.addEventListener("pointerleave", (e) => {
-      hoverMuted = false;
-      if (e.pointerType !== "mouse") return;
-      clearTimeout(hoverTimer);
-      if (isOpen()) scheduleClose();
-    });
-    panelEl()?.addEventListener("pointerenter", () => clearTimeout(leaveTimer));
-    panelEl()?.addEventListener("pointerleave", (e) => {
-      if (e.pointerType === "mouse" && isOpen()) scheduleClose();
     });
   }
 
@@ -270,8 +236,7 @@ const PinnedBoards = (() => {
       if (pick) {
         if (togglePin(pick.dataset.board)) {
           activeId = pick.dataset.board;
-          paint();
-          panel.querySelector(".et-pb-tab.is-active")?.focus();
+          open(true);
         }
         return;
       }

@@ -180,6 +180,7 @@ const WidgetsRenderer = (() => {
       countEl.style.display = count > 1 ? "flex" : "none";
     }
     btn.onclick = () => PomodoroMode.enter();
+    initBarMenu();
   }
 
   const q$ = encodeURIComponent;
@@ -1037,6 +1038,68 @@ const WidgetsRenderer = (() => {
     setSafeHTML(weatherEl, `${svg}<span>${temp}${stacked ? "°" : unitSymbol}</span>${stacked && city ? `<span class="et-wx-city">${escapeHtml(city)}</span>` : ""}`);
   }
 
+  const BAR_ITEMS = [
+    {
+      label: "Library",
+      on: (w) => w.library !== false,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M8 4v5"/></svg>',
+      open: () => SessionsRenderer.open(),
+    },
+    {
+      label: "Focus timer",
+      on: (w) => w.focusTimer !== false,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>',
+      open: () => PomodoroMode.enter(),
+    },
+    {
+      label: "Google apps",
+      on: (w) => w.workspace !== false,
+      icon: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h3v3H5zM10.500 5h3v3h-3zM16 5h3v3h-3zM5 10.500h3v3H5zM10.500 10.500h3v3h-3zM16 10.500h3v3h-3zM5 16h3v3H5zM10.500 16h3v3h-3zM16 16h3v3h-3z"/></svg>',
+      open: () => WorkspaceWidget.open(),
+    },
+    {
+      label: "Gmail",
+      on: (w) => w.gmail !== false,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+      open: () => $("gmailShortcut")?.click(),
+    },
+    {
+      label: "Quick search",
+      on: (w) => w.palette === true,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
+      open: () => $("searchSideBtn")?.click(),
+    },
+  ];
+
+  function initBarMenu() {
+    const btn = $("barMenuBtn");
+    btn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      PopoverRegistry.closeAll();
+      const menu = document.querySelector(".board-menu.is-shown");
+      if (menu?.getAttribute("aria-label") === "Shortcuts" && menu.style.display === "block") {
+        ContextMenu.hide(true);
+        return;
+      }
+      const w = StorageManager.getSettings().widgets || {};
+      const r = btn.getBoundingClientRect();
+      ContextMenu.openList(
+        r.right,
+        r.bottom + 8,
+        [
+          ...BAR_ITEMS.filter((it) => it.on(w)).map((it) => ({ label: it.label, icon: it.icon, onClick: it.open })),
+          { separator: true },
+          {
+            label: "Settings",
+            icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>',
+            onClick: () => SettingsRenderer.openSideSheet(null),
+          },
+        ],
+        { alignEnd: true, label: "Shortcuts" },
+      );
+    });
+  }
+
   function applyWidgetVisibility() {
     const s = StorageManager.getSettings();
     const w = s.widgets || {};
@@ -1093,6 +1156,9 @@ const WidgetsRenderer = (() => {
       const shown = key === "palette" ? w.palette === true : w[key] !== false;
       if (btn) btn.style.display = shown ? "" : "none";
     });
+    const inMenu = s.topbarItems !== "bar";
+    document.body.classList.toggle("topbar-menu", inMenu && BAR_ITEMS.some((it) => it.on(w)));
+    document.body.classList.toggle("topbar-bare", inMenu && !BAR_ITEMS.some((it) => it.on(w)));
     const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards !== true;
     if (pinned) pinned.style.display = dockEmpty ? "none" : pinned.dataset.display || "flex";
     document.body.classList.toggle("hide-pinned-home", dockEmpty);
@@ -1323,7 +1389,90 @@ const WidgetsRenderer = (() => {
 })();
 
 const WelcomeScreen = (() => {
+  const STARTERS = {
+    work: {
+      name: "Work",
+      links: [
+        ["Gmail", "https://mail.google.com"],
+        ["Calendar", "https://calendar.google.com"],
+        ["Drive", "https://drive.google.com"],
+        ["Slack", "https://app.slack.com"],
+        ["Notion", "https://www.notion.so"],
+        ["Teams", "https://teams.microsoft.com"],
+        ["Outlook", "https://outlook.office.com"],
+        ["Zoom", "https://zoom.us"],
+        ["GitHub", "https://github.com"],
+      ],
+    },
+    study: {
+      name: "Study",
+      links: [
+        ["Classroom", "https://classroom.google.com"],
+        ["Docs", "https://docs.google.com"],
+        ["Wikipedia", "https://www.wikipedia.org"],
+        ["Scholar", "https://scholar.google.com"],
+        ["Khan Academy", "https://www.khanacademy.org"],
+        ["Quizlet", "https://quizlet.com"],
+        ["Desmos", "https://www.desmos.com/calculator"],
+        ["Translate", "https://translate.google.com"],
+        ["Grammarly", "https://app.grammarly.com"],
+      ],
+    },
+  };
+  const PICKS = [
+    ["ai", "AI"],
+    ["social", "Social"],
+    ["work", "Work"],
+    ["study", "Study"],
+    ["tasks", "Tasks"],
+  ];
+  const DEFAULT_PICKS = ["ai", "social"];
+  const picks = new Set(DEFAULT_PICKS);
+  let canPick = false;
+
+  const picksChanged = () => picks.size !== DEFAULT_PICKS.length || DEFAULT_PICKS.some((k) => !picks.has(k));
+
+  const shape = (boards) => JSON.stringify(boards.map((b) => [b.name, (b.bookmarks || []).map((bm) => bm.url)]));
+  const untouched = () => shape(BoardManager.getAll()) === shape(StorageManager.DEFAULT_DATA.boards);
+
+  function applyPicks() {
+    if (!canPick || !picksChanged() || !untouched()) return;
+    const data = StorageManager.getData();
+    const [ai, social] = data.boards;
+    const made = ["work", "study"]
+      .filter((k) => picks.has(k))
+      .map((k) => ({
+        id: uuid(),
+        name: STARTERS[k].name,
+        color: null,
+        pinnedToHome: false,
+        bookmarks: STARTERS[k].links.map(([title, url]) => ({ id: uuid(), title, url, tags: [] })),
+      }));
+    const boards = [...made, ...(picks.has("ai") ? [ai] : []), ...(picks.has("social") ? [social] : [])];
+    let room = BookmarkManager.PIN_LIMIT;
+    boards.forEach((board, i) => {
+      board.col = i;
+      board.order = 0;
+      board.pinnedToHome = i === 0;
+      const want = boards.length === 1 || board === ai ? 5 : made.includes(board) ? 3 : 0;
+      const take = Math.min(want, room);
+      room -= take;
+      board.bookmarks.forEach((bm, n) => {
+        if (n < take) bm.pinnedToHome = true;
+        else delete bm.pinnedToHome;
+      });
+    });
+    data.boards = boards;
+    if (picks.has("tasks")) StorageManager.getSettings().widgets.notesTodos = true;
+    StorageManager.save();
+    BoardRenderer.renderBoards();
+    HomeRenderer.render();
+    PinnedBoards.render();
+    HomeGrid.onWidgetsChanged();
+  }
+
   function finish(name) {
+    applyPicks();
     if ($("welcomeIcons")?.checked)
       DataConsent.ask("bookmarksInfo").then((ok) => {
         if (!ok) return;
@@ -1364,10 +1513,29 @@ const WelcomeScreen = (() => {
     if (icons) icons.hidden = !DataConsent.gated || DataConsent.has("bookmarksInfo");
 
     const sync = () => {
-      const named = !!input.value.trim();
-      button.textContent = named ? "Continue" : "Skip for now";
-      button.classList.toggle("is-skip", !named);
+      const answered = !!input.value.trim() || picksChanged();
+      button.textContent = answered ? "Continue" : "Skip for now";
+      button.classList.toggle("is-skip", !answered);
     };
+
+    canPick = untouched();
+    const start = $("welcomeStart");
+    const row = $("welcomePicks");
+    if (start && row) {
+      start.hidden = !canPick;
+      setSafeHTML(
+        row,
+        PICKS.map(([key, label]) => `<button type="button" class="et-welcome-pick" data-pick="${key}" aria-pressed="${picks.has(key)}">${label}</button>`).join(""),
+      );
+      row.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-pick]");
+        if (!chip) return;
+        const key = chip.dataset.pick;
+        if (!picks.delete(key)) picks.add(key);
+        chip.setAttribute("aria-pressed", String(picks.has(key)));
+        sync();
+      });
+    }
 
     input.addEventListener("input", sync);
     input.addEventListener("keydown", (e) => {

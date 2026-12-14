@@ -55,7 +55,8 @@ function paintBoardInk(card, ctx = sharedInkContext()) {
   const solid = color
     ? Contrast.toRgb(color)
     : Contrast.toRgb(StorageManager.getSettings().boardsBackground || `rgb(${ctx.rgb || "24, 26, 32"})`);
-  const ink = Contrast.ink(Contrast.toHex(mixRgb(solid, backdrop, Number.isFinite(alpha) ? alpha : 1)));
+  const ground = Contrast.toHex(mixRgb(solid, backdrop, Number.isFinite(alpha) ? alpha : 1));
+  const ink = Contrast.ratio(Contrast.INK_LIGHT, ground) < 3 ? Contrast.INK_DARK : Contrast.ink(ground);
   card.classList.toggle("ink-dark", ink !== Contrast.INK_LIGHT);
   for (const v of ["--board-ink", "--board-title-ink", "--board-text"]) card.style.setProperty(v, ink);
   card.style.setProperty("--board-text-dim", `color-mix(in srgb, ${ink} 70%, transparent)`);
@@ -150,6 +151,7 @@ const ContextMenu = (() => {
       <div class="board-menu-sep"></div>
       <div class="board-menu-item" data-act="pin"><span class="board-menu-icon">${icon("pin", 16)}</span><span class="board-menu-label">${pinned ? "Unpin from Home" : "Pin to Home"}</span></div>
       <div class="board-menu-item" data-act="edit"><span class="board-menu-icon">${icon("edit", 16)}</span><span class="board-menu-label">Edit link</span></div>
+      <div class="board-menu-sep"></div>
       <div class="board-menu-item danger" data-act="delete"><span class="board-menu-icon">${icon("trash", 16)}</span><span class="board-menu-label">Delete link</span></div>
     `,
     );
@@ -176,7 +178,7 @@ const ContextMenu = (() => {
           if (!opened) window.open(url, "_blank");
         } else if (act === "copy") {
           if (navigator.clipboard)
-            navigator.clipboard.writeText(bm.url).catch(() => {});
+            navigator.clipboard.writeText(bm.url).then(() => ToastSystem.success("Link copied"), () => ToastSystem.error("Could not copy the link"));
         } else if (act === "pin") {
           const now = BookmarkManager.togglePin(boardId, bm.id);
           if (now === null) {
@@ -237,7 +239,6 @@ const ContextMenu = (() => {
       menuEl,
       `
       <div class="board-menu-item" data-act="rename"><span class="board-menu-icon">${icon("edit", 16)}</span><span class="board-menu-label">Rename board</span></div>
-      <div class="board-menu-item" data-act="addlink"><span class="board-menu-icon">${icon("plus", 16)}</span><span class="board-menu-label">Add link</span></div>
       <div class="board-menu-item" data-act="openall"><span class="board-menu-icon">${icon("grid", 16)}</span><span class="board-menu-label">Open all in tabs</span></div>
       <div class="board-menu-item board-menu-check" data-act="titles" role="menuitemcheckbox" aria-checked="${!board.hideTitles}"><span class="board-menu-icon">${icon(board.hideTitles ? "eyeOff" : "eye", 16)}</span><span class="board-menu-label">Show titles</span><span class="board-menu-tick" aria-hidden="true">${board.hideTitles ? "" : icon("check", 14)}</span></div>
       <div class="board-menu-item" data-act="pinboard"><span class="board-menu-icon">${icon("pin", 16)}</span><span class="board-menu-label">${board.pinnedToHome ? "Unpin from top bar" : "Pin to top bar"}</span></div>
@@ -308,8 +309,6 @@ const ContextMenu = (() => {
               HomeRenderer.renderPinned();
             }
           });
-        } else if (act === "addlink") {
-          BoardRenderer.showAddLinkPopup(board.id);
         } else if (act === "openall") {
           TabStash.openAll(board);
         } else if (act === "titles") {
@@ -353,7 +352,7 @@ const ContextMenu = (() => {
           if (count >= 3) {
             showConfirm(
               `Delete "${board.name}"?`,
-              `This board holds ${count} ${count === 1 ? "link" : "links"}. They will be deleted with it.`,
+              `Its ${count} links will be deleted too. You can undo this straight afterwards.`,
               doDelete,
               { confirmLabel: "Delete board" },
             );
@@ -366,12 +365,12 @@ const ContextMenu = (() => {
     place(x, y);
   }
 
-  function place(x, y) {
+  function place(x, y, alignEnd = false) {
     menuEl.classList.remove("is-shown");
     menuEl.style.visibility = "hidden";
     menuEl.style.display = "block";
     const r = menuEl.getBoundingClientRect();
-    menuEl.style.left = `${Math.max(8, Math.min(x, window.innerWidth - r.width - 8))}px`;
+    menuEl.style.left = `${Math.max(8, Math.min(alignEnd ? x - r.width : x, window.innerWidth - r.width - 8))}px`;
     menuEl.style.top = `${Math.max(8, Math.min(y, window.innerHeight - r.height - 8))}px`;
     menuEl.style.visibility = "";
 
@@ -404,7 +403,7 @@ const ContextMenu = (() => {
           )
           .join(""),
     );
-    menuEl.setAttribute("aria-label", opts.title || "Menu");
+    menuEl.setAttribute("aria-label", opts.label || opts.title || "Menu");
     menuEl.querySelectorAll(".board-menu-item").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -412,7 +411,7 @@ const ContextMenu = (() => {
         items[+btn.dataset.i]?.onClick?.();
       });
     });
-    place(x, y);
+    place(x, y, opts.alignEnd);
   }
 
   return { show, showBoardMenu, openList, hide };
@@ -1003,6 +1002,8 @@ const BoardRenderer = (() => {
     view.prepend(bar);
   }
 
+  document.addEventListener("et:icons-allowed", () => $("iconsNotice")?.remove());
+
   const TILE_CAP = 60;
   const TILE_PREVIEW = 48;
   const fullBoards = new Set();
@@ -1165,29 +1166,23 @@ const BoardRenderer = (() => {
 
       lastNumCols = numCols;
 
-      const isPlaced = (b) => Number.isInteger(b.col) && b.col >= 0;
-
-      const toPlace = boards.filter((b) => !isPlaced(b));
-      if (toPlace.length) {
-        const colHeights = new Array(numCols).fill(0);
-
-        boards.filter(isPlaced).forEach((b) => {
-          const c = Math.min(b.col, numCols - 1);
-          colHeights[c] +=
-            estimateHeight(b, !collapsedBoards.includes(b.id)) + COL_GAP;
-        });
-        const shortestCol = () => colHeights.indexOf(Math.min(...colHeights));
-        const idToCol = new Map();
-        toPlace.forEach((board) => {
-          const isExp = !collapsedBoards.includes(board.id);
-          const colIdx = shortestCol();
-          colHeights[colIdx] += estimateHeight(board, isExp) + COL_GAP;
-          idToCol.set(board.id, colIdx);
-        });
-        BoardManager.applyColumnLayout(idToCol);
-      }
-
-      if (BoardManager.compactColumns()) StorageManager.save();
+      const rowOf = (b) => (Number.isFinite(b.order) ? b.order : 0);
+      const colOf = (b) => (Number.isInteger(b.col) && b.col >= 0 ? b.col : numCols);
+      const flow = boards
+        .map((b, at) => ({ b, at }))
+        .sort((x, y) => rowOf(x.b) - rowOf(y.b) || colOf(x.b) - colOf(y.b) || x.at - y.at)
+        .map((x) => x.b);
+      let reflowed = false;
+      flow.forEach((b, n) => {
+        const col = n % numCols;
+        const order = Math.floor(n / numCols);
+        if (b.col !== col || b.order !== order) {
+          b.col = col;
+          b.order = order;
+          reflowed = true;
+        }
+      });
+      if (reflowed) StorageManager.save();
 
       const maxCol = Math.max(
         0,
@@ -1246,13 +1241,7 @@ const BoardRenderer = (() => {
       );
       paintBoardInk(addTile);
 
-      const addLimit = Math.min(maxCol + 1, numCols - 1);
-      let shortestNow = 0;
-      for (let i = 1; i <= addLimit; i++) {
-        if (colElements[i].children.length < colElements[shortestNow].children.length)
-          shortestNow = i;
-      }
-      colElements[shortestNow].appendChild(addTile);
+      colElements[boards.length % numCols].appendChild(addTile);
 
       wireFavicons(gridContainer);
       boardsArea.replaceChildren(gridContainer);
@@ -1264,7 +1253,7 @@ const BoardRenderer = (() => {
         const started = performance.now();
         const made = [];
         while (pendingBoards.length && performance.now() - started < 8) made.push(place(pendingBoards.shift()));
-        colElements.forEach((c) => c.lastElementChild !== addTile && c.contains(addTile) && c.appendChild(addTile));
+        colElements.forEach((c) => c.contains(addTile) && c.lastElementChild !== addTile && c.appendChild(addTile));
         made.forEach((card) => wireFavicons(card));
         if (pendingBoards.length) requestAnimationFrame(step);
         else markOverflowingTiles();
@@ -1351,7 +1340,7 @@ const BoardRenderer = (() => {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
             </div>
-            <span class="et-board-count">${linkCount} ${linkCount === 1 ? "link" : "links"}</span>
+            ${linkCount ? `<span class="et-board-count">${linkCount} ${linkCount === 1 ? "link" : "links"}</span>` : ""}
           </div>
         </div>
         <div class="et-board-card-right">
@@ -1384,7 +1373,6 @@ const BoardRenderer = (() => {
                   .join("")
               : `
             <div class="et-board-empty">
-              <svg class="et-board-empty-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="12" width="16" height="8" rx="2"/><path d="M12 3v4M7 5l1.5 2.5M17 5l-1.5 2.5"/></svg>
               <span class="et-board-empty-text">No links yet</span>
               <button class="et-board-empty-btn" type="button">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -1714,7 +1702,7 @@ function showCustomModal(
     <div class="et-modal-card">
       <div class="dialog-modal-head">
         <h3 class="dialog-modal-title" id="modalTitle">${escapeHtml(title)}</h3>
-        <button type="button" class="dialog-modal-close" id="modalCloseBtn" aria-label="Close" data-no-tooltip>&times;</button>
+        <button type="button" class="dialog-modal-close" id="modalCloseBtn" aria-label="Close" data-no-tooltip><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div class="modal-body-content">${bodyHtml}</div>
       <div class="dialog-modal-actions">
@@ -1756,7 +1744,7 @@ function showCustomModal(
     if (onOk() !== false) close();
   });
   (
-    overlay.querySelector("input, textarea, select") || $("modalOkBtn")
+    overlay.querySelector("input, textarea, select") || $(danger ? "modalCancelBtn" : "modalOkBtn")
   )?.focus();
 }
 

@@ -1213,7 +1213,13 @@ const NotesRenderer = (() => {
   const fmt = (d, opts) => new Intl.DateTimeFormat(undefined, opts).format(d);
   const timeOf = (due) => (due.length > 10 ? due.slice(11) : "");
 
-  const shortDate = (ts) => (ts ? fmt(new Date(ts), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  const shortDate = (ts) => {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const now = new Date();
+    if (dayKey(d) === dayKey(now)) return fmt(d, { hour: "2-digit", minute: "2-digit" });
+    return fmt(d, d.getFullYear() === now.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  };
   const longDate = (ts) =>
     ts ? fmt(new Date(ts), { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
@@ -1247,7 +1253,7 @@ const NotesRenderer = (() => {
     const note = NotesManager.list().find((n) => n.id === NotesManager.getActiveId());
     if (!row || !note) return;
     const first = ($("notesArea")?.innerText || "").split(String.fromCharCode(10)).map((l) => l.trim()).find(Boolean);
-    const title = note.tasks ? "Tasks" : first ? first.slice(0, 40) : "New note";
+    const title = note.tasks ? "Tasks" : first ? first.slice(0, 40) : "Untitled note";
     const t = row.querySelector(".et-side-title");
     if (t && t.textContent !== title) t.textContent = title;
   }
@@ -1256,7 +1262,7 @@ const NotesRenderer = (() => {
     const d = parseDay(due.slice(0, 10));
     const days = Math.round((d - parseDay(todayKey())) / 86400000);
     const day =
-      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : fmt(d, { day: "numeric", month: "short" });
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : fmt(d, days > 1 && days < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
     return timeOf(due) ? `${day}, ${timeOf(due)}` : day;
   }
 
@@ -1297,6 +1303,8 @@ const NotesRenderer = (() => {
     const returnTo = document.activeElement;
     const now = new Date();
     let picked = dateKey ? parseDay(dateKey) : null;
+    let dateTouched = false;
+    let typedDue = "";
     const base = picked || now;
     let shown = new Date(base.getFullYear(), base.getMonth(), 1);
     const overlay = document.createElement("div");
@@ -1313,9 +1321,9 @@ const NotesRenderer = (() => {
       `<div class="et-task-card">
         <div class="et-task-card-head">
           <h3 id="taskDialogTitle">New task</h3>
-          <button type="button" class="et-task-close" data-task-close aria-label="Close" data-no-tooltip>&times;</button>
+          <button type="button" class="dialog-modal-close" data-task-close aria-label="Close" data-no-tooltip><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
         </div>
-        <input type="text" class="et-task-title" id="taskTitleInp" maxlength="500" placeholder="Title" aria-label="Title" required />
+        <input type="text" class="et-task-title" id="taskTitleInp" maxlength="500" placeholder="Pay rent Friday at 3pm" aria-label="Title" autocomplete="off" required />
         <div class="et-task-label-row">
           <span>Date <span class="et-task-optional">(optional)</span></span>
           <button type="button" class="et-task-clear" id="taskClearDate" data-no-tooltip>No date</button>
@@ -1335,7 +1343,10 @@ const NotesRenderer = (() => {
             <select class="et-task-select" id="taskMinSel" aria-label="Minute" disabled>${Array.from({ length: 12 }, (_, i) => opt(i * 5, pad2(i * 5), i === 0)).join("")}</select>
           </span>
         </div>
-        <button type="button" class="st-action-btn primary et-task-save" id="taskSaveBtn">Save</button>
+        <div class="dialog-modal-actions">
+          <button type="button" class="et-modal-btn" data-task-close>Cancel</button>
+          <button type="button" class="et-modal-btn primary" id="taskSaveBtn">Add task</button>
+        </div>
       </div>`,
     );
     document.body.appendChild(overlay);
@@ -1390,6 +1401,7 @@ const NotesRenderer = (() => {
       if (addTask(text, hour === "" ? key : `${key}T${pad2(hour)}:${pad2($("taskMinSel").value)}`)) close();
     };
     const pick = (d, focus) => {
+      dateTouched = true;
       picked = d && picked && dayKey(d) === dayKey(picked) && !focus ? null : d;
       if (d.getMonth() !== shown.getMonth() || d.getFullYear() !== shown.getFullYear()) shown = new Date(d.getFullYear(), d.getMonth(), 1);
       paintDays();
@@ -1402,12 +1414,14 @@ const NotesRenderer = (() => {
       const day = e.target.closest("[data-pick]");
       if (day) pick(parseDay(day.dataset.pick));
       if (e.target.closest("#taskClearDate")) {
+        dateTouched = true;
         picked = null;
         paintDays();
       }
       if (e.target.closest("#taskSaveBtn")) save();
     });
     overlay.addEventListener("change", (e) => {
+      if (e.target.closest("select")) dateTouched = true;
       if (e.target.id === "taskHourSel") $("taskMinSel").disabled = e.target.value === "";
       if (e.target.id === "taskMonthSel" || e.target.id === "taskYearSel") {
         shown = new Date(+$("taskYearSel").value, +$("taskMonthSel").value, 1);
@@ -1434,7 +1448,21 @@ const NotesRenderer = (() => {
         pick(d, true);
       }
     });
-    $("taskTitleInp").addEventListener("input", (e) => e.target.setCustomValidity(""));
+    $("taskTitleInp").addEventListener("input", (e) => {
+      e.target.setCustomValidity("");
+      if (dateTouched) return;
+      const due = HomeRenderer.dueFromText(e.target.value);
+      if (due === typedDue) return;
+      typedDue = due;
+      const key = due.slice(0, 10) || dateKey;
+      picked = key ? parseDay(key) : null;
+      const at = picked || now;
+      shown = new Date(at.getFullYear(), at.getMonth(), 1);
+      const time = timeOf(due);
+      $("taskHourSel").value = time ? String(Number(time.slice(0, 2))) : "";
+      $("taskMinSel").value = time ? String(Math.floor(Number(time.slice(3)) / 5) * 5) : "0";
+      paintDays();
+    });
     $("taskTitleInp").focus();
   }
 
@@ -1473,7 +1501,7 @@ const NotesRenderer = (() => {
               : ""
           }
         <form class="et-tasks-add et-tasks-row" id="tasksAddForm">
-          <input type="text" id="tasksAddInput" placeholder="New task" aria-label="New task; press Enter to save" maxlength="500" autocomplete="off" />
+          <input type="text" id="tasksAddInput" placeholder="Add a task, like Pay rent Friday" aria-label="New task; press Enter to save" maxlength="500" autocomplete="off" />
         </form>
         </div>`,
       );
@@ -1596,7 +1624,7 @@ const NotesRenderer = (() => {
     if (document.activeElement !== editor || editor.dataset.id !== (item?.id || "")) editor.value = value;
     editor.dataset.id = item?.id || "";
     const date = $("clipDate");
-    if (date) date.textContent = item ? longDate(item.timestamp) : "New snippet";
+    if (date) date.textContent = item ? longDate(item.timestamp) : "";
     $("clipDeleteBtn")?.toggleAttribute("disabled", !item);
   }
 
@@ -1652,7 +1680,7 @@ const NotesRenderer = (() => {
     } else {
       const snippets = ClipboardManager.getAll();
       if (!snippets.some((c) => c.id === clipSelected)) clipSelected = "";
-      list.setAttribute("aria-label", "Clipboard");
+      list.setAttribute("aria-label", "Snippets");
       setSafeHTML(
         list,
         snippets.length
@@ -1661,11 +1689,14 @@ const NotesRenderer = (() => {
                 (c) => `<div class="et-side-item${c.id === clipSelected ? " is-active" : ""}" role="option" aria-selected="${c.id === clipSelected}" data-clip="${escapeHtml(c.id)}" tabindex="-1">
           <span class="et-side-title">${escapeHtml(clipTitle(c))}</span>
           <span class="et-side-meta"><span>${escapeHtml(shortDate(c.timestamp))}</span></span>
-          <button type="button" class="et-side-del et-side-copy" data-copy="${escapeHtml(c.id)}" aria-label="Copy ${escapeHtml(clipTitle(c))}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+          <span class="et-side-actions">
+            <button type="button" class="et-side-del et-side-copy" data-copy="${escapeHtml(c.id)}" aria-label="Copy ${escapeHtml(clipTitle(c))}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            <button type="button" class="et-side-del et-side-del-note" data-clip-del="${escapeHtml(c.id)}" aria-label="Delete ${escapeHtml(clipTitle(c))}" data-no-tooltip>&times;</button>
+          </span>
         </div>`,
               )
               .join("")
-          : `<p class="et-side-empty">Paste anything on the right to keep it here.</p>`,
+          : `<p class="et-side-empty">No snippets yet</p>`,
       );
       setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="clipNewBtn">New snippet</button>`);
       renderClipPane();
@@ -1674,6 +1705,15 @@ const NotesRenderer = (() => {
     if (tabsBound) return;
     tabsBound = true;
     bindSide(list, foot);
+  }
+
+  function deleteSnippet(id) {
+    if (id === clipSelected) clearTimeout(clipTimer);
+    ClipboardManager.remove(id);
+    StorageManager.saveImmediate();
+    if (id === clipSelected) clipSelected = "";
+    renderTabs();
+    ToastSystem.info("Snippet deleted");
   }
 
   function copyText(text) {
@@ -1702,6 +1742,12 @@ const NotesRenderer = (() => {
       document.querySelector(`.et-notes-seg-btn[data-side="${next}"]`)?.focus();
     });
     list.addEventListener("click", (e) => {
+      const clipDel = e.target.closest("[data-clip-del]");
+      if (clipDel) {
+        e.stopPropagation();
+        deleteSnippet(clipDel.dataset.clipDel);
+        return;
+      }
       const del = e.target.closest("[data-del]");
       if (del) {
         e.stopPropagation();
@@ -1763,7 +1809,7 @@ const NotesRenderer = (() => {
       if (!input) return;
       const text = input.value;
       input.value = "";
-      if (!addTask(text)) input.value = text;
+      if (!addTask(text, HomeRenderer.dueFromText(text))) input.value = text;
       $("tasksAddInput")?.focus();
     });
     pane?.addEventListener("click", (e) => {
@@ -1873,13 +1919,7 @@ const NotesRenderer = (() => {
       editor.dispatchEvent(new Event("input"));
     });
     $("clipDeleteBtn")?.addEventListener("click", () => {
-      if (!clipSelected) return;
-      clearTimeout(clipTimer);
-      ClipboardManager.remove(clipSelected);
-      StorageManager.saveImmediate();
-      clipSelected = "";
-      renderTabs();
-      ToastSystem.info("Snippet deleted");
+      if (clipSelected) deleteSnippet(clipSelected);
     });
   }
 
@@ -2041,7 +2081,7 @@ const NotesRenderer = (() => {
         NotesManager.set(readEditor());
         const btn = e.currentTarget;
         const r = btn.getBoundingClientRect();
-        ContextMenu.openList(r.left, r.bottom + 6, [
+        ContextMenu.openList(r.right, r.bottom + 6, [
           {
             label: "Plain text (.txt)",
             onClick: () => runExport("txt", "Notes exported as text"),
@@ -2054,7 +2094,7 @@ const NotesRenderer = (() => {
             label: "Formatted page (.html)",
             onClick: () => runExport("html", "Notes exported as a web page"),
           },
-        ]);
+        ], { alignEnd: true });
       });
     }
   }
@@ -2129,6 +2169,9 @@ const HomeRenderer = (() => {
     "dec",
   ];
 
+  const MONTH_WORDS =
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+
   function parseDueDate(text) {
     const raw = String(text || "");
     const s = raw.toLowerCase();
@@ -2172,13 +2215,13 @@ const HomeRenderer = (() => {
     if (!date) {
       const md = s.match(
         new RegExp(
-          `\\b(?:(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s+(${MONTHS.join("|")})|(${MONTHS.join("|")})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`,
+          `\\b(?:(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s+(${MONTH_WORDS})|(${MONTH_WORDS})\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`,
         ),
       );
       if (md) {
         matched = md[0];
         const day = Number(md[1] || md[4]);
-        const mon = MONTHS.indexOf(md[2] || md[3]);
+        const mon = MONTHS.indexOf((md[2] || md[3]).slice(0, 3));
         if (day >= 1 && day <= 31 && mon >= 0) {
           let year = now.getFullYear();
           let candidate = new Date(year, mon, day);
@@ -2213,9 +2256,22 @@ const HomeRenderer = (() => {
     const now = new Date();
     const days = Math.round((day - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
     const dayLabel =
-      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(day);
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : new Intl.DateTimeFormat(undefined, days > 1 && days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" }).format(day);
     const label = due.length > 10 ? `${dayLabel}, ${due.slice(11)}` : dayLabel;
     return { date: day, label, matched: label, overdue: date < now };
+  }
+
+  const dueOf = (item) => (item.due ? scheduledDue(item.due) : parseDueDate(item.text));
+
+  function dueFromText(text) {
+    const hit = parseDueDate(text);
+    if (!hit || hit.overdue) return "";
+    const two = (n) => String(n).padStart(2, "0");
+    const day = `${hit.date.getFullYear()}-${two(hit.date.getMonth() + 1)}-${two(hit.date.getDate())}`;
+    const t = String(text).toLowerCase().match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+    if (!t) return day;
+    const hour = t[3] ? (Number(t[1]) % 12) + (t[3] === "pm" ? 12 : 0) : Number(t[4]);
+    return `${day}T${two(hour)}:${t[2] || t[5] || "00"}`;
   }
 
   const todoOrderKey = (noteId, text) =>
@@ -2281,6 +2337,7 @@ const HomeRenderer = (() => {
   }
 
   let todoDraft = "";
+  let todosCleared = false;
 
   function createTodoComposer() {
     const form = document.createElement("form");
@@ -2297,7 +2354,7 @@ const HomeRenderer = (() => {
       if (!input.value.trim()) { input.setCustomValidity("Enter a to-do first."); input.reportValidity(); return; }
       NotesRenderer.flushPending();
       const previous = new Set(collectTodos().map((t) => t.key));
-      const note = NotesManager.addChecklistItem(input.value, NotesManager.tasksNoteId());
+      const note = NotesManager.addChecklistItem(input.value, NotesManager.tasksNoteId(), dueFromText(input.value));
       if (!note) { ToastSystem.info("The Tasks list is full. Finish a few tasks first."); return; }
       const todos = collectTodos();
       const added = todos.find((t) => t.noteId === note.id && !previous.has(t.key));
@@ -2333,10 +2390,18 @@ const HomeRenderer = (() => {
       wrap.style.display = "flex";
       const label = document.createElement("div");
       label.className = "et-home-todos-label";
-      label.textContent = "Today";
+      label.textContent = "Tasks";
       content.replaceChildren(label);
+      if (todosCleared) {
+        const name = String(StorageManager.getSettings().displayName || "").trim();
+        const clear = document.createElement("p");
+        clear.className = "et-home-todos-clear";
+        clear.textContent = name ? `All done, ${name}.` : "All done.";
+        content.append(clear);
+      }
       return;
     }
+    todosCleared = false;
 
     const items = all.slice(0, visibleTodoLimit());
     wrap.style.display = "flex";
@@ -2344,7 +2409,7 @@ const HomeRenderer = (() => {
 
     const label = document.createElement("div");
     label.className = "et-home-todos-label";
-    label.textContent = "Today";
+    label.textContent = "Tasks";
     frag.appendChild(label);
 
     const list = document.createElement("div");
@@ -2352,7 +2417,7 @@ const HomeRenderer = (() => {
     list.setAttribute("role", "list");
 
     items.forEach((item) => {
-      const due = item.due ? scheduledDue(item.due) : parseDueDate(item.text);
+      const due = dueOf(item);
 
       const row = document.createElement("div");
       row.className = `et-home-todo${pendingTodoDeletes.has(item.key) ? " is-striking" : ""}`;
@@ -2361,7 +2426,7 @@ const HomeRenderer = (() => {
       const box = document.createElement("button");
       box.type = "button";
       box.className = "et-home-todo-box";
-      box.setAttribute("aria-label", `Done: delete "${item.text}"`);
+      box.setAttribute("aria-label", `Mark "${item.text}" as done`);
       box.title = "Done";
 
       const open = document.createElement("button");
@@ -2439,13 +2504,13 @@ const HomeRenderer = (() => {
       all.length
         ? all
             .map((it, i) => {
-              const note = escapeHtml(it.noteTitle || "Untitled note");
+              const due = dueOf(it);
               return `
         ${i === limit ? `<div class="et-todo-m-divider" role="presentation">Not on Home</div>` : ""}
         <div class="et-todo-m-row${pendingTodoDeletes.has(it.key) ? " is-striking" : ""}" role="listitem" tabindex="0" draggable="true" data-key="${escapeHtml(it.key)}" aria-label="${escapeHtml(it.text)}. ${i + 1} of ${all.length}.">
           <span class="et-todo-m-grip" aria-hidden="true">${GRIP_SVG}</span>
-          <button type="button" class="et-home-todo-box et-todo-m-box" data-act="done" aria-label="Done: delete &quot;${escapeHtml(it.text)}&quot;" title="Done"></button>
-          <span class="et-todo-m-text">${escapeHtml(it.text)}<span class="et-todo-m-note">${note}</span></span>
+          <button type="button" class="et-home-todo-box et-todo-m-box" data-act="done" aria-label="Mark &quot;${escapeHtml(it.text)}&quot; as done" title="Done"></button>
+          <span class="et-todo-m-text">${escapeHtml(it.text)}${due ? `<span class="et-todo-m-note">${escapeHtml(due.label)}</span>` : ""}</span>
           <button type="button" class="et-todo-m-move" data-act="up" aria-label="Move up" title="Move up (Alt+Up)" ${i === 0 ? "disabled" : ""}>${chevronSvg(true)}</button>
           <button type="button" class="et-todo-m-move" data-act="down" aria-label="Move down" title="Move down (Alt+Down)" ${i === all.length - 1 ? "disabled" : ""}>${chevronSvg(false)}</button>
         </div>`;
@@ -2577,7 +2642,8 @@ const HomeRenderer = (() => {
 
   function completeTodo(item, row, after) {
     if (!item || pendingTodoDeletes.has(item.key)) return;
-    row?.classList.add("is-striking");
+    row?.classList.add("is-striking", "just-done");
+    const left = collectTodos().filter((t) => t.key !== item.key && !pendingTodoDeletes.has(t.key)).length;
     const label = item.text.length > 42 ? item.text.slice(0, 41).trimEnd() + "…" : item.text;
 
     const finish = () => {
@@ -2591,6 +2657,7 @@ const HomeRenderer = (() => {
       pendingTodoDeletes.delete(item.key);
       pending.toast?.dismiss();
       deleteTodoLine(item.key);
+      todosCleared = !collectTodos().length;
       NotesRenderer.syncFromStore();
       finish();
     };
@@ -2603,7 +2670,7 @@ const HomeRenderer = (() => {
     };
 
     const timer = setTimeout(commit, TODO_UNDO_MS);
-    const toast = ToastSystem.action(`Deleting "${label}"`, "Undo", undo, "info", TODO_UNDO_MS);
+    const toast = ToastSystem.action(left ? `Done: ${label}` : "That was the last one. Nice work.", "Undo", undo, "success", TODO_UNDO_MS);
     pendingTodoDeletes.set(item.key, { timer, toast, commit });
   }
 
@@ -2818,7 +2885,34 @@ const HomeRenderer = (() => {
     frag.appendChild(add);
     wrap.replaceChildren(frag);
     balancePins();
+    paintHomeIconsNotice(wrap, pinned.length);
   }
+
+  function paintHomeIconsNotice(wrap, count) {
+    let bar = $("homeIconsNotice");
+    const need = DataConsent.gated && count > 0 && !DataConsent.has("bookmarksInfo") && !StorageManager.getSettings().iconsNoticeDismissed;
+    if (!need) {
+      bar?.remove();
+      return;
+    }
+    if (bar) return;
+    bar = document.createElement("div");
+    bar.id = "homeIconsNotice";
+    bar.className = "et-home-icons-notice";
+    setSafeHTML(bar, `<button type="button" data-act="allow">Show website icons</button><button type="button" class="et-home-icons-x" data-act="dismiss" aria-label="Keep icons off"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+    bar.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "allow") enableWebIcons().then((ok) => ok && bar.remove());
+      if (act === "dismiss") {
+        StorageManager.getSettings().iconsNoticeDismissed = true;
+        StorageManager.saveSettings();
+        bar.remove();
+      }
+    });
+    wrap.append(bar);
+  }
+
+  document.addEventListener("et:icons-allowed", () => $("homeIconsNotice")?.remove());
 
   let balanceQueued = 0;
   function balancePins() {
@@ -2828,7 +2922,7 @@ const HomeRenderer = (() => {
       const wrap = $("homePinned");
       if (!wrap || wrap.dataset.display !== "flex") return wrap?.style.removeProperty("max-width");
       wrap.style.removeProperty("max-width");
-      const items = [...wrap.children].filter((c) => c.offsetWidth);
+      const items = [...wrap.children].filter((c) => c.offsetWidth && getComputedStyle(c).position !== "absolute");
       if (items.length < 3) return;
       const top0 = items[0].offsetTop;
       const perRow = items.filter((c) => Math.abs(c.offsetTop - top0) < 2).length;
@@ -2843,5 +2937,5 @@ const HomeRenderer = (() => {
   }
   window.addEventListener("resize", () => balancePins(), { passive: true });
 
-  return { init, render, renderPinned, renderTodos, openTodoModal, showAddPinModal, collectTodos, completeTodo };
+  return { init, render, renderPinned, renderTodos, openTodoModal, showAddPinModal, collectTodos, completeTodo, dueFromText };
 })();

@@ -464,10 +464,22 @@
     $("stResetAllBtn")?.addEventListener("click", () => {
       showConfirm(
         "Reset EshaalTab?",
-        "Boards, notes, timers and wallpapers are deleted and settings go back to defaults. Export a backup first if you might want them.",
+        "Boards, notes, timers and wallpapers are deleted and settings go back to defaults. A copy of what you have now downloads first, so you can restore it later.",
         () => {
-          StorageManager.resetAll();
-          window.location.reload();
+          const wipe = () => {
+            StorageManager.resetAll();
+            window.location.reload();
+          };
+          StorageManager.exportJSON().then(
+            () => setTimeout(wipe, 800),
+            () =>
+              showConfirm(
+                "Reset without a copy?",
+                "The safety copy could not be saved, so nothing has been deleted yet. Resetting now cannot be undone.",
+                wipe,
+                { confirmLabel: "Reset anyway" },
+              ),
+          );
         },
         { confirmLabel: "Reset" },
       );
@@ -482,13 +494,13 @@
       : "No backup exported yet.";
     const select = (id, value, options) => CustomSelect.render({ id, value, options, style: "width:170px;" });
     return `
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Backup reminder</div><div class="st-hint">A gentle nudge on your new tab when a backup is due. ${last}</div></div>${select("stBackupFreq", r.freq, [
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Reminder</div><div class="st-hint">Reminds you on your new tab. ${last}</div></div>${select("stBackupFreq", r.freq, [
                   { value: "off", label: "Never" },
                   { value: "daily", label: "Every day" },
                   { value: "weekly", label: "Every week" },
                   { value: "monthly", label: "Every month" },
                 ])}</div>
-                <div class="st-data-action"${r.freq === "weekly" ? "" : " hidden"}><div class="st-data-action-copy"><div class="st-label">Reminder day</div></div>${select("stBackupDay", r.day, DAYS.map((label, value) => ({ value, label })))}</div>
+                <div class="st-data-action"${r.freq === "weekly" ? "" : " hidden"}><div class="st-data-action-copy"><div class="st-label">Day</div></div>${select("stBackupDay", r.day, DAYS.map((label, value) => ({ value, label })))}</div>
                 <div class="st-data-action"${r.freq === "monthly" ? "" : " hidden"}><div class="st-data-action-copy"><div class="st-label">Day of month</div></div>${select("stBackupDate", r.date, Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: i + 1 === 31 ? "31 (or last day)" : String(i + 1) })))}</div>`;
   }
 
@@ -502,8 +514,8 @@
             </button>
             <div class="st-accordion-body">
               <div class="st-card st-data-stack">
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Export a backup</div><div class="st-hint">Saves your boards, notes, settings and wallpapers to one file.</div></div><button id="stExportBtn" class="st-action-btn primary st-icon-download">Export</button></div>
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Restore a backup</div><div class="st-hint">Replaces everything here with a backup file.</div></div><label class="st-action-btn is-outline st-icon-upload" for="btnImportJsonFile">Restore</label></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Save to a file</div><div class="st-hint">Boards, notes, settings and wallpapers together.</div></div><button id="stExportBtn" class="st-action-btn primary st-icon-download">Export</button></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Restore from a file</div><div class="st-hint">Replaces everything here.</div></div><label class="st-action-btn st-icon-upload" for="btnImportJsonFile">Restore</label></div>
                 <input type="file" id="btnImportJsonFile" accept=".json" aria-label="Restore from a JSON backup" style="display:none;" />
                 ${backupReminderHtml(settings)}
               </div>
@@ -552,11 +564,11 @@
 
           <div class="st-accordion is-expanded" data-page="privacy">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">What you should know</span>
+              <span class="st-group-title">Your data</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
-              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Your data stays in this browser</div><div class="st-hint">Boards, notes, tasks, clipboard snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Settings can sync</div><div class="st-hint">If browser sync is on, your settings (not your boards or notes) travel with your Chrome or Firefox account. Back up everything else from Data &amp; backup.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
+              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Settings can sync</div><div class="st-hint">If browser sync is on, your settings (not your boards or notes) travel with your Chrome or Firefox account. Back up everything else from Data &amp; backup.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
             </div>
           </div>
 
@@ -571,7 +583,7 @@
                   <label class="st-label" for="stRemoteFavicons">Load icons from the web</label>
                   <input type="checkbox" id="stRemoteFavicons" ${remoteFaviconsAllowed() ? "checked" : ""} />
                 </div>
-                <div class="st-hint">Sends only the site's address (like github.com) to Google or DuckDuckGo. Everything else stays in this browser.</div>
+                <div class="st-hint">Sends only the site's address (like github.com) to Google or DuckDuckGo.</div>
               </div>
             </div>
           </div>

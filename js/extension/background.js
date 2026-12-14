@@ -130,7 +130,7 @@ async function registerMenu() {
     );
     API.contextMenus.create({
       id: CLIP_MENU_ID,
-      title: "Copy to EshaalTab clipboard",
+      title: "Save to EshaalTab Snippets",
       contexts: ["selection"],
     }, () => void API.runtime?.lastError);
   } catch (e) {

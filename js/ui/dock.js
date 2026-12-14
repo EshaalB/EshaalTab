@@ -74,7 +74,7 @@ const ControlDock = (() => {
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
       on: (s) => s.widgets?.greeting !== false,
       set: (s, v) => (s.widgets.greeting = v),
-      sub: (s) => s.displayName ? `Says hi to ${escapeHtml(s.displayName)}` : "Standard greeting",
+      sub: (s) => s.displayName ? `Says hi to ${escapeHtml(s.displayName)}` : "Add your name",
       body: greetingBody,
     },
     {
@@ -106,7 +106,7 @@ const ControlDock = (() => {
       on: (s) => s.widgets?.workspace !== false,
       set: (s, v) => (s.widgets.workspace = v),
       noCard: true,
-      sub: () => "Google apps, in the top bar",
+      sub: () => "Google apps",
     },
     {
       id: "homeBoards",
@@ -115,7 +115,7 @@ const ControlDock = (() => {
       on: (s) => s.widgets?.pinnedBoards === true,
       set: (s, v) => (s.widgets.pinnedBoards = v),
       noCard: true,
-      sub: () => "Up to 2 boards, in the top bar",
+      sub: () => "Up to 2 boards",
     },
     {
       id: "notesTodos",
@@ -123,7 +123,7 @@ const ControlDock = (() => {
       icon: ICONS.todos,
       on: (s) => s.widgets?.notesTodos !== false,
       set: (s, v) => (s.widgets.notesTodos = v),
-      sub: () => "From your Tasks list",
+      sub: () => "From Notepad",
       body: todosBody,
     },
   ];
@@ -155,7 +155,6 @@ const ControlDock = (() => {
       noCard: true,
       on: (s) => (t.id === "palette" ? s.widgets?.palette === true : s.widgets?.[t.id] !== false),
       set: (s, v) => (s.widgets[t.id] = v),
-      sub: () => "In the top bar",
       body: () => "",
     }),
   );
@@ -287,10 +286,12 @@ const ControlDock = (() => {
       </div>`;
   }
 
+  const barColour = () => Contrast.toHex(Contrast.toRgb(document.documentElement.style.getPropertyValue("--bar-fill").trim()));
+
   function colourRow(label, key, stored, resetLabel) {
     const presetInk = shared()?.presetColours?.(S(), key !== "tasksColor")?.ink;
     const value = HEX6.test(stored || "") ? stored
-      : ["clockColor", "greetingColor", "weatherColor", "tasksColor"].includes(key) && presetInk ? presetInk : currentInk();
+      : ["clockColor", "greetingColor", "weatherColor", "tasksColor"].includes(key) && presetInk ? presetInk : key === "topbarBackground" ? barColour() : currentInk();
     return `
       <div class="et-dk-row">
         <span>${escapeHtml(label)}</span>
@@ -414,11 +415,11 @@ const ControlDock = (() => {
         { value: "24", label: "24-hour" },
         { value: "12", label: "12-hour" },
       ]),
-      digital ? row("Show seconds", check("dkSeconds", clockStyleOf(s) === "seconds"), "Adds a ticking seconds counter to the time") : "",
-      row("Match the clock", check("dkFollowClock", followsClock(s)), "Date, weather and greeting use the clock's colour or gradient"),
+      digital ? row("Show seconds", check("dkSeconds", clockStyleOf(s) === "seconds"), "") : "",
+      row("Match the clock", check("dkFollowClock", followsClock(s)), "Date, weather and greeting use the clock's colour or gradient."),
     ].join("");
     return [
-      `<section class="et-settings-section" data-section="clock-display" data-column="general"><h3>Clock</h3><div class="et-settings-section-body">${basics}</div></section>`,
+      `<section class="et-settings-section" data-section="clock-display" data-column="general"><h3>Style and format</h3><div class="et-settings-section-body">${basics}</div></section>`,
       fold("clock-colour", "Appearance", [
         fontChips("clockFont", s.clockFont),
         clockColourStyle(s),
@@ -437,7 +438,7 @@ const ControlDock = (() => {
   function dateBody(s) {
     const separate = s.dateWithClock === false;
     return [
-      row("Show with the clock", check("dkDateInline", !separate), "Off lets you place the date anywhere on Home"),
+      row("Show with the clock", check("dkDateInline", !separate), "Off lets you place the date anywhere on Home."),
       fold("clock-date", "Appearance", [
         clockDateStyle(s),
         separate ? alignRow("homeDate") : "",
@@ -454,7 +455,7 @@ const ControlDock = (() => {
         { value: "c", label: "°C" },
         { value: "f", label: "°F" },
       ]),
-      row("Show next to the date", check("dkWeatherInline", !separate), "Off lets you place the weather anywhere on Home"),
+      row("Show next to the date", check("dkWeatherInline", !separate), "Off lets you place the weather anywhere on Home."),
       fold("weather", "Appearance", [
         fontChips("weatherFont", s.weatherFont || "app"),
         chipRow("Layout", "weatherStyle", s.weatherStyle === "stacked" ? "stacked" : "inline", [
@@ -535,13 +536,7 @@ const ControlDock = (() => {
   }
 
   const STRENGTH_HINTS = {
-    topbar: "Adds a soft background behind the top bar buttons.",
-    panels: "Lower lets your wallpaper show through Settings and menus.",
-    search: "How solid the search bar is.",
-    pins: "How solid the tiles behind your pinned icons are.",
-    widgets: "How solid the card behind your tasks is.",
-    boards: "How solid each board card is.",
-    notes: "How solid the Notes panel is.",
+    panels: "Lower shows more of your wallpaper.",
   };
   const strengthRow = (key, label) =>
     sliderRow(label, `surface:${key}`, strengthOf(key), 0, 100, 1, "%", STRENGTH_HINTS[key] || "");
@@ -549,7 +544,7 @@ const ControlDock = (() => {
   function searchBody() {
     return [
       fold("engines", "Search engines", `<div class="et-dk-search-engines" id="dkSearchEnginesHost"></div>`),
-      fold("search", "More options", opacityRow("navSearchBar") + strengthRow("search", "Bar background opacity") + colourRow("Background colour", "searchBackground", S().searchBackground, "Auto")),
+      fold("search", "More options", opacityRow("navSearchBar") + strengthRow("search", "Background opacity") + colourRow("Background colour", "searchBackground", S().searchBackground, "Auto")),
       placementRows("navSearchBar"),
     ].join("");
   }
@@ -595,15 +590,15 @@ const ControlDock = (() => {
         { value: "5", label: "5 tasks" },
         { value: "7", label: "7 tasks" },
       ]),
-      `<div class="et-dk-hint">Shows your Tasks list from Notes. Checkboxes in other notes stay in those notes.</div>`,
+      `<div class="et-dk-hint">Shows your Tasks list from the Notepad. Checkboxes in other notes stay in those notes.</div>`,
       fold("tasks", "More options", [
         fontChips("tasksFont", s.tasksFont || "app"),
         colourRow("Colour", "tasksColor", s.tasksColor, "Auto"),
         swatchGrid("tasksColor", s.tasksColor),
         shadowRow("tasks", s),
         opacityRow("homeTodos"),
-        row("Backdrop", check("dkTasksBackdrop", s.tasksBackdrop === "on"), "Puts the tasks on a card. Off keeps them right on your wallpaper"),
-        s.tasksBackdrop === "on" ? strengthRow("widgets", "Card background opacity") : "",
+        row("Backdrop", check("dkTasksBackdrop", s.tasksBackdrop === "on"), "Puts the tasks on a card. Off keeps them right on your wallpaper."),
+        s.tasksBackdrop === "on" ? strengthRow("widgets", "Background opacity") : "",
         s.tasksBackdrop === "on" ? colourRow("Background colour", "tasksBackground", s.tasksBackground, "Auto") : "",
       ].join("")),
       placementRows("homeTodos"),
@@ -741,7 +736,7 @@ const ControlDock = (() => {
       ${document.body.classList.contains("view-home")
         ? fold("layouts", "Home layouts", `<div class="et-dk-pgrid">${layoutCards}</div>`)
         : ""}
-      ${fold("colours", "Colour presets", `<div class="et-dk-pgrid">${builtIn}</div><p class="et-dk-hint">Presets keep your Light or Dark mode. Their background and two accent colours adapt to it, and text colours adjust to stay readable.</p>`)}
+      ${fold("colours", "Colours", `<div class="et-dk-pgrid">${builtIn}</div><p class="et-dk-hint">Colours adapt to your Light or Dark mode.</p>`)}
       ${fold("looks", mine.length ? `My looks (${mine.length})` : "My looks", `
           <div class="et-dk-save">
             <input type="text" class="st-input" id="dkPresetName" maxlength="40" placeholder="Name this look" aria-label="Name this look" />
@@ -771,7 +766,7 @@ const ControlDock = (() => {
         ${["image", "video"].includes(s.backgroundType) && (s.wpPalette || []).length > 1 ? `<div class="et-dk-stack"><span class="et-dk-stack-label">From your wallpaper</span><div class="et-dk-accents">${s.wpPalette.map((hex) => `<button type="button" class="et-dk-accent${s.accentOverride?.toLowerCase() === hex.toLowerCase() ? " is-on" : ""}" data-accent="${hex.toLowerCase()}" style="background:${hex}" aria-label="Wallpaper colour ${hex}"></button>`).join("")}</div></div>` : ""}
         <div class="et-dk-stack"><span class="et-dk-stack-label">Accent</span><div class="et-dk-accents">${ACCENTS.map((hex) => `<button type="button" class="et-dk-accent${s.accentOverride?.toLowerCase() === hex ? " is-on" : ""}" data-accent="${hex}" style="background:${hex}" aria-label="Accent ${hex}"></button>`).join("")}</div></div>
         ${s.accentGradient ? `<div class="et-dk-stack"><span class="et-dk-stack-label">Secondary accent</span><div class="et-dk-accents">${ACCENTS.map((hex) => `<button type="button" class="et-dk-accent${String(s.accent2 || "").toLowerCase() === hex ? " is-on" : ""}" data-accent2="${hex}" style="background:${hex}" aria-label="Secondary accent ${hex}"></button>`).join("")}</div></div>` : ""}`)}
-      ${fold("background-kind", "Background", row("Use a wallpaper", check("dkWallpaperOn", ["image", "video"].includes(s.backgroundType)), "Show a photo or video behind Home instead of a solid colour") + (["image", "video"].includes(s.backgroundType) ? `<button type="button" class="et-dk-link" data-settings-go="wallpaper">Choose wallpaper, blur and dimming${ICONS.chevron}</button>` : '<p class="et-dk-hint">Off shows a solid colour from your accent. Turn it on to pick a wallpaper.</p>'))}
+      ${fold("background-kind", "Background", row("Use a wallpaper", check("dkWallpaperOn", ["image", "video"].includes(s.backgroundType)), "Off shows a solid colour from your accent.") + (["image", "video"].includes(s.backgroundType) ? `<button type="button" class="et-dk-link" data-settings-go="wallpaper">Choose wallpaper, blur and dimming${ICONS.chevron}</button>` : ""))}
       <div class="et-settings-appearance-host" id="dkFineTuneHost"></div>
     </div>`;
   }
@@ -821,7 +816,7 @@ const ControlDock = (() => {
     const s = S();
     return `<div class="et-settings-columns">
       ${fold("boards-layout", "Layout", sliderRow("Column width", "boardWidth", s.boardWidth ?? 260, 200, 560, 10, "px") + '<p class="et-dk-hint">Change an individual board’s title, colour and links from its own menu.</p>')}
-      ${fold("boards-background", "Background", strengthRow("boards", "Board card opacity") + colourRow("Colour", "boardsBackground", s.boardsBackground, "Auto"))}
+      ${fold("boards-background", "Background", strengthRow("boards", "Opacity") + colourRow("Colour", "boardsBackground", s.boardsBackground, "Auto"))}
     </div>`;
   }
 
@@ -829,19 +824,24 @@ const ControlDock = (() => {
     const s = S();
     return `<div class="et-settings-columns">
       ${fold("notes-text", "Text", sliderRow("Text size", "notesFontSize", s.notesFontSize ?? 15, 11, 28, 1, "px"))}
-      ${fold("notes-background", "Background", strengthRow("notes", "Notes panel opacity") + colourRow("Colour", "notesBackground", s.notesBackground, "Auto"))}
+      ${fold("notes-background", "Background", strengthRow("notes", "Opacity") + colourRow("Colour", "notesBackground", s.notesBackground, "Auto"))}
       ${fold("notes-banner", "Corner banner", chipRow("Banner", "notesBanner", s.notesBanner === "on" ? "on" : "off", [{ value: "off", label: "Off" }, { value: "on", label: "On" }]) + (s.notesBanner === "on" ? colourRow("Colour", "notesBannerColor", s.notesBannerColor || S().accentColor, "Accent") : ""))}
     </div>`;
   }
 
   function surfacesHtml() {
     const s = S();
-    const keys = ["topbar", "panels"];
+    const bar = shared()?.topbarStyle?.(s) || "none";
     return `<div class="et-settings-columns">
-      <div>${fold("surface-controls", "Background opacity", keys.map((key) => strengthRow(key, key === "topbar" ? "Top bar background" : "Settings and menus")).join(""))}</div>
+      <div>${fold("surface-controls", "Top bar", [
+        chipRow("Shortcuts", "topbarItems", s.topbarItems === "bar" ? "bar" : "menu", [{ value: "menu", label: "In a menu" }, { value: "bar", label: "On the bar" }]),
+        chipRow("Background", "topbarStyle", bar, [{ value: "none", label: "None" }, { value: "glass", label: "Glass" }, { value: "solid", label: "Solid" }]),
+        bar === "glass" ? sliderRow("Strength", "surface:topbar", strengthOf("topbar"), 5, 85, 5) : "",
+        bar === "none" ? "" : colourRow("Colour", "topbarBackground", s.topbarBackground, "Auto"),
+      ].join(""))}</div>
       <div>
-      ${fold("performance", "Motion & effects", row("Reduce animation and effects", check("dkPerformanceMode", !!s.performanceMode), "Smoother on older laptops and Chromebooks. Video wallpapers pause"))}
-      ${fold("settings-placement", "Settings panel", `${chipRow("Side", "settingsSide", s.settingsSide === "left" ? "left" : "right", [{ value: "left", label: "Left" }, { value: "right", label: "Right" }])}`)}
+      ${fold("performance", "Performance", row("Reduce animation and effects", check("dkPerformanceMode", !!s.performanceMode), "Smoother on older laptops and Chromebooks. Video wallpapers pause."))}
+      ${fold("settings-placement", "Settings panel", `${chipRow("Side", "settingsSide", s.settingsSide === "left" ? "left" : "right", [{ value: "left", label: "Left" }, { value: "right", label: "Right" }])}${strengthRow("panels", "Background opacity")}`)}
       </div>
     </div>`;
   }
@@ -853,7 +853,7 @@ const ControlDock = (() => {
     style: { title: "Style", html: styleHtml },
     widgets: { title: "Home widgets", html: widgetsHtml },
     boards: { title: "Boards", html: boardsTabHtml },
-    notes: { title: "Notes & tasks", html: notesTabHtml },
+    notes: { title: "Notepad", html: notesTabHtml },
     surfaces: { title: "Effects", html: surfacesHtml },
     wallpaper: { title: "Wallpaper", html: wallpaperHtml },
   };
@@ -872,7 +872,7 @@ const ControlDock = (() => {
     if (!host) return;
     current = PANELS[tab] ? tab : "style";
     widgetOnly = current === "widgets" ? widgetId : "";
-    const descriptions = { widgets: "Switch widgets on or off. Each one you turn on gets its own page below.", notes: "Use the checklist button in the Notes toolbar to add tasks." };
+    const descriptions = { widgets: "Widgets you turn on get their own settings page.", notes: "Use the checklist button in the Notepad toolbar to add tasks." };
     const one = widgetById(widgetOnly);
     const gridId = Object.keys(GRID_TO_WIDGET).find((k) => GRID_TO_WIDGET[k] === widgetOnly);
     if (gridId) document.querySelectorAll(".et-grid-item").forEach((el) => el.classList.toggle("is-front", el.id === gridId));
@@ -1074,7 +1074,7 @@ const ControlDock = (() => {
     "clockScale", "clockStyle", "clockFont", "clockColor", "clockFill", "clockGradient",
     "greetingScale", "greetingColor", "greetingFont", "weatherColor", "weatherFont",
     "metaColor", "tasksColor", "tasksFont", "homeTaskCount",
-    "dayColor", "dateColor", "homeRotation", "widgetOpacity", "boardsBackground", "notesBackground", "notesBanner", "notesBannerColor", "tasksBackground", "searchBackground",
+    "dayColor", "dateColor", "homeRotation", "widgetOpacity", "boardsBackground", "notesBackground", "notesBanner", "notesBannerColor", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems",
     "dateWithClock", "weatherWithDate", "weatherStyle", "tasksBackdrop",
     "clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow",
     "clockShadowColor", "greetingShadowColor", "dateShadowColor", "weatherShadowColor", "tasksShadowColor",
@@ -1266,6 +1266,17 @@ const ControlDock = (() => {
         StorageManager.saveSettings();
         shared()?.applyTheme?.();
         refresh();
+      } else if (name === "topbarItems") {
+        s.topbarItems = value === "bar" ? "bar" : "menu";
+        StorageManager.saveSettings();
+        WidgetsRenderer.applyWidgetVisibility();
+        refresh();
+      } else if (name === "topbarStyle") {
+        if (!s.surfaceOpacity || typeof s.surfaceOpacity !== "object") s.surfaceOpacity = {};
+        s.surfaceOpacity.topbar = { glass: 45, solid: 100 }[value] || 0;
+        StorageManager.saveSettings();
+        shared()?.applyTheme?.();
+        refresh();
       } else if (name === "settingsSide") {
         s.settingsSide = value === "left" ? "left" : "right";
         StorageManager.saveSettings();
@@ -1445,6 +1456,7 @@ const ControlDock = (() => {
     notesBannerColor: { save: "settings", paint: () => shared()?.applyTheme?.(), clearTo: "" },
     tasksBackground: { save: "settings", paint: () => shared()?.applyTheme?.(), clearTo: "" },
     searchBackground: { save: "settings", paint: () => shared()?.applyTheme?.(), clearTo: "" },
+    topbarBackground: { save: "settings", paint: () => shared()?.applyTheme?.(), clearTo: "" },
     greetingScale: { save: "full", paint: paintClock },
     clockColor: { save: "full", paint: paintClock, clearTo: "" },
     dayColor: { save: "full", paint: paintClock, clearTo: "" },
@@ -1846,6 +1858,7 @@ const ControlDock = (() => {
     init,
     mountSettings,
     widgetPages,
+    widgetIcon: (id) => widgetById(id)?.icon || "",
     open,
     close,
     refresh,

@@ -226,6 +226,9 @@ textarea::placeholder {
   --accent-gradient-h: linear-gradient(90deg, var(--accent-color), var(--accent-2, var(--accent-color)));
 
   --accent-fill: var(--accent-color);
+  --accent-deep: color-mix(in oklab, var(--accent-color) 60%, #000);
+  --accent-hover: inset 0 0 0 999px color-mix(in srgb, var(--accent-deep) 22%, transparent);
+  --accent-press: inset 0 0 0 999px color-mix(in srgb, var(--accent-deep) 38%, transparent);
 
   --board-rgb: 20, 27, 40;
   --board-opacity: 0.08;
@@ -238,8 +241,8 @@ textarea::placeholder {
 
   --surface: rgba(148, 163, 184, 0.07);
   --surface-card: rgba(var(--board-rgb), var(--board-opacity, 0.08));
-  --surface-2: rgba(148, 163, 184, 0.1);
-  --surface-3: rgba(148, 163, 184, 0.16);
+  --surface-2: rgba(148, 163, 184, 0.13);
+  --surface-3: rgba(148, 163, 184, 0.2);
 
   --topbar-opacity: var(--board-opacity, 0.08);
   --notes-opacity: var(--board-opacity, 0.08);
@@ -250,9 +253,9 @@ textarea::placeholder {
 
   --text: rgba(241, 245, 249, 0.94);
   --text-dim: rgba(203, 213, 225, 0.78);
-  --text-faint: rgba(148, 163, 184, 0.6);
-  --border-soft: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.26);
+  --text-faint: rgba(163, 177, 196, 0.76);
+  --border-soft: rgba(148, 163, 184, 0.2);
+  --border-strong: rgba(148, 163, 184, 0.32);
   --track: rgba(255, 255, 255, 0.18);
 
 
@@ -274,7 +277,7 @@ textarea::placeholder {
   --panel-opacity: 1;
   --panel: rgba(var(--panel-rgb), var(--panel-opacity));
   --panel-solid: rgb(var(--panel-rgb));
-  --panel-border: rgba(148, 163, 184, 0.12);
+  --panel-border: rgba(148, 163, 184, 0.2);
   --panel-hover: rgba(148, 163, 184, 0.1);
 
   --menu-bg: var(--panel-solid);
@@ -434,8 +437,8 @@ body.theme-light {
   --surface-panel-2: rgba(0, 0, 0, 0.08);
   --border-tactile: 1px solid var(--border-soft);
   --text: rgba(0, 0, 0, 0.88);
-  --text-dim: rgba(0, 0, 0, 0.62);
-  --text-faint: rgba(0, 0, 0, 0.35);
+  --text-dim: rgba(0, 0, 0, 0.68);
+  --text-faint: rgba(0, 0, 0, 0.56);
   --border-soft: rgba(0, 0, 0, 0.12);
   --border-strong: rgba(0, 0, 0, 0.2);
   --track: rgba(0, 0, 0, 0.2);
@@ -455,6 +458,9 @@ body.theme-light {
 
   --danger: #dc2626;
   --danger-text: #b91c1c;
+  --success: #15803d;
+  --warning: #b45309;
+  --warning-text: #92400e;
   --danger-fill: rgba(239, 68, 68, 0.08);
   --danger-border: rgba(239, 68, 68, 0.2);
   color: var(--text);

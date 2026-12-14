@@ -37,7 +37,7 @@
     "clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow",
     "clockShadowColor", "greetingShadowColor", "dateShadowColor", "weatherShadowColor", "tasksShadowColor",
     "greetingFill", "greetingGradient", "weatherFill", "weatherGradient", "dateFill", "dateGradient",
-    "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "surfaceOpacity", "solidAmbient", "fontFamily",
+    "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "surfaceOpacity", "solidAmbient", "fontFamily",
   ];
 
   function applyPreset(id) {
@@ -70,6 +70,7 @@
       s.notesBannerColor = "";
       s.tasksBackground = "";
       s.searchBackground = "";
+      s.topbarBackground = "";
     }
 
     StorageManager.save();
@@ -974,7 +975,7 @@
               <input type="color" id="stAccent2Picker" class="st-color" value="${HEX6.test(settings.accent2 || "") ? settings.accent2 : effectiveAccent()}" />
             </div>
             <div class="st-row">
-              <label class="st-label st-label-stack" for="myntColorPicker"><span>Base background</span><span class="st-hint">Used when no wallpaper is set</span></label>
+              <label class="st-label st-label-stack" for="myntColorPicker"><span>Background</span><span class="st-hint">Used when no wallpaper is set.</span></label>
               <input type="color" id="myntColorPicker" class="st-color"
                      value="${/^#[0-9a-f]{6}$/i.test(settings.solidSeed || "") ? settings.solidSeed : settings.mode === "light" ? "#c7d2fe" : "#090a0f"}" />
             </div>
@@ -984,7 +985,7 @@
 
           <div class="st-accordion is-expanded" data-page="wallpaper" data-accordion-key="wallpaper source">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Wallpaper source</span>
+              <span class="st-group-title">Add your own</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
@@ -993,7 +994,7 @@
               <div id="themeWpControls" style="display:flex; flex-direction:column; gap:12px;">
                 <div class="st-wallpaper-source-row">
                   <button class="mynt-wp-upload-btn st-action-btn primary" id="wpUploadBtn">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="20" height="20" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                     <span>Upload media</span>
                   </button>
                   <span class="st-hint st-wp-drop-hint">Drag a file here, or paste a link</span>

@@ -159,7 +159,7 @@
         <nav class="et-main-tabs" id="mainTabs" aria-label="Views">
           <button class="et-main-tab" data-tab="home">Home</button>
           <button class="et-main-tab" data-tab="boards">Boards</button>
-          <button class="et-main-tab" data-tab="notes">Notes</button>
+          <button class="et-main-tab" data-tab="notes">Notepad</button>
         </nav>
 
         <div class="et-top-right" id="topRight">
@@ -227,6 +227,16 @@
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
+            <button
+              class="et-dock-btn"
+              id="barMenuBtn"
+              type="button"
+              title="Menu"
+              aria-label="Menu: library, focus timer, apps and settings"
+              aria-haspopup="menu"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -249,6 +259,11 @@
           <button class="et-welcome-btn" id="welcomeContinue" type="button">
             Continue
           </button>
+        </div>
+        <div class="et-welcome-start" id="welcomeStart" role="group" aria-labelledby="welcomeStartLabel" hidden>
+          <span class="et-welcome-label" id="welcomeStartLabel">Start me off with</span>
+          <div class="et-welcome-picks" id="welcomePicks"></div>
+          <span class="et-welcome-note">You can change all of this later.</span>
         </div>
         <label class="et-welcome-consent" id="welcomeIconsRow" hidden>
           <input type="checkbox" id="welcomeIcons" />
@@ -305,11 +320,11 @@
 
       <section class="et-view et-view-notes" id="notesView">
         <div class="et-notes-shell">
-          <aside class="et-notes-side" aria-label="Notes, tasks and clipboard">
+          <aside class="et-notes-side" aria-label="Notes, tasks and snippets">
             <div class="et-notes-seg et-side-tabs" role="tablist" aria-label="Show">
               <button type="button" role="tab" class="et-notes-seg-btn is-active" data-side="notes" aria-selected="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Notes</button>
               <button type="button" role="tab" class="et-notes-seg-btn" data-side="tasks" aria-selected="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Tasks</button>
-              <button type="button" role="tab" class="et-notes-seg-btn" data-side="clips" aria-selected="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Clipboard</button>
+              <button type="button" role="tab" class="et-notes-seg-btn" data-side="clips" aria-selected="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Snippets</button>
             </div>
             <div class="et-notes-side-list" id="notesSideList" role="listbox" tabindex="0" aria-label="Notes"></div>
             <div class="et-notes-side-foot" id="notesSideFoot"></div>
@@ -415,10 +430,6 @@
                 <div class="et-notes-tool-row">
                   <button type="button" class="et-notes-tool et-notes-tool-label" id="clipCopyBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>
                   <button type="button" class="et-notes-tool et-notes-tool-label" id="clipPasteBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><span>Paste</span></button>
-                </div>
-              </div>
-              <div class="et-notes-tool-group et-notes-tool-group-end" role="group" aria-label="Remove">
-                <div class="et-notes-tool-row">
                   <button type="button" class="et-notes-tool et-notes-tool-label" id="clipDeleteBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Delete</span></button>
                 </div>
               </div>
@@ -444,7 +455,7 @@
             data-pane="sessions"
           >
             Sessions
-            <span class="et-pop-badge" id="sessionsPopBadge">0</span>
+            <span class="et-pop-badge" id="sessionsPopBadge"></span>
           </button>
           <button
             type="button"
@@ -456,7 +467,7 @@
             data-pane="readLater"
           >
             Read later
-            <span class="et-pop-badge" id="readLaterBadge">0</span>
+            <span class="et-pop-badge" id="readLaterBadge"></span>
           </button>
           <button
             type="button"
@@ -469,7 +480,7 @@
             tabindex="-1"
           >
             Workspaces
-            <span class="et-pop-badge" id="workspacesBadge">0</span>
+            <span class="et-pop-badge" id="workspacesBadge"></span>
           </button>
         </div>
       </div>
@@ -521,9 +532,6 @@
 
     <div class="et-pop-workspace" id="workspacePopover">
       <div class="et-workspace-top">
-        <div class="et-workspace-header">
-          <span class="et-workspace-title">Apps</span>
-        </div>
         <div class="et-workspace-search">
           <svg
             width="14"
@@ -541,7 +549,8 @@
           <input
             type="text"
             id="workspaceSearchInput"
-            placeholder="Search Google Apps…"
+            aria-label="Search Google apps"
+            placeholder="Search Google apps"
             autocomplete="off"
             spellcheck="false"
           />
@@ -576,8 +585,8 @@
           <input
             type="text"
             id="searchInput"
-            aria-label="Search bookmarks, history, and shortcuts"
-            placeholder="Search bookmarks, history, and shortcuts"
+            aria-label="Search tabs, links, notes and history"
+            placeholder="Search tabs, links, notes and history"
             autocomplete="off"
             spellcheck="false"
           />
@@ -605,7 +614,7 @@
             id="sidesheetCloseBtn"
             aria-label="Close settings"
           >
-            ×
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
 
@@ -763,8 +772,9 @@
           >Press space to start</span
         >
         <span class="et-pomo-sessions-badge" id="pomoSessionsCount"
-          >No sessions yet today</span
-        >
+          hidden
+        ></span>
+        <span class="et-pomo-week" id="pomoWeek" role="img" hidden></span>
       </div>
     </div>
 

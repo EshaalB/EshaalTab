@@ -16,10 +16,10 @@ const ICONS = {
   edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
   trash:
     '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-  copy: '<rect x="9" y="9" width="16" height="16" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   incognito:
-    '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
+    '<path d="M3 11h18"/><path d="m5 11 2-6h10l2 6"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/><path d="M10 17a2 2 0 0 1 4 0"/>',
 
   pinFilled:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.3 2.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1-.7 1.7 4 4 0 0 0-2.9 1.2l-2.6 2.6a5.5 5.5 0 0 1-.9 4.6 1 1 0 0 1-1.5.1l-3.4-3.4-4.4 4.4a1 1 0 0 1-1.4-1.4l4.4-4.4-3.4-3.4a1 1 0 0 1 .1-1.5 5.5 5.5 0 0 1 4.6-.9l2.6-2.6a4 4 0 0 0 1.2-2.9 1 1 0 0 1 .3-.7z"/></svg>',
@@ -176,6 +176,8 @@ const StorageManager = (() => {
     notesBannerColor: "",
     tasksBackground: "",
     searchBackground: "",
+    topbarBackground: "",
+    topbarItems: "menu",
     settingsPanel: {},
     homeRotation: {},
     widgetOpacity: {},
@@ -306,7 +308,6 @@ const StorageManager = (() => {
     remoteFaviconsDefaultVersion: 1,
     iconsNoticeDismissed: false,
     onboardingSeen: false,
-    tourSeen: false,
 
     packagedWallpaperTried: false,
 
@@ -1218,7 +1219,7 @@ const StorageManager = (() => {
           ...(loadedSettings.widgets || {}),
         },
       });
-      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground"];
+      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems"];
       VALIDATED.forEach((k) => {
         if (!(k in loadedSettings)) return;
         const clean = sanitizeSettings({ [k]: loadedSettings[k] })[k];
@@ -1842,7 +1843,6 @@ const StorageManager = (() => {
       "onboardingSeen",
       typeof raw.onboardingSeen === "boolean" ? raw.onboardingSeen : undefined,
     );
-    pick("tourSeen", typeof raw.tourSeen === "boolean" ? raw.tourSeen : undefined);
     pick("pinTint", ["auto", "on", "off"].includes(raw.pinTint) ? raw.pinTint : undefined);
     pick("lastWallpaper", raw.lastWallpaper && ["image", "video"].includes(raw.lastWallpaper.type) && typeof raw.lastWallpaper.value === "string" && raw.lastWallpaper.value.length < 2000 ? { type: raw.lastWallpaper.type, value: raw.lastWallpaper.value } : undefined);
     pick("openFolds", Array.isArray(raw.openFolds) ? raw.openFolds.filter((k) => typeof k === "string" && k.length < 60).slice(0, 80) : undefined);
@@ -1952,13 +1952,14 @@ const StorageManager = (() => {
       "homeAlign",
       raw.homeAlign && typeof raw.homeAlign === "object" ? raw.homeAlign : undefined,
     );
-    ["greetingColor", "metaColor", "weatherColor", "dayColor", "dateColor", "boardsBackground", "notesBackground", "notesBannerColor", "tasksBackground", "searchBackground"].forEach((key) =>
+    ["greetingColor", "metaColor", "weatherColor", "dayColor", "dateColor", "boardsBackground", "notesBackground", "notesBannerColor", "tasksBackground", "searchBackground", "topbarBackground"].forEach((key) =>
       pick(
         key,
         /^#[0-9a-f]{6}$/i.test(raw[key] || "") || raw[key] === "" ? raw[key] : undefined,
       ),
     );
     pick("topbarOpacity", num(raw.topbarOpacity, 0, 100));
+    pick("topbarItems", ["menu", "bar"].includes(raw.topbarItems) ? raw.topbarItems : undefined);
     ["homeRotation", "widgetOpacity"].forEach((key) => {
       const clean = {};
       const ids = ["clockWidget", "greetingWidget", "homeDate", "homeWeather", "navSearchBar", "homePinned", "homeTodos"];

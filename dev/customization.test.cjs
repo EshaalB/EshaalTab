@@ -192,7 +192,7 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
     await page.click('[data-settings-go="wallpaper"]');
     await page.waitForSelector('#stWpFit');
     assert.equal(await page.$eval('[data-settings-back]', el => el.textContent.trim()), 'Appearance', 'wallpaper page links back to Appearance');
-    assert.equal(await page.$eval('#stWpOverlayToggle', el => el.closest('.et-settings-section').querySelector('h3').textContent), 'Effects', 'wallpaper effects have a separate visible card');
+    assert.equal(await page.$eval('#stWpOverlayToggle', el => el.closest('.et-settings-section').querySelector('h3').textContent), 'Dimming and blur', 'wallpaper effects have a separate visible card');
     await page.click('#stWpOverlayToggle');
     assert.equal(await page.evaluate(() => StorageManager.getSettings().wallpaperOverlay), true, 'reorganized wallpaper controls remain functional');
     await page.screenshot({ path: path.join(root, 'dev/settings-wallpaper.png') });

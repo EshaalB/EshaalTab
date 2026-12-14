@@ -43,7 +43,7 @@
           <div class="help-keys-grid">
         <div class="st-card help-card help-keys"><div class="help-keys-title">Everywhere</div>
           ${item("Quick search", "", "Ctrl K")}
-          ${item("Go to Home, Boards, Notes", "", "Ctrl 1 / 2 / 3")}
+          ${item("Go to Home, Boards, Notepad", "", "Ctrl 1 / 2 / 3")}
           ${item("Save the page you're on", "", "Alt Shift S")}
           ${item("Close a dialog or menu", "", "Esc")}
         </div>
@@ -57,14 +57,14 @@
           ${item("Commands", "", "/")}
         </div>
 
-        <div class="st-card help-card help-keys"><div class="help-keys-title">Notes</div>
+        <div class="st-card help-card help-keys"><div class="help-keys-title">Notepad</div>
           ${item("Bold, italic, underline", "", "Ctrl B / I / U")}
           ${item("Save now", "", "Ctrl S")}
           ${item("Indent a list item", "", "Tab")}
           ${item("Outdent", "", "Shift Tab")}
           ${item("Earlier versions of a note", "", "Alt Shift ↑ / ↓")}
           ${item("Open a link", "", "Ctrl click")}
-          ${item("Switch Notes, Tasks, Clipboard", "", "← →")}
+          ${item("Switch Notes, Tasks, Snippets", "", "← →")}
           ${item("Move through the list", "", "↑ ↓")}
           ${item("Delete the selected note", "", "Delete")}
         </div>

@@ -543,19 +543,13 @@ body.wallpaper-mode .et-dock-btn.is-active {
 .board-menu.is-widget-menu {
   min-width: calc(236px * var(--ui-scale));
   padding: calc(6px * var(--ui-scale));
-  border-radius: calc(var(--menu-radius, var(--r-md)) + 4px);
-  box-shadow: var(--e3), 0 0 0 1px color-mix(in srgb, var(--accent-color) 10%, transparent);
 }
 
 .board-menu.is-widget-menu .et-wm-head {
   padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale)) calc(8px * var(--ui-scale));
-  margin-bottom: calc(4px * var(--ui-scale));
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text-dim);
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 .board-menu.is-widget-menu .board-menu-item {
@@ -596,8 +590,8 @@ body.wallpaper-mode .et-dock-btn.is-active {
 
 .board-menu.is-widget-menu .et-wm-label {
   color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 1.25;
 }
 

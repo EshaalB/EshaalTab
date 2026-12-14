@@ -216,8 +216,8 @@ const SearchRenderer = (() => {
         },
         {
           cmd: "/notes",
-          label: "Open notes",
-          desc: "Jump to your notepad",
+          label: "Open Notepad",
+          desc: "Notes, tasks and snippets",
           action: () => {
             close();
             ViewController.show("notes");
@@ -308,7 +308,7 @@ const SearchRenderer = (() => {
         {
           cmd: "/tasks",
           label: "All tasks",
-          desc: "Every open task from your notes, in priority order",
+          desc: "Every open task, in your order",
           action: () => {
             close();
             HomeRenderer.openTodoModal();
@@ -435,7 +435,7 @@ const SearchRenderer = (() => {
         resultsContainer,
         `
         <div class="search-hint">
-          Search tabs, boards, links, notes and history. Type <strong class="cmd-chip">/</strong> for commands, <strong class="cmd-chip">@</strong> to search only your boards, or <strong class="cmd-chip">#</strong> for a tag.
+          Type <strong class="cmd-chip">/</strong> for commands, <strong class="cmd-chip">@</strong> to search only your boards, or <strong class="cmd-chip">#</strong> for a tag.
         </div>
       `,
       );
@@ -457,10 +457,12 @@ const SearchRenderer = (() => {
         : "";
     const badge =
       kind === "tab"
-        ? '<span class="sr-badge">Tab</span>'
+        ? ""
         : kind === "history"
-          ? '<span class="sr-badge sr-badge-dim">History</span>'
-          : "";
+          ? ""
+          : it.boardId
+            ? `<button type="button" class="sr-badge sr-badge-dim sr-board-link" data-show-board="${escapeHtml(it.boardId)}" aria-label="Show on ${escapeHtml(it.boardName)} board" title="Show on board">${escapeHtml(it.boardName)}</button>`
+            : "";
     return `
       <div class="search-result-item" data-act="${kind}" data-url="${escapeHtml(safeHref(it.url))}"${tabAttrs}>
         <img class="sr-favicon" ${faviconAttr(it.url)} alt="" />
@@ -492,11 +494,11 @@ const SearchRenderer = (() => {
   function noteRowHtml(it) {
     return `
       <div class="search-result-item" data-act="note" data-note-id="${escapeHtml(it.id || "")}">
+        <span class="sr-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span>
         <div class="sr-info">
           <div class="sr-title">${escapeHtml(it.title || "Notepad")}</div>
           <div class="sr-sub">${it.snippet}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Note</span>
       </div>`;
   }
   function boardRowHtml(b) {
@@ -511,7 +513,6 @@ const SearchRenderer = (() => {
           <div class="sr-title">${escapeHtml(b.name)}</div>
           <div class="sr-sub">${n} link${n === 1 ? "" : "s"}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Board</span>
       </div>`;
   }
 
@@ -519,11 +520,11 @@ const SearchRenderer = (() => {
     const n = it.tabs.length;
     return `
       <div class="search-result-item" data-act="session" data-session-id="${escapeHtml(it.id)}">
+        <span class="sr-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg></span>
         <div class="sr-info">
           <div class="sr-title">${escapeHtml(SessionManager.displayName(it))}</div>
           <div class="sr-sub">${n} tab${n === 1 ? "" : "s"} · ${escapeHtml(it.tabs.slice(0, 3).map((t) => t.title || t.url).join(", "))}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Session</span>
       </div>`;
   }
   function buildSnippet(text, term) {
@@ -615,7 +616,7 @@ const SearchRenderer = (() => {
             .map(({ n, title }) => ({
               id: n.id,
               title,
-              snippet: buildSnippet(n.text, trimmed),
+              snippet: buildSnippet(noteText(n), trimmed),
             }))
         : [];
     const suggested = [];
@@ -627,21 +628,22 @@ const SearchRenderer = (() => {
       }));
       LinkUsage.suggest(5).forEach((k) => {
         const hit = byKey.get(k);
-        if (hit) suggested.push({ title: hit.bm.title || Rank.host(hit.bm.url), url: hit.bm.url, subtitle: `${hit.board.name} • ${Rank.host(hit.bm.url)}` });
+        if (hit) suggested.push({ title: hit.bm.title || Rank.host(hit.bm.url), url: hit.bm.url, subtitle: Rank.host(hit.bm.url), boardId: hit.board.id, boardName: hit.board.name });
       });
     }
     const sections = [
       { label: "Suggested now", kind: "bookmark", items: suggested },
       { label: "Go to", kind: "action", items: goItems },
       ...(boardsOnly ? [{ label: "Boards", kind: "board", items: boardHits }] : []),
-      { label: "Open Tabs", kind: "tab", items: openTabs },
+      { label: "Open tabs", kind: "tab", items: openTabs },
       {
-        label: "Bookmarks",
+        label: "Links",
         kind: "bookmark",
         items: bookmarks.map((b) => ({
           title: b.title,
           url: b.url,
-          subtitle: `${b.boardName} • ${b.url}`,
+          boardId: b.boardId,
+          boardName: b.boardName,
         })),
       },
       ...(boardsOnly ? [] : [{ label: "Boards", kind: "board", items: boardHits }]),
@@ -703,6 +705,13 @@ const SearchRenderer = (() => {
     wireFavicons(resultsContainer);
     resultsContainer.querySelectorAll(".search-result-item").forEach((el) => {
       el.addEventListener("click", (e) => {
+        const home = e.target.closest("[data-show-board]");
+        if (home) {
+          close();
+          ViewController.show("boards");
+          BoardRenderer.reveal(home.dataset.showBoard);
+          return;
+        }
         if (el.dataset.act === "tab" && HAS_EXT && EXT.tabs) {
           const tabId = parseInt(el.dataset.tabid),
             winId = parseInt(el.dataset.winid);

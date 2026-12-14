@@ -11,6 +11,20 @@
   const SEEN_KEY = "et_seen_version";
 
   const CHANGELOG = {
+    "2.0.424": {
+      top: [
+        "A calmer top bar: library, focus timer, apps and settings now share one menu",
+        "Top bar backgrounds: None, Glass or Solid, in any colour",
+        "Cleaner menus, boards and settings, with less bold text",
+      ],
+      more: [
+        "Prefer the old buttons? Settings, Effects, Top bar, On the bar",
+        "Notepad tabs no longer jump when you point at them",
+        "Pinned links stay on one row after you arrange Home",
+        "Dialogs start on the safe choice before anything is deleted",
+        "Top bar text stays readable on any background colour",
+      ],
+    },
     "2.0.384": {
       top: [
         "Search finds links even with typos, and learns your favourites",
@@ -29,7 +43,8 @@
         "Notes export cleanly to text, Markdown and web pages",
         "Drag an image or video onto the wallpaper card",
         "Vivid colours option for wallpapers",
-        "Quicker switching between Home, Boards and Notes",
+        "Notes is now Notepad, with Notes, Tasks and Snippets for text you reuse",
+        "Quicker switching between Home, Boards and Notepad",
         "Fewer tooltips getting in the way",
       ],
     },
@@ -395,7 +410,6 @@
     } catch {}
 
     if (!seen || seen === version) return;
-    if (typeof Tour !== "undefined" && Tour.isPending()) return;
     const parts = (v) => String(v).split(".").map((n) => Number(n) || 0);
     const cmp = (a, b) => {
       const x = parts(a);

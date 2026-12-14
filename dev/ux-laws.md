@@ -93,6 +93,34 @@ A working rulebook drawn from Laws of UX, Nielsen Norman Group, IBM Carbon, the 
 ### Theming
 - THM-1: On first run, follow the OS colour scheme (`prefers-color-scheme`) and keep following it until the user picks a mode.
 
+### Colour
+- COL-1: Read text at 4.5:1 or better on its own panel, `--text-faint` included. Icons and status marks need 3:1.
+- COL-2: Light surfaces sit about 2 to 5 L* apart, dark surfaces at least 4. In dark mode a raised surface is always lighter.
+- COL-3: The accent is a scale: `--accent-color` at rest, `--accent-hover` and `--accent-press` for states, `--accent-ink` for text. Never white text by hand; use `--accent-contrast`.
+- COL-4: Red means destructive, whatever the accent. Coloured text uses `--danger-text` or `--warning-text`; `--danger` is a fill.
+- COL-5: Derive shades with `color-mix()` from one variable, not new hex values.
+
+### Opinion
+- OPN-1: Before adding a surface, answer: why would someone open this, what would they want next, and what can be left out?
+- OPN-2: A detail that is the same on every row is noise. Remove it.
+- OPN-3: If a row names a thing (a board, a note), that name links to it.
+- OPN-4: Onboarding sets something up. It never only explains.
+
+### Density
+- DEN-1: One visible action per row, the one people came for. The rest go in a ⋯ menu with words, not a strip of icons.
+- DEN-2: A row answers "what is in here?" without being opened (site icons, a date), and never repeats what the page already says.
+- DEN-3: The same action appears once per screen.
+- DEN-4: Show a number as a small chart when its trend matters, and hide the chart when there is no data.
+- DEN-6: Never reserve space for a control that is hidden until hover; text lines up with the content below it.
+- DEN-7: A scroll area must fit the content we ship by default, and cut a row in half when it does scroll.
+- DEN-5: Icons are SVG, never emoji or typed symbols. Labels are sentence case without wide letter spacing.
+
+### Feel
+- FEL-1: Reward an achievement, never routine use. The beats are: task done, list cleared, focus session finished.
+- FEL-2: Word finishing as a win ("Done"), never as a loss ("Deleting").
+- FEL-3: Design the scary moment first. Anything irreversible saves a copy or offers Undo, and says so before the click.
+- FEL-4: Each beat lasts under half a second, never blocks input, and stops for reduced motion and performance mode.
+
 ## 4. Sources
 - Laws of UX: https://lawsofux.com/
 - NN/g, 10 usability heuristics: https://www.nngroup.com/articles/ten-usability-heuristics/
@@ -103,3 +131,13 @@ A working rulebook drawn from Laws of UX, Nielsen Norman Group, IBM Carbon, the 
 - IBM Carbon, notification usage: https://carbondesignsystem.com/components/notification/usage/
 - W3C ARIA APG, modal dialog: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
 - Catalogs for visual references (most content needs a login or a paid plan): https://baymard.com/, https://mobbin.com/, https://pageflows.com/, https://www.pttrns.com/, https://designsystemsrepo.com/
+
+### Quiet details
+- QUI-1: Spacing separates first. A line is only for two panes side by side, tabs, or setting a destructive item apart.
+- QUI-2: Buttons in one column share a width, and controls in one row share a height and corner.
+- QUI-3: An empty state is a short sentence and one button. Add a picture only if it explains something.
+- QUI-4: No box inside a box. An input and its button sit side by side on the card.
+- QUI-6: A hint adds something the label does not already say, such as a limit, a side effect or a cost. Otherwise delete it.
+- QUI-7: Never repeat the heading in its rows, or show a zero count.
+- QUI-8: Tabs need two or more choices. One choice is a title.
+- QUI-5: Arrows point where they go: right opens a page, down expands in place.

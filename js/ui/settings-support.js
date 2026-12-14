@@ -39,7 +39,7 @@
     return `
       <div class="st-container">
         <div class="st-group-title">Support</div>
-        <p class="support-about">EshaalTab turns the new tab into a calm home for your links, notes and focus time. It is free, open source, and keeps everything in your browser.</p>
+        <p class="support-about">EshaalTab is free and open source.</p>
         ${GROUPS.map(
           (g) => `
           <div class="support-group">

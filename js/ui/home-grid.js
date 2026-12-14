@@ -1646,15 +1646,6 @@ const HomeGrid = (() => {
       }
       const icon = (d) =>
         `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-      const hints = {
-        clockWidget: "Style, font, colour and size",
-        greetingWidget: "Name, size and colour",
-        homeWeather: "City, units and style",
-        homeDate: "Colour and placement",
-        navSearchBar: "Search engines",
-        homePinned: "Layout, titles and opacity",
-        homeTodos: "What shows on Home",
-      };
       const s = S();
       const dateOn = s.widgets?.date === true;
       const weatherOn = s.widgets?.weather === true;
@@ -1693,7 +1684,6 @@ const HomeGrid = (() => {
         ...(join.length ? [{ separator: true }] : []),
         {
           label: "Settings",
-          hint: hints[id] || "Options for this widget",
           icon: icon(
             '<path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
           ),
@@ -1701,8 +1691,7 @@ const HomeGrid = (() => {
         },
         { separator: true },
         {
-          label: "Remove",
-          hint: "Hide it from Home. You can undo.",
+          label: "Remove from Home",
           danger: true,
           icon: icon(
             '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',

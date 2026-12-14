@@ -3,9 +3,9 @@
 const Tour = (() => {
   const STEPS = [
     {
-      target: "#topSettingsBtn",
+      target: "#topSettingsBtn, #barMenuBtn",
       title: "Make it yours",
-      body: "Colours, wallpaper, layouts and widgets all live in Settings.",
+      body: "Settings holds colours, wallpaper, layouts and widgets. Your library, focus timer and apps are up here too.",
     },
     {
       target: "#navSearchBar",
@@ -20,8 +20,8 @@ const Tour = (() => {
     },
     {
       target: '.et-main-tab[data-tab="boards"]',
-      title: "Boards and Notes",
-      body: "Keep links in boards and write notes with checklists. Unticked tasks can show on Home.",
+      title: "Boards and Notepad",
+      body: "Keep links in boards, and notes, tasks and reusable snippets in the Notepad. Unticked tasks can show on Home.",
     },
     {
       target: null,
@@ -43,9 +43,6 @@ const Tour = (() => {
   };
 
   function finish() {
-    const s = StorageManager.getSettings();
-    s.tourSeen = true;
-    StorageManager.saveSettings();
     document.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", onResize);
     layer?.remove();
@@ -57,7 +54,7 @@ const Tour = (() => {
     const step = steps[index];
     const card = layer.querySelector(".et-tour-card");
     const ring = layer.querySelector(".et-tour-ring");
-    const el = step.target && document.querySelector(step.target);
+    const el = step.target && [...document.querySelectorAll(step.target)].find(visible);
     const gap = 12;
     const vw = innerWidth;
     const vh = innerHeight;
@@ -150,19 +147,5 @@ const Tour = (() => {
     render();
   }
 
-  function maybeStart() {
-    const s = StorageManager.getSettings();
-    if (s.tourSeen) return;
-    const go = () => {
-      if (layer || StorageManager.getSettings().tourSeen) return;
-      if (!$("welcomeScreen")?.hidden || document.querySelector(".dialog-overlay, #sidesheetOverlay.open")) {
-        setTimeout(go, 1500);
-        return;
-      }
-      start();
-    };
-    setTimeout(go, 900);
-  }
-
-  return { start, maybeStart, isPending: () => !StorageManager.getSettings().tourSeen };
+  return { start };
 })();
