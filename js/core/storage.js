@@ -178,6 +178,7 @@ const StorageManager = (() => {
     searchBackground: "",
     topbarBackground: "",
     topbarItems: "menu",
+    topbarPinned: [],
     settingsPanel: {},
     homeRotation: {},
     widgetOpacity: {},
@@ -1219,7 +1220,7 @@ const StorageManager = (() => {
           ...(loadedSettings.widgets || {}),
         },
       });
-      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems"];
+      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems", "topbarPinned"];
       VALIDATED.forEach((k) => {
         if (!(k in loadedSettings)) return;
         const clean = sanitizeSettings({ [k]: loadedSettings[k] })[k];
@@ -1960,6 +1961,7 @@ const StorageManager = (() => {
     );
     pick("topbarOpacity", num(raw.topbarOpacity, 0, 100));
     pick("topbarItems", ["menu", "bar"].includes(raw.topbarItems) ? raw.topbarItems : undefined);
+    pick("topbarPinned", Array.isArray(raw.topbarPinned) ? ["library", "focusTimer", "workspace", "gmail", "palette", "settings"].filter((id) => raw.topbarPinned.includes(id)) : undefined);
     ["homeRotation", "widgetOpacity"].forEach((key) => {
       const clean = {};
       const ids = ["clockWidget", "greetingWidget", "homeDate", "homeWeather", "navSearchBar", "homePinned", "homeTodos"];

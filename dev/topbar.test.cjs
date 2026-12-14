@@ -57,7 +57,7 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(await shown(), ['barMenuBtn'], 'the side buttons share one menu');
     await page.click('#barMenuBtn');
     const labels = () => page.$$eval('.board-menu-item', els => els.map(el => el.innerText.trim()));
-    assert.deepEqual(await labels(), ['Library', 'Focus timer', 'Google apps', 'Settings']);
+    assert.deepEqual(await labels(), ['Library', 'Focus timer', 'Google apps', 'Edit shortcuts', 'Settings']);
     await page.evaluate(() => document.querySelectorAll('.board-menu-item')[0].click());
     const library = await page.$eval('#sessionsPopover', el => { const r = el.getBoundingClientRect(); return { open: el.classList.contains('open'), inside: r.left >= 0 && r.right <= innerWidth && r.left > innerWidth / 2 }; });
     assert.deepEqual(library, { open: true, inside: true }, 'Library opens under the menu button');
@@ -67,6 +67,20 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(await shown(), ['topSettingsBtn'], 'with no shortcuts the settings button stands alone');
     await page.evaluate(() => { Object.assign(StorageManager.getSettings().widgets, { library: true, focusTimer: true, workspace: true }); StorageManager.getSettings().topbarItems = 'bar'; WidgetsRenderer.applyWidgetVisibility(); });
     assert.deepEqual(await shown(), ['sessionsBtn', 'pomoToggleBtn', 'workspaceBtn', 'topSettingsBtn'], 'the buttons can go back on the bar');
+    await page.evaluate(() => { WidgetsRenderer.placeOnBar('all', false); SettingsRenderer.openSideSheet('widgets'); });
+    await page.waitForSelector('[data-chip="place:library"][data-value="bar"]');
+    await page.evaluate(() => document.querySelector('[data-chip="place:library"][data-value="bar"]').click());
+    assert.deepEqual(await shown(), ['sessionsBtn', 'barMenuBtn'], 'one shortcut can sit on the bar while the rest stay in the menu');
+    await page.evaluate(() => document.getElementById('barMenuBtn').click());
+    assert.deepEqual(await labels(), ['Focus timer', 'Google apps', 'Edit shortcuts', 'Settings']);
+    await page.evaluate(() => ContextMenu.hide());
+    await page.evaluate(() => StorageManager.flush());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => typeof WidgetsRenderer !== 'undefined' && !document.documentElement.classList.contains('boot-pending'));
+    assert.deepEqual(await shown(), ['sessionsBtn', 'barMenuBtn'], 'the choice survives a reload');
+    await page.evaluate(() => { document.getElementById('welcomeScreen').hidden = true; WidgetsRenderer.placeOnBar('all', true); });
+    assert.deepEqual(await shown(), ['sessionsBtn', 'pomoToggleBtn', 'workspaceBtn', 'topSettingsBtn'], 'all on the bar needs no menu');
+    assert.deepEqual(await page.evaluate(() => StorageManager.sanitizeSettings({ topbarPinned: ['gmail', 'junk'] }).topbarPinned), ['gmail']);
     assert.equal(await page.evaluate(() => StorageManager.sanitizeSettings({ topbarItems: 'nonsense' }).topbarItems), 'menu');
 
     const look = (strength) => page.evaluate((v) => {

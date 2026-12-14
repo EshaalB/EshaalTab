@@ -18,7 +18,7 @@
         "Cleaner menus, boards and settings, with less bold text",
       ],
       more: [
-        "Prefer the old buttons? Settings, Effects, Top bar, On the bar",
+        "Choose which shortcuts sit on the bar and which go in the menu, under Home widgets",
         "Notepad tabs no longer jump when you point at them",
         "Pinned links stay on one row after you arrange Home",
         "Dialogs start on the safe choice before anything is deleted",

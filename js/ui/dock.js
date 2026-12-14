@@ -614,6 +614,20 @@ const ControlDock = (() => {
     return selectRow("Font", `dkFont-${key}`, cur, CLOCK_FONTS.map(f => ({ value: f.value, label: fontName(f) })));
   }
 
+  const PLACEABLE = ["library", "focusTimer", "workspace", "gmail", "palette", "settings"];
+
+  function placeChips(id, label) {
+    const ids = PLACEABLE.filter((x) => x === "settings" || widgetById(x)?.on(S()));
+    const out = ids.filter((x) => WidgetsRenderer.onBar(x)).length;
+    const value = id !== "all" ? (WidgetsRenderer.onBar(id) ? "bar" : "menu") : !out ? "menu" : out === ids.length ? "bar" : "";
+    return `<div class="et-place" role="radiogroup" aria-label="${escapeHtml(label)}">${[["menu", "Menu"], ["bar", "Bar"]]
+      .map(([v, text]) => `<button type="button" class="et-dk-chip${v === value ? " is-on" : ""}" role="radio" aria-checked="${v === value}" data-chip="place:${id}" data-value="${v}">${text}</button>`)
+      .join("")}</div>`;
+  }
+
+  const placeRow = (id, icon, title, sub) =>
+    `<div class="et-settings-widget-item"><span class="et-settings-widget-name">${icon}<span class="et-settings-widget-text"><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}</span></span>${placeChips(id, `Where to show ${title.toLowerCase()}`)}</div>`;
+
   function widgetsHtml() {
     const s = S();
     const only = widgetById(widgetOnly);
@@ -626,17 +640,18 @@ const ControlDock = (() => {
     const groups = [
       { label: "Time & tasks", ids: ["clock", "date", "weather", "greeting", "notesTodos"] },
       { label: "Links & search", ids: ["navSearch", "pinned"] },
-      { label: "Top bar shortcuts", ids: ["homeBoards", "gmail", "workspace", "library", "focusTimer", "palette"] },
+      { label: "Top bar shortcuts", anchor: "topbarShortcuts", ids: ["homeBoards", "gmail", "workspace", "library", "focusTimer", "palette"] },
     ];
-    return `<div class="et-settings-widget-groups" aria-label="Home widgets">${groups.map((group) => `<section class="et-settings-widget-group"><h3>${group.label}</h3><div class="et-settings-widget-list">${group.ids.map(widgetById).filter(Boolean).map((w) => {
+    return `<div class="et-settings-widget-groups" aria-label="Home widgets">${groups.map((group) => `<section class="et-settings-widget-group"${group.anchor ? ` id="${group.anchor}"` : ""}><h3>${group.label}</h3><div class="et-settings-widget-list">${group.anchor ? placeRow("all", ICONS.controls, "All shortcuts", "Bar is one click away") : ""}${group.ids.map(widgetById).filter(Boolean).map((w) => {
         const editable = !w.noCard && !!w.body && w.on(s);
         const sub = typeof w.sub === "function" ? w.sub(s) : "";
         const name = `${w.icon}<span class="et-settings-widget-text"><span>${escapeHtml(w.label)}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}</span>`;
         return `<div class="et-settings-widget-item">
         ${editable ? `<button type="button" data-widget-page="${w.id}" aria-label="${escapeHtml(w.label)} settings">${name}${ICONS.chevron}</button>` : `<span class="et-settings-widget-name">${name}</span>`}
+        ${PLACEABLE.includes(w.id) && w.on(s) ? placeChips(w.id, `Where to show ${w.label}`) : ""}
         <input type="checkbox" data-widget-enabled="${w.id}" aria-label="Show ${escapeHtml(w.label)}" ${w.on(s) ? "checked" : ""} />
       </div>`;
-      }).join("")}</div></section>`).join("")}</div>`;
+      }).join("")}${group.anchor ? placeRow("settings", ICONS.controls, "Settings", "") : ""}</div></section>`).join("")}</div>`;
   }
 
   const customPresets = () => {
@@ -834,7 +849,6 @@ const ControlDock = (() => {
     const bar = shared()?.topbarStyle?.(s) || "none";
     return `<div class="et-settings-columns">
       <div>${fold("surface-controls", "Top bar", [
-        chipRow("Shortcuts", "topbarItems", s.topbarItems === "bar" ? "bar" : "menu", [{ value: "menu", label: "In a menu" }, { value: "bar", label: "On the bar" }]),
         chipRow("Background", "topbarStyle", bar, [{ value: "none", label: "None" }, { value: "glass", label: "Glass" }, { value: "solid", label: "Solid" }]),
         bar === "glass" ? sliderRow("Strength", "surface:topbar", strengthOf("topbar"), 5, 85, 5) : "",
         bar === "none" ? "" : colourRow("Colour", "topbarBackground", s.topbarBackground, "Auto"),
@@ -1074,7 +1088,7 @@ const ControlDock = (() => {
     "clockScale", "clockStyle", "clockFont", "clockColor", "clockFill", "clockGradient",
     "greetingScale", "greetingColor", "greetingFont", "weatherColor", "weatherFont",
     "metaColor", "tasksColor", "tasksFont", "homeTaskCount",
-    "dayColor", "dateColor", "homeRotation", "widgetOpacity", "boardsBackground", "notesBackground", "notesBanner", "notesBannerColor", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems",
+    "dayColor", "dateColor", "homeRotation", "widgetOpacity", "boardsBackground", "notesBackground", "notesBanner", "notesBannerColor", "tasksBackground", "searchBackground", "topbarBackground",
     "dateWithClock", "weatherWithDate", "weatherStyle", "tasksBackdrop",
     "clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow",
     "clockShadowColor", "greetingShadowColor", "dateShadowColor", "weatherShadowColor", "tasksShadowColor",
@@ -1266,10 +1280,8 @@ const ControlDock = (() => {
         StorageManager.saveSettings();
         shared()?.applyTheme?.();
         refresh();
-      } else if (name === "topbarItems") {
-        s.topbarItems = value === "bar" ? "bar" : "menu";
-        StorageManager.saveSettings();
-        WidgetsRenderer.applyWidgetVisibility();
+      } else if (name.startsWith("place:")) {
+        WidgetsRenderer.placeOnBar(name.slice(6), value === "bar");
         refresh();
       } else if (name === "topbarStyle") {
         if (!s.surfaceOpacity || typeof s.surfaceOpacity !== "object") s.surfaceOpacity = {};

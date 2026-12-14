@@ -1040,36 +1040,62 @@ const WidgetsRenderer = (() => {
 
   const BAR_ITEMS = [
     {
+      id: "library",
+      btn: "sessionsBtn",
       label: "Library",
       on: (w) => w.library !== false,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M8 4v5"/></svg>',
       open: () => SessionsRenderer.open(),
     },
     {
+      id: "focusTimer",
+      btn: "pomoToggleBtn",
       label: "Focus timer",
       on: (w) => w.focusTimer !== false,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>',
       open: () => PomodoroMode.enter(),
     },
     {
+      id: "workspace",
+      btn: "workspaceBtn",
       label: "Google apps",
       on: (w) => w.workspace !== false,
       icon: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h3v3H5zM10.500 5h3v3h-3zM16 5h3v3h-3zM5 10.500h3v3H5zM10.500 10.500h3v3h-3zM16 10.500h3v3h-3zM5 16h3v3H5zM10.500 16h3v3h-3zM16 16h3v3h-3z"/></svg>',
       open: () => WorkspaceWidget.open(),
     },
     {
+      id: "gmail",
+      btn: "gmailShortcut",
       label: "Gmail",
       on: (w) => w.gmail !== false,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
       open: () => $("gmailShortcut")?.click(),
     },
     {
+      id: "palette",
+      btn: "searchSideBtn",
       label: "Quick search",
       on: (w) => w.palette === true,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
       open: () => $("searchSideBtn")?.click(),
     },
   ];
+
+  const BAR_IDS = [...BAR_ITEMS.map((it) => it.id), "settings"];
+
+  function onBar(id, s = StorageManager.getSettings()) {
+    return s.topbarItems === "bar" || (s.topbarPinned || []).includes(id);
+  }
+
+  function placeOnBar(id, out) {
+    const s = StorageManager.getSettings();
+    const next = new Set(BAR_IDS.filter((x) => onBar(x, s)));
+    (id === "all" ? BAR_IDS : [id]).forEach((x) => (out ? next.add(x) : next.delete(x)));
+    s.topbarItems = "menu";
+    s.topbarPinned = BAR_IDS.filter((x) => next.has(x));
+    StorageManager.saveSettings();
+    applyWidgetVisibility();
+  }
 
   function initBarMenu() {
     const btn = $("barMenuBtn");
@@ -1087,14 +1113,22 @@ const WidgetsRenderer = (() => {
         r.right,
         r.bottom + 8,
         [
-          ...BAR_ITEMS.filter((it) => it.on(w)).map((it) => ({ label: it.label, icon: it.icon, onClick: it.open })),
+          ...BAR_ITEMS.filter((it) => it.on(w) && !onBar(it.id)).map((it) => ({ label: it.label, icon: it.icon, onClick: it.open })),
           { separator: true },
           {
+            label: "Edit shortcuts",
+            icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+            onClick: () => {
+              SettingsRenderer.openSideSheet("widgets");
+              requestAnimationFrame(() => $("topbarShortcuts")?.scrollIntoView({ block: "start" }));
+            },
+          },
+          !onBar("settings") && {
             label: "Settings",
             icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>',
             onClick: () => SettingsRenderer.openSideSheet(null),
           },
-        ],
+        ].filter(Boolean),
         { alignEnd: true, label: "Shortcuts" },
       );
     });
@@ -1156,9 +1190,10 @@ const WidgetsRenderer = (() => {
       const shown = key === "palette" ? w.palette === true : w[key] !== false;
       if (btn) btn.style.display = shown ? "" : "none";
     });
-    const inMenu = s.topbarItems !== "bar";
-    document.body.classList.toggle("topbar-menu", inMenu && BAR_ITEMS.some((it) => it.on(w)));
-    document.body.classList.toggle("topbar-bare", inMenu && !BAR_ITEMS.some((it) => it.on(w)));
+    const menuOn = BAR_ITEMS.some((it) => it.on(w) && !onBar(it.id, s));
+    document.body.classList.toggle("topbar-menu", menuOn);
+    BAR_ITEMS.forEach((it) => $(it.btn)?.classList.toggle("is-in-menu", !onBar(it.id, s)));
+    $("topSettingsBtn")?.classList.toggle("is-in-menu", menuOn && !onBar("settings", s));
     const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards !== true;
     if (pinned) pinned.style.display = dockEmpty ? "none" : pinned.dataset.display || "flex";
     document.body.classList.toggle("hide-pinned-home", dockEmpty);
@@ -1377,6 +1412,8 @@ const WidgetsRenderer = (() => {
     initFocusStats,
     initNavSearch,
     applyWidgetVisibility,
+    onBar,
+    placeOnBar,
     applyClockAppearance,
     getEngines: () => ENGINES,
     engineIcon,
