@@ -614,6 +614,10 @@ const SettingsRenderer = (() => {
 
   const PAGES = [
     {
+      group: "",
+      items: [{ id: "quick", label: "Start", tabs: [], find: "start quick overview" }],
+    },
+    {
       group: "Look & feel",
       items: [
         {
@@ -622,7 +626,7 @@ const SettingsRenderer = (() => {
           tabs: [],
           find: "theme light dark system auto mode accent colour color two-tone secondary base background scheme corner radius rounded sharp font typeface ambient wash",
         },
-        { id: "wallpaper", label: "Wallpaper", sub: true, tabs: [], find: "photo image video upload wallpaper background blur dim crop fit zoom" },
+        { id: "wallpaper", label: "Wallpaper", tabs: [], find: "photo image video upload wallpaper background blur dim crop fit zoom" },
         { id: "surfaces", label: "Effects", tabs: [], find: "strength opacity transparency background top bar panels performance animation rotation effects interface" },
         { id: "presets", label: "Presets", tabs: [], find: "preset look theme layout gradient save share import reset" },
       ],
@@ -631,6 +635,7 @@ const SettingsRenderer = (() => {
       group: "Your pages",
       items: [
         { id: "widgets", label: "Home widgets", tabs: [], find: "clock time date day AM PM greeting name weather tasks todos to-dos font size colour color shadow position rotation alignment visibility gmail mail email" },
+        { id: "topbar", label: "Top bar", tabs: [], find: "top bar shortcuts menu bar gmail mail library focus timer palette workspaces boards" },
         { id: "boards", label: "Boards", tabs: [], find: "board width columns colour color background opacity" },
         { id: "notes", label: "Notepad", tabs: [], find: "notepad notes todos to-dos checklist clipboard snippets prompts text size background colour color opacity" },
       ],
@@ -674,7 +679,7 @@ const SettingsRenderer = (() => {
       "interface background",
     ],
 
-    data: ["data management", "import bookmarks", "maintenance", "danger zone"],
+    data: ["sync", "data management", "import bookmarks", "maintenance", "danger zone"],
   };
 
   const allPages = () => PAGES.flatMap((g) => g.items);
@@ -705,6 +710,8 @@ const SettingsRenderer = (() => {
     data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     privacy: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    topbar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+    quick: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
     dot: '<circle cx="12" cy="12" r="3"/>',
   };
   const navIcon = (it) => {
@@ -749,7 +756,7 @@ const SettingsRenderer = (() => {
 
     const groups = PAGES.map((g) => ({
       ...g,
-      items: g.items.flatMap((it) => it.id === "widgets" ? [it, ...widgetSubPages()] : [it])
+      items: g.items.flatMap((it) => it.id === "widgets" && q ? [it, ...widgetSubPages()] : [it])
         .filter((it) => pageVisible(it.id) && match(it, g.group)),
     })).filter((g) => g.items.length);
 
@@ -769,8 +776,8 @@ const SettingsRenderer = (() => {
           const current = g.items.some((it) => it.id === activePage);
           const open = current || !folded.has(g.group);
           return `
-        <div class="et-set-nav-group${current ? " is-current" : ""}${open ? "" : " is-folded"}">
-          <button type="button" class="et-set-nav-group-title" data-nav-group="${escapeHtml(g.group)}" aria-expanded="${open}">${escapeHtml(g.group)}</button>
+        <div class="et-set-nav-group${g.group ? "" : " is-solo"}${current ? " is-current" : ""}${open ? "" : " is-folded"}">
+          ${g.group ? `<button type="button" class="et-set-nav-group-title" data-nav-group="${escapeHtml(g.group)}" aria-expanded="${open}">${escapeHtml(g.group)}</button>` : ""}
           <div class="et-set-nav-items">
           ${g.items
             .map(
@@ -797,6 +804,47 @@ const SettingsRenderer = (() => {
     StorageManager.saveSettings();
     markActiveNavItem();
     renderSideSheetContent(false);
+  }
+
+  const QUICK_GROUPS = [
+    ["Look", ["style", "wallpaper", "presets"]],
+    ["Your pages", ["widgets", "topbar", "boards", "notes"]],
+    ["Your data", ["data", "help"]],
+  ];
+  const QUICK_CARDS = [
+    { id: "style", text: "Accent colour, corners and font" },
+    { id: "wallpaper", text: "Your picture or video, blur and dimming" },
+    { id: "presets", text: "Ready-made looks in one click" },
+    { id: "widgets", text: "Clock, greeting, search, links and tasks" },
+    { id: "boards", text: "Board size, columns and colours" },
+    { id: "notes", text: "Notes, tasks and snippets" },
+    { id: "topbar", text: "What sits on the bar or in the menu" },
+    { id: "data", text: "Sync, backup and importing bookmarks" },
+    { id: "help", text: "Shortcuts, guides and contact" },
+  ];
+
+  function renderQuickPage(body) {
+    const card = (id) => {
+      const c = QUICK_CARDS.find((x) => x.id === id);
+      const p = pageById(id);
+      if (!c || !p || !pageVisible(id)) return "";
+      return `<button type="button" class="et-quick-card" data-quick="${id}"><span class="et-set-nav-icon">${navIcon(p)}</span><span><strong>${escapeHtml(p.label)}</strong><small>${escapeHtml(c.text)}</small></span></button>`;
+    };
+    const mode = StorageManager.getSettings().mode;
+    const modes = [["light", "Light"], ["dark", "Dark"], ["system", "Auto"]]
+      .map(([v, t]) => `<button type="button" class="mynt-seg-btn${mode === v ? " active" : ""}" data-quick-mode="${v}" aria-pressed="${mode === v}">${t}</button>`)
+      .join("");
+    const groups = QUICK_GROUPS.map(([title, ids]) => {
+      const cards = ids.map(card).join("");
+      return cards ? `<h3 class="et-quick-title">${title}</h3><div class="et-quick-grid">${cards}</div>` : "";
+    }).join("");
+    setSafeHTML(body, `<div class="et-settings-page-heading"><h2>Start</h2><p>Pick what you want to change, or search above.</p></div><div class="et-quick-mode st-corner-seg" role="group" aria-label="Colour mode">${modes}</div>${groups}`);
+    body.querySelectorAll("[data-quick]").forEach((btn) => btn.addEventListener("click", () => goToPage(btn.dataset.quick)));
+    body.querySelectorAll("[data-quick-mode]").forEach((btn) => btn.addEventListener("click", () => {
+      setMode(btn.dataset.quickMode);
+      renderQuickPage(body);
+    }));
+    body.scrollTop = 0;
   }
 
   function markActiveNavItem() {
@@ -1489,11 +1537,7 @@ const SettingsRenderer = (() => {
     releaseExternal();
     let asked = CUSTOMIZE_ALIASES[tab] || TAB_TO_PAGE[tab] || tab;
     if (asked === "search") asked = "widget:navSearch";
-    activePage = pageById(asked)
-      ? asked
-      : pageById(settings.lastSettingsPage || "")
-        ? settings.lastSettingsPage
-        : "style";
+    activePage = pageById(asked) ? asked : "quick";
     if (!pageVisible(activePage)) activePage = contextPage();
     pendingSection = section;
     settings.lastSettingsPage = activePage;
@@ -1836,6 +1880,18 @@ const SettingsRenderer = (() => {
       : settings.settingsScrollPositions?.[page] || 0;
     const token = ++renderToken;
 
+    if (page === "topbar") {
+      window.ControlDock?.mountSettings(body, "widgets", "@topbar", savedScrollTop);
+      markActiveNavItem();
+      return;
+    }
+
+    if (page === "quick") {
+      renderQuickPage(body);
+      markActiveNavItem();
+      return;
+    }
+
     if (page.startsWith("widget:")) {
       window.ControlDock?.mountSettings(body, "widgets", page.slice(7), savedScrollTop);
       markActiveNavItem();
@@ -1938,9 +1994,9 @@ const SettingsRenderer = (() => {
     const base =
       custom ||
       (style === "solid"
-        ? hexToRgb(light ? "#faf8f5" : "#1a1a1e")
+        ? hexToRgb(light ? "#faf8f5" : accentGround(settings))
         : onWallpaper
-          ? hexToRgb(groundLight ? "#f7f5f0" : "#1e1f24")
+          ? hexToRgb(groundLight ? "#f7f5f0" : accentGround(settings))
           : hexToRgb(groundLight ? "#14151a" : "#ffffff"));
 
     const inkOn = (bg) => (Contrast.ratio(Contrast.INK_DARK, bg) >= Contrast.ratio(Contrast.INK_LIGHT, bg) ? Contrast.INK_DARK : Contrast.INK_LIGHT);
@@ -2407,6 +2463,7 @@ const SettingsRenderer = (() => {
     const second = preset.accent2 || preset.accent;
     let to = fit(second, 45);
     if (preset.seed && Math.abs(hexToHsl(to).l - hexToHsl(second).l) > 0.35) to = fit(preset.seed, 45);
+    if (to.toLowerCase() === ink.toLowerCase() && preset.accent) to = fit(preset.accent, 45);
     return { ink, gradient: { from: ink, to, angle: 90 } };
   }
 
@@ -2415,6 +2472,14 @@ const SettingsRenderer = (() => {
     const { h, s, l } = hexToHsl(from);
     const nextLightness = l > .65 ? l - .18 : l + .18;
     return { from, to: hslToHex(h, s, nextLightness), angle: 90 };
+  }
+
+  function accentGround(settings = StorageManager.getSettings()) {
+    const accent = settings.accentOverride || settings.accentColor || DEFAULT_ACCENT;
+    if (!HEX6.test(accent.slice(0, 7))) return "#121418";
+    const a = hexToRgb(accent.slice(0, 7)), n = { r: 18, g: 20, b: 24 };
+    const m = (k) => Math.round(n[k] + (a[k] - n[k]) * 0.1);
+    return Contrast.toHex({ r: m("r"), g: m("g"), b: m("b") });
   }
 
   function clockGradient(settings = StorageManager.getSettings()) {
@@ -2834,6 +2899,7 @@ const SettingsRenderer = (() => {
       const presetNow = presetById(settings.preset);
       const exact = presetNow?.seed ? presetNow.mode === activeMode : settings.solidExact && settings.mode !== "system";
       if (exact && HEX6.test(seed)) p.bg = seed;
+      else if (!isLight && !settings.solidSeed) p.bg = accentGround(settings);
 
       document.body.classList.toggle("theme-light", isLight);
       document.body.classList.toggle("theme-dark", !isLight);
@@ -3046,7 +3112,8 @@ const SettingsRenderer = (() => {
       document.body.style.removeProperty("--panel-rgb");
       const rgb = getComputedStyle(document.body).getPropertyValue("--panel-rgb").split(",").map((v) => Number(v.trim()));
       const hue = rgb.length === 3 && rgb.every(Number.isFinite) ? hexToHsl(Contrast.toHex({ r: rgb[0], g: rgb[1], b: rgb[2] })) : { h: 220, s: 0.05, l: 0.11 };
-      const base = isLight ? [40, 0.3, 0.97] : [hue.h, Math.min(0.08, hue.s), Math.min(0.14, Math.max(0.1, hue.l))];
+      const ground = hexToHsl(accentGround());
+      const base = isLight ? [40, 0.3, 0.97] : [ground.h, ground.s, ground.l];
       el.setProperty("--color-bg-base", `${Math.round(base[0])} ${Math.round(base[1] * 100)}% ${Math.round(base[2] * 100)}%`);
       const flat = hexToRgb(hslToHex(base[0], base[1], base[2]));
       document.body.style.setProperty("--panel-rgb", `${flat.r}, ${flat.g}, ${flat.b}`);

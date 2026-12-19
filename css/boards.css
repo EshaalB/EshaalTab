@@ -370,7 +370,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
   min-height: 68px;
   background: none;
   border: none;
-  border-radius: var(--r-md);
+  border-radius: max(0px, calc(var(--r-md) - 6px));
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -469,7 +469,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
 }
 
 .board-menu.is-shown {
-  animation: board-menu-pop var(--dur-spring-sm) var(--ease-spring) forwards;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -501,7 +501,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
   font-size: var(--fs-sm);
   color: var(--text);
   cursor: pointer;
-  border-radius: var(--r-sm);
+  border-radius: max(0px, calc(var(--menu-radius) - var(--sp-2) - 1px));
   transition:
     background var(--dur-1) var(--ease-out),
     color var(--dur-1) var(--ease-out);

@@ -349,8 +349,8 @@ body.wallpaper-mode .et-top-right > #workspaceBtn {
 body.wallpaper-mode .et-dock-btn,
 body.wallpaper-mode.topbar-plate .et-dock-btn,
 body.wallpaper-mode.topbar-plate .et-dock-btn svg,
-body.wallpaper-mode.topbar-plate .et-top-right > #workspaceBtn,
-body.wallpaper-mode.topbar-plate .et-top-right > #workspaceBtn svg {
+body.wallpaper-mode.topbar-plate .et-top-right > #workspaceBtn:not(:hover, :focus-visible),
+body.wallpaper-mode.topbar-plate .et-top-right > #workspaceBtn:not(:hover, :focus-visible) svg {
   color: var(--bar-ink, var(--text)) !important;
   stroke: currentColor;
   text-shadow: none;
@@ -557,7 +557,7 @@ body.wallpaper-mode .et-dock-btn.is-active {
   gap: calc(11px * var(--ui-scale));
   padding: calc(7px * var(--ui-scale)) calc(8px * var(--ui-scale));
   border: none;
-  border-radius: calc(var(--r-sm) + 2px);
+  border-radius: max(0px, calc(var(--menu-radius) - var(--sp-2) - 1px));
   background: none;
   text-align: left;
   font: inherit;
@@ -749,7 +749,51 @@ body.wallpaper-mode .et-dock-btn.is-active {
   box-shadow: var(--e2);
   font: 500 12px/1.4 var(--font-app, system-ui, sans-serif);
   transform: translateX(-50%);
-  pointer-events: none;
+  align-items: center;
+  width: max-content;
+}
+
+.et-arrange-hint-lead {
+  margin: 0;
+  flex: 1 1 320px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.et-arrange-hint-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  flex-basis: 100%;
+}
+
+.et-arrange-hint-toggle {
+  padding: 2px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.et-arrange-hint-toggle:hover {
+  color: var(--text);
+}
+
+.et-arrange-hint.is-folded {
+  padding: 0;
+}
+
+.et-arrange-hint.is-folded .et-arrange-hint-toggle {
+  padding: 6px 14px;
+  border-color: transparent;
+}
+
+.et-arrange-hint.is-folded .et-arrange-hint-lead,
+.et-arrange-hint.is-folded .et-arrange-hint-keys {
+  display: none;
 }
 
 body.grid-arranging.arrange-tips .et-arrange-hint {

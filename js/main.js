@@ -97,6 +97,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     ViewController.init();
     BackupReminder.init();
+    DataSync.init();
+    document.addEventListener("invalid", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement)) return;
+      el.classList.remove("et-shake");
+      void el.offsetWidth;
+      el.classList.add("et-shake");
+      el.addEventListener("animationend", () => el.classList.remove("et-shake"), { once: true });
+    }, true);
     document
       .querySelectorAll('link[data-defer][media="print"]')
       .forEach((link) => (link.media = "all"));

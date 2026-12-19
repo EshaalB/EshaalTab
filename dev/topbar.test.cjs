@@ -67,9 +67,9 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(await shown(), ['topSettingsBtn'], 'with no shortcuts the settings button stands alone');
     await page.evaluate(() => { Object.assign(StorageManager.getSettings().widgets, { library: true, focusTimer: true, workspace: true }); StorageManager.getSettings().topbarItems = 'bar'; WidgetsRenderer.applyWidgetVisibility(); });
     assert.deepEqual(await shown(), ['sessionsBtn', 'pomoToggleBtn', 'workspaceBtn', 'topSettingsBtn'], 'the buttons can go back on the bar');
-    await page.evaluate(() => { WidgetsRenderer.placeOnBar('all', false); SettingsRenderer.openSideSheet('widgets'); });
-    await page.waitForSelector('[data-chip="place:library"][data-value="bar"]');
-    await page.evaluate(() => document.querySelector('[data-chip="place:library"][data-value="bar"]').click());
+    await page.evaluate(() => { WidgetsRenderer.placeOnBar('all', false); SettingsRenderer.openSideSheet('topbar'); });
+    await page.waitForSelector('[data-chip="tb:library"][data-value="bar"]');
+    await page.evaluate(() => document.querySelector('[data-chip="tb:library"][data-value="bar"]').click());
     assert.deepEqual(await shown(), ['sessionsBtn', 'barMenuBtn'], 'one shortcut can sit on the bar while the rest stay in the menu');
     await page.evaluate(() => document.getElementById('barMenuBtn').click());
     assert.deepEqual(await labels(), ['Focus timer', 'Google apps', 'Edit shortcuts', 'Settings']);

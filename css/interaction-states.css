@@ -747,3 +747,45 @@ html.is-lite .et-custom-tooltip {
     transform: none;
   }
 }
+
+@keyframes et-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.et-shake {
+  animation: et-shake 280ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .et-shake {
+    animation: none;
+  }
+}
+
+@keyframes et-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+.et-pop {
+  animation: et-pop 320ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .et-pop {
+    animation: none;
+  }
+}

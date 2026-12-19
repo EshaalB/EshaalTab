@@ -163,8 +163,8 @@
         </nav>
 
         <div class="et-top-right" id="topRight">
-          <a class="et-topbar-link" id="gmailShortcut" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" title="Gmail" aria-label="Open Gmail">
-            Gmail
+          <a class="et-topbar-btn" id="gmailShortcut" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" title="Gmail" aria-label="Open Gmail">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
           </a>
           <button
             class="et-topbar-btn"
@@ -271,7 +271,10 @@
         </label>
       </div>
 
-      <div class="et-arrange-hint" id="arrangeHint" aria-hidden="true">
+      <div class="et-arrange-hint" id="arrangeHint" role="note" aria-label="Arranging tips">
+        <p class="et-arrange-hint-lead">Drag a widget to move it. Drag an edge or corner to resize it. Click one to select it, then use the keys below.</p>
+        <button type="button" class="et-arrange-hint-toggle" id="arrangeHintToggle" aria-expanded="true">Hide tips</button>
+        <div class="et-arrange-hint-keys">
         <span><kbd>Drag</kbd> move</span>
         <span><kbd>←↑→↓</kbd> nudge</span>
         <span><kbd>Shift</kbd>+<kbd>←↑→↓</kbd> resize</span>
@@ -281,6 +284,7 @@
         <span><kbd>Del</kbd> remove</span>
         <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</span>
         <span><kbd>Enter</kbd> done</span>
+        </div>
       </div>
 
       <main id="etMain">
@@ -486,6 +490,9 @@
       </div>
 
       <div class="et-pop-pane" id="sessionsPane" role="tabpanel" aria-labelledby="sessionsPaneTab">
+        <div class="et-readlater-tools">
+          <button type="button" class="et-readlater-tool" id="sessionsStash">Save and close tabs</button>
+        </div>
         <div class="et-pop-list" id="sessionsPopList"></div>
       </div>
 
@@ -782,6 +789,7 @@
 
     <script src="js/core/platform.js" defer></script>
     <script src="js/core/storage.js" defer></script>
+    <script src="js/core/sync.js" defer></script>
     <script src="js/core/data.js" defer></script>
     <script src="js/ui/render.js" defer></script>
     <script src="js/ui/timer-notifications.js" defer></script>

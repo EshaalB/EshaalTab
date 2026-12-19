@@ -11,6 +11,17 @@
   const SEEN_KEY = "et_seen_version";
 
   const CHANGELOG = {
+    "2.0.426": {
+      top: [
+        "Free sync: boards, notes and tasks follow you to your other computers",
+        "Save and close all your tabs in one click from the Library",
+        "Choose which top bar shortcuts stay on the bar",
+      ],
+      more: [
+        "A gentle nudge when a window has 25 or more tabs, once a day at most",
+        "Turn sync on in Settings, Data & backup. Wallpapers stay on each computer",
+      ],
+    },
     "2.0.424": {
       top: [
         "A calmer top bar: library, focus timer, apps and settings now share one menu",

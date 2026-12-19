@@ -176,7 +176,13 @@ const WidgetsRenderer = (() => {
     const count = (data.focus && data.focus[today]) || 0;
     const countEl = $("pomoToggleCount");
     if (countEl) {
+      const before = Number(countEl.textContent) || 0;
       countEl.textContent = count;
+      if (count > before && before > 0) {
+        countEl.classList.remove("et-pop");
+        void countEl.offsetWidth;
+        countEl.classList.add("et-pop");
+      }
       countEl.style.display = count > 1 ? "flex" : "none";
     }
     btn.onclick = () => PomodoroMode.enter();
@@ -1119,8 +1125,7 @@ const WidgetsRenderer = (() => {
             label: "Edit shortcuts",
             icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
             onClick: () => {
-              SettingsRenderer.openSideSheet("widgets");
-              requestAnimationFrame(() => $("topbarShortcuts")?.scrollIntoView({ block: "start" }));
+              SettingsRenderer.openSideSheet("topbar");
             },
           },
           !onBar("settings") && {
@@ -1131,6 +1136,40 @@ const WidgetsRenderer = (() => {
         ].filter(Boolean),
         { alignEnd: true, label: "Shortcuts" },
       );
+    });
+  }
+
+  const BAR_WORDS = { sessionsBtn: "Library", pomoToggleBtn: "Focus", gmailShortcut: "Gmail", workspaceBtn: "Apps", searchSideBtn: "Search", topSettingsBtn: "Settings", barMenuBtn: "More" };
+  const TAB_ICONS = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    boards: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+    notes: '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.4z"/><path d="M13 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+  };
+
+  function applyBarLabels(s) {
+    const l = s.topbarLabels || {};
+    document.body.classList.toggle("bar-left-words", l.left === "words");
+    document.body.classList.toggle("bar-center-icons", l.center === "icons");
+    document.body.classList.toggle("bar-right-words", l.right === "words");
+    Object.entries(BAR_WORDS).forEach(([id, word]) => {
+      const btn = $(id);
+      if (!btn || btn.querySelector(".et-bar-word")) return;
+      const span = document.createElement("span");
+      span.className = "et-bar-word";
+      span.textContent = word;
+      btn.append(span);
+    });
+    document.querySelectorAll(".et-main-tab[data-tab]").forEach((tab) => {
+      if (tab.querySelector(".et-tab-word")) return;
+      const word = document.createElement("span");
+      word.className = "et-tab-word";
+      word.textContent = tab.textContent.trim();
+      const icon = document.createElement("span");
+      icon.className = "et-tab-icon";
+      icon.setAttribute("aria-hidden", "true");
+      setSafeHTML(icon, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[tab.dataset.tab] || ""}</svg>`);
+      tab.replaceChildren(icon, word);
+      tab.title = word.textContent;
     });
   }
 
@@ -1194,6 +1233,7 @@ const WidgetsRenderer = (() => {
     document.body.classList.toggle("topbar-menu", menuOn);
     BAR_ITEMS.forEach((it) => $(it.btn)?.classList.toggle("is-in-menu", !onBar(it.id, s)));
     $("topSettingsBtn")?.classList.toggle("is-in-menu", menuOn && !onBar("settings", s));
+    applyBarLabels(s);
     const dockEmpty = !!s.hidePinnedOnHome && w.pinnedBoards !== true;
     if (pinned) pinned.style.display = dockEmpty ? "none" : pinned.dataset.display || "flex";
     document.body.classList.toggle("hide-pinned-home", dockEmpty);

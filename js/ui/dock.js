@@ -626,10 +626,41 @@ const ControlDock = (() => {
   }
 
   const placeRow = (id, icon, title, sub) =>
-    `<div class="et-settings-widget-item"><span class="et-settings-widget-name">${icon}<span class="et-settings-widget-text"><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}</span></span>${placeChips(id, `Where to show ${title.toLowerCase()}`)}</div>`;
+    `<div class="et-settings-widget-item"><span class="et-settings-widget-name">${icon}<span class="et-settings-widget-text"><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}</span></span>${placeChips(id, `Where to show ${title.toLowerCase()}`)}<span class="et-place-spacer" aria-hidden="true"></span></div>`;
+
+  const TB_ROWS = ["library", "focusTimer", "gmail", "workspace", "palette", "homeBoards", "settings"];
+
+  function tbSeg(name, value, opts) {
+    return `<div class="et-tb-seg" role="radiogroup">${opts
+      .map(([v, text, off]) => `<button type="button" class="et-dk-chip${v === value ? " is-on" : ""}" role="radio" aria-checked="${v === value}" data-chip="${name}" data-value="${v}"${off ? " disabled" : ""}>${text}</button>`)
+      .join("")}</div>`;
+  }
+
+  function topbarHtml(s) {
+    const labels = s.topbarLabels || {};
+    const look = (part, title, def) =>
+      `<div class="et-settings-widget-item"><span class="et-settings-widget-name"><span class="et-settings-widget-text"><span>${title}</span></span></span>${tbSeg(`barLabel:${part}`, labels[part] || def, [["icons", "Icons"], ["words", "Words"]])}</div>`;
+    const rows = TB_ROWS.map((id) => {
+      const w = id === "settings" ? { label: "Settings", icon: ICONS.controls } : widgetById(id);
+      if (!w) return "";
+      const on = id === "settings" || w.on(s);
+      const placeable = PLACEABLE.includes(id);
+      const value = !on ? "off" : !placeable ? "bar" : WidgetsRenderer.onBar(id) ? "bar" : "menu";
+      const opts = placeable ? [["off", "Off", id === "settings"], ["menu", "Menu"], ["bar", "Bar"]] : [["off", "Off"], ["bar", "On"]];
+      const sub = typeof w.sub === "function" ? w.sub(s) : "";
+      return `<div class="et-settings-widget-item"><span class="et-settings-widget-name">${w.icon}<span class="et-settings-widget-text"><span>${escapeHtml(w.label)}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}</span></span>${tbSeg(`tb:${id}`, value, opts)}</div>`;
+    }).join("");
+    return `<div class="et-settings-widget-groups et-topbar-settings" aria-label="Top bar">
+      <section class="et-settings-widget-group"><h3>Show as</h3><div class="et-settings-widget-list">${look("left", "Left side", "icons")}${look("center", "Page tabs", "words")}${look("right", "Right side", "icons")}</div></section>
+      <section class="et-settings-widget-group" id="topbarShortcuts"><h3>Shortcuts</h3><p class="et-dk-hint">Bar puts it on the top bar. Menu tucks it into the menu button.</p><div class="et-settings-widget-list">${rows}</div>
+        <div class="et-tb-all"><button type="button" class="st-action-btn" data-chip="place:all" data-value="bar">All on the bar</button><button type="button" class="st-action-btn" data-chip="place:all" data-value="menu">All in the menu</button></div>
+      </section>
+    </div>`;
+  }
 
   function widgetsHtml() {
     const s = S();
+    if (widgetOnly === "@topbar") return topbarHtml(s);
     const only = widgetById(widgetOnly);
     if (only) {
       return `<div class="et-settings-widget-editor" data-card="${only.id}">
@@ -637,12 +668,13 @@ const ControlDock = (() => {
         <div class="et-settings-widget-options">${only.body(s)}</div>
       </div>`;
     }
+    const topbarOnly = widgetOnly === "@topbar";
     const groups = [
       { label: "Time & tasks", ids: ["clock", "date", "weather", "greeting", "notesTodos"] },
       { label: "Links & search", ids: ["navSearch", "pinned"] },
       { label: "Top bar shortcuts", anchor: "topbarShortcuts", ids: ["homeBoards", "gmail", "workspace", "library", "focusTimer", "palette"] },
-    ];
-    return `<div class="et-settings-widget-groups" aria-label="Home widgets">${groups.map((group) => `<section class="et-settings-widget-group"${group.anchor ? ` id="${group.anchor}"` : ""}><h3>${group.label}</h3><div class="et-settings-widget-list">${group.anchor ? placeRow("all", ICONS.controls, "All shortcuts", "Bar is one click away") : ""}${group.ids.map(widgetById).filter(Boolean).map((w) => {
+    ].filter((g) => !!g.anchor === topbarOnly);
+    return `<div class="et-settings-widget-groups" aria-label="${topbarOnly ? "Top bar shortcuts" : "Home widgets"}">${groups.map((group) => `<section class="et-settings-widget-group"${group.anchor ? ` id="${group.anchor}"` : ""}>${group.anchor ? "" : `<h3>${group.label}</h3>`}<div class="et-settings-widget-list">${group.anchor ? placeRow("all", ICONS.controls, "All shortcuts", "Bar is one click away") : ""}${group.ids.map(widgetById).filter(Boolean).map((w) => {
         const editable = !w.noCard && !!w.body && w.on(s);
         const sub = typeof w.sub === "function" ? w.sub(s) : "";
         const name = `${w.icon}<span class="et-settings-widget-text"><span>${escapeHtml(w.label)}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}</span>`;
@@ -886,13 +918,14 @@ const ControlDock = (() => {
     if (!host) return;
     current = PANELS[tab] ? tab : "style";
     widgetOnly = current === "widgets" ? widgetId : "";
-    const descriptions = { widgets: "Widgets you turn on get their own settings page.", notes: "Use the checklist button in the Notepad toolbar to add tasks." };
+    const descriptions = { widgets: "Click a widget to view its settings.", notes: "Use the checklist button in the Notepad toolbar to add tasks." };
     const one = widgetById(widgetOnly);
     const gridId = Object.keys(GRID_TO_WIDGET).find((k) => GRID_TO_WIDGET[k] === widgetOnly);
     if (gridId) document.querySelectorAll(".et-grid-item").forEach((el) => el.classList.toggle("is-front", el.id === gridId));
-    const arrange = current === "widgets" && !one ? `<button class="st-action-btn primary" type="button" data-dock-arrange>${ICONS.move}Arrange widgets</button>` : "";
+    const topbar = widgetOnly === "@topbar";
+    const arrange = current === "widgets" && !one && !topbar ? `<button class="st-action-btn primary" type="button" data-dock-arrange>${ICONS.move}Arrange widgets</button>` : "";
     const back = one ? { to: "widgets", label: "Home widgets" } : current === "wallpaper" ? { to: "style", label: "Appearance" } : null;
-    setSafeHTML(host, `${back ? `<button type="button" class="et-settings-back" data-settings-back="${back.to}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>${escapeHtml(back.label)}</button>` : ""}<div class="et-settings-page-heading${arrange ? " has-action" : ""}"><div><h2>${escapeHtml(one ? one.label : current === "style" ? "Appearance" : PANELS[current].title)}</h2>${descriptions[current] && !one ? `<p>${escapeHtml(descriptions[current])}</p>` : ""}</div>${arrange}</div><div id="settingsCustomizationBody" data-settings-panel="${current}"></div>`);
+    setSafeHTML(host, `${back ? `<button type="button" class="et-settings-back" data-settings-back="${back.to}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>${escapeHtml(back.label)}</button>` : ""}<div class="et-settings-page-heading${arrange ? " has-action" : ""}"><div><h2>${escapeHtml(topbar ? "Top bar" : one ? one.label : current === "style" ? "Appearance" : PANELS[current].title)}</h2>${topbar ? "<p>Choose how the top bar looks and what sits on it.</p>" : descriptions[current] && !one ? `<p>${escapeHtml(descriptions[current])}</p>` : ""}</div>${arrange}</div><div id="settingsCustomizationBody" data-settings-panel="${current}"></div>`);
     host.querySelector("[data-dock-arrange]")?.addEventListener("click", () => startArranging());
     host.querySelector("[data-settings-back]")?.addEventListener("click", (e) => shared()?.goToPage?.(e.currentTarget.dataset.settingsBack));
     settingsHost = $("settingsCustomizationBody");
@@ -1279,6 +1312,20 @@ const ControlDock = (() => {
         s.pinTint = ["on", "off"].includes(value) ? value : "auto";
         StorageManager.saveSettings();
         shared()?.applyTheme?.();
+        refresh();
+      } else if (name.startsWith("barLabel:")) {
+        const part = name.slice(9);
+        s.topbarLabels = { left: "icons", center: "words", right: "icons", ...(s.topbarLabels || {}), [part]: value === "words" ? "words" : "icons" };
+        StorageManager.saveSettings();
+        WidgetsRenderer.applyWidgetVisibility();
+        refresh();
+      } else if (name.startsWith("tb:")) {
+        const id = name.slice(3);
+        if (value === "off") setWidgetOn(id, false);
+        else {
+          if (id !== "settings" && !widgetById(id)?.on(S())) setWidgetOn(id, true);
+          if (PLACEABLE.includes(id)) WidgetsRenderer.placeOnBar(id, value === "bar");
+        }
         refresh();
       } else if (name.startsWith("place:")) {
         WidgetsRenderer.placeOnBar(name.slice(6), value === "bar");
@@ -1799,13 +1846,30 @@ const ControlDock = (() => {
     shared()?.closeSideSheet?.();
     close();
     const s = S();
-    const seen = Number(s.arrangeTips) || 0;
-    document.body.classList.toggle("arrange-tips", seen < 3);
-    s.arrangeTips = seen + 1;
+    document.body.classList.add("arrange-tips");
+    paintArrangeHint();
     s.layoutLocked = false;
     StorageManager.saveSettings();
     HomeGrid.setEditing(true);
     applyCollapsed();
+  }
+
+  function tipsFolded() {
+    try {
+      return localStorage.getItem("et_arrange_tips") === "folded";
+    } catch {
+      return false;
+    }
+  }
+
+  function paintArrangeHint() {
+    const hint = $("arrangeHint");
+    const toggle = $("arrangeHintToggle");
+    if (!hint || !toggle) return;
+    const folded = tipsFolded();
+    hint.classList.toggle("is-folded", folded);
+    toggle.textContent = folded ? "Tips" : "Hide tips";
+    toggle.setAttribute("aria-expanded", String(!folded));
   }
 
   function stopArranging() {
@@ -1826,6 +1890,13 @@ const ControlDock = (() => {
     bound = true;
 
     applyCollapsed();
+
+    $("arrangeHintToggle")?.addEventListener("click", () => {
+      try {
+        localStorage.setItem("et_arrange_tips", tipsFolded() ? "open" : "folded");
+      } catch {}
+      paintArrangeHint();
+    });
 
     $("dockTidyBtn")?.addEventListener("click", () => {
       ToastSystem.info(HomeGrid.tidyLayout() ? "Layout tidied. Ctrl+Z to undo." : "Already tidy");

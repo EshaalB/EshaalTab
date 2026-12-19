@@ -28,13 +28,13 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       StorageManager.getSettings().welcomeSeen = true; StorageManager.getSettings().tourSeen = true;
       StorageManager.getSettings().widgets.gmail = true; StorageManager.getSettings().topbarItems = 'bar'; WidgetsRenderer.applyWidgetVisibility();
       document.getElementById('welcomeScreen').hidden = true;
-      ViewController.show('home'); SettingsRenderer.openSideSheet('widgets');
+      ViewController.show('home'); SettingsRenderer.openSideSheet('topbar');
     });
     assert.equal(await page.evaluate(() => StorageManager.defaults().widgets.gmail), false, 'New installs keep the top bar tidy: Gmail lives in the app launcher');
-    await page.waitForSelector('[data-widget-enabled="gmail"]');
-    await page.waitForFunction(() => document.querySelector('[data-widget-enabled="gmail"]').getBoundingClientRect().right <= innerWidth);
-    assert.equal(await page.$eval('[data-widget-enabled="gmail"]', el => el.checked), true);
-    await page.click('[data-widget-enabled="gmail"]');
+    await page.waitForSelector('[data-chip="tb:gmail"][data-value="off"]');
+    await page.waitForFunction(() => document.querySelector('[data-chip="tb:gmail"][data-value="off"]').getBoundingClientRect().right <= innerWidth);
+    assert.equal(await page.$eval('[data-chip="tb:gmail"][data-value="off"]', el => el.classList.contains('is-on')), false);
+    await page.click('[data-chip="tb:gmail"][data-value="off"]');
     assert.equal(await page.$eval('#gmailShortcut', el => getComputedStyle(el).display), 'none');
     assert.equal(await page.evaluate(() => StorageManager.sanitizeSettings({ widgets: { gmail: false } }).widgets.gmail), false);
     await page.evaluate(() => StorageManager.flush());
@@ -44,9 +44,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await page.evaluate(tab => ViewController.show(tab), view);
       assert.equal(await page.$eval('#gmailShortcut', el => getComputedStyle(el).display), 'none');
     }
-    await page.evaluate(() => SettingsRenderer.openSideSheet('widgets'));
-    await page.waitForFunction(() => document.querySelector('[data-widget-enabled="gmail"]').getBoundingClientRect().right <= innerWidth);
-    await page.click('[data-widget-enabled="gmail"]');
+    await page.evaluate(() => SettingsRenderer.openSideSheet('topbar'));
+    await page.waitForFunction(() => document.querySelector('[data-chip="tb:gmail"][data-value="bar"]').getBoundingClientRect().right <= innerWidth);
+    await page.click('[data-chip="tb:gmail"][data-value="bar"]');
     await page.waitForFunction(() => getComputedStyle(document.getElementById('gmailShortcut')).display !== 'none');
     assert.notEqual(await page.$eval('#gmailShortcut', el => getComputedStyle(el).display), 'none');
     await page.click('#settingsNav [data-page="style"]');
@@ -134,9 +134,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.click('#settingsNav [data-page="widgets"]');
     await page.$eval('[data-widget-enabled="notesTodos"]', el => { if (!el.checked) el.click(); });
     await page.evaluate(() => { StorageManager.getSettings().tasksBackdrop = 'on'; });
-    await page.waitForSelector('#settingsNav [data-page="widget:notesTodos"]');
+    await page.waitForFunction(() => ControlDock.widgetPages().some(w => w.id === 'notesTodos'));
     for (const [widget, surface] of [['navSearch', 'search'], ['notesTodos', 'widgets'], ['pinned', 'pins']]) {
-      await page.click(`#settingsNav [data-page="widget:${widget}"]`);
+      await page.evaluate(w => SettingsShared.goToPage('widget:' + w), widget);
       assert.equal(await page.$$eval(`[data-slider="surface:${surface}"]`, els => els.length), 1, 'each Home background has one control');
     }
     for (const context of ['boards', 'notes']) {

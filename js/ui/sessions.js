@@ -121,7 +121,59 @@ const SessionManager = (() => {
     return out;
   }
 
+  async function stashWindow() {
+    if (!(HAS_EXT && EXT.tabs)) {
+      ToastSystem.error("Saving tabs needs the installed extension.");
+      return null;
+    }
+    try {
+      if (EXT.permissions?.request && !(await EXT.permissions.request({ permissions: ["tabs"] }))) {
+        ToastSystem.info("Allow tab access to save this window");
+        return null;
+      }
+    } catch {
+      return null;
+    }
+    let tabs = [];
+    try {
+      tabs = await EXT.tabs.query({ currentWindow: true });
+    } catch {
+      return null;
+    }
+    const own = await Promise.resolve(EXT.tabs.getCurrent?.()).catch(() => null);
+    const keep = tabs.filter((t) => isWeb(t.url) && !t.pinned && t.id !== own?.id);
+    if (!keep.length) {
+      ToastSystem.info("No web pages to save");
+      return null;
+    }
+    const session = {
+      id: uuid(),
+      name: "",
+      ts: Date.now(),
+      tabs: keep.slice(0, 200).map((t) => ({ title: String(t.title || t.url).slice(0, 300), url: t.url })),
+    };
+    const arr = list();
+    arr.unshift(session);
+    if (arr.length > StorageManager.MAX_SESSIONS) arr.length = StorageManager.MAX_SESSIONS;
+    StorageManager.saveImmediate();
+    try {
+      await EXT.tabs.remove(keep.map((t) => t.id));
+    } catch {}
+    return session;
+  }
+
+  async function openTabCount() {
+    if (!(HAS_EXT && EXT.tabs)) return 0;
+    try {
+      return (await EXT.tabs.query({ currentWindow: true })).length;
+    } catch {
+      return 0;
+    }
+  }
+
   return {
+    stashWindow,
+    openTabCount,
     getAll,
     find,
     restore,
@@ -1021,7 +1073,7 @@ const SessionsRenderer = (() => {
       listEl,
       sessions.length
         ? sessions.map(sessionHtml).join("")
-        : `<div class="et-session-empty">No sessions yet. Use <strong>Stash tabs</strong> in the toolbar popup.</div>`,
+        : `<div class="et-session-empty">Save your open tabs here to close them now and reopen them later.</div>`,
     );
     wireFavicons(listEl);
 
@@ -1036,6 +1088,8 @@ const SessionsRenderer = (() => {
     bound = true;
 
     btn.addEventListener("click", () => toggle());
+    $("sessionsStash")?.addEventListener("click", () => stash());
+    setTimeout(() => nudge().catch(() => {}), 1500);
 
     $("sessionsPopList")?.addEventListener("click", async (e) => {
       const row = e.target.closest(".et-session");
@@ -1111,5 +1165,43 @@ const SessionsRenderer = (() => {
     PopoverRegistry.register("sessions", () => $("sessionsPopover"), close);
   }
 
-  return { init, open, close, toggle, isOpen, render, showPane };
+  async function stash() {
+    const session = await SessionManager.stashWindow();
+    if (!session) return null;
+    render();
+    const n = session.tabs.length;
+    ToastSystem.action(
+      `${n} tab${n === 1 ? "" : "s"} saved and closed`,
+      "Undo",
+      async () => {
+        await SessionManager.restore(session.id);
+        SessionManager.remove(session.id);
+        render();
+      },
+      "success",
+      8000,
+      "Find them in Library, Sessions.",
+    );
+    return session;
+  }
+
+  const NUDGE_AT = 25;
+  const NUDGE_KEY = "et_tab_nudge";
+
+  async function nudge() {
+    const today = new Date().toDateString();
+    try {
+      if (localStorage.getItem(NUDGE_KEY) === today) return;
+    } catch {
+      return;
+    }
+    const count = await SessionManager.openTabCount();
+    if (count < NUDGE_AT || document.visibilityState !== "visible") return;
+    try {
+      localStorage.setItem(NUDGE_KEY, today);
+    } catch {}
+    ToastSystem.action(`${count} tabs open in this window`, "Save and close", stash, "info", 9000, "They go to Library, Sessions, and reopen in one click.");
+  }
+
+  return { init, open, close, toggle, isOpen, render, showPane, stash, nudge };
 })();

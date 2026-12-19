@@ -53,7 +53,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.setViewport({ width: 1440, height: 900 });
     await page.evaluate(() => SettingsRenderer.openSideSheet('widgets'));
     await page.waitForSelector('.et-settings-widget-group');
-    assert.deepEqual(await page.$$eval('.et-settings-widget-group > h3', els => els.map(el => el.textContent)), ['Time & tasks', 'Links & search', 'Top bar shortcuts']);
+    assert.deepEqual(await page.$$eval('.et-settings-widget-group > h3', els => els.map(el => el.textContent)), ['Time & tasks', 'Links & search']);
     assert.equal(await page.$$eval('[data-widget-enabled]', els => new Set(els.map(el => el.dataset.widgetEnabled)).size === els.length), true, 'Each widget has one visibility switch');
     await page.evaluate(() => SettingsRenderer.openSideSheet('widget:clock'));
     await page.waitForSelector('.et-settings-widget-editor');
@@ -68,7 +68,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       ['tasks', 'notesTodos', 'tasks', '#ea580c', '.et-home-todo-text'],
     ];
     for (const [part, widget, section, color, target] of controls) {
-      await page.click(`#settingsNav [data-page="widget:${widget}"]`);
+      await page.evaluate(w => SettingsShared.goToPage('widget:' + w), widget);
       const summary = `[data-section="${section}"] > summary`;
       if (!await page.$eval(`[data-section="${section}"]`, el => el.open)) await page.click(summary);
       assert.equal(await page.$(`[data-chip="shadow:${part}"][data-value="auto"]`), null, 'Shadow has no Auto option');

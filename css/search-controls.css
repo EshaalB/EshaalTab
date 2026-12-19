@@ -35,11 +35,6 @@ body.radius-round .et-search-engine {
   border-radius: var(--r-pill) !important;
 }
 
-body.radius-sharp .et-search-pill,
-body.radius-sharp .et-search-engine {
-  border-radius: 0 !important;
-}
-
 .et-search-pill:hover {
   box-shadow: var(--search-shadow-raised);
 }
@@ -92,10 +87,6 @@ body.radius-sharp .et-search-engine {
 
 body.radius-round .et-search-submit {
   border-radius: var(--r-pill);
-}
-
-body.radius-sharp .et-search-submit {
-  border-radius: 0;
 }
 
 .et-search-input {
@@ -361,7 +352,7 @@ body.radius-sharp .et-search-submit {
 
 .et-select-option {
   padding: 9px 11px;
-  border-radius: calc(var(--r-sm) - 2px);
+  border-radius: max(0px, calc(var(--menu-radius) - 4px));
   color: var(--text-dim, rgba(255, 255, 255, 0.8));
   font-size: var(--fs-sm);
   cursor: pointer;

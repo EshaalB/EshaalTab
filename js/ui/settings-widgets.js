@@ -168,11 +168,16 @@
       });
     });
 
-    $("stCornerRadius")?.addEventListener("change", (e) => {
-      live().cornerRadius = e.target.value;
+    $$("[data-corner]").forEach((btn) => btn.addEventListener("click", () => {
+      live().cornerRadius = btn.dataset.corner;
       StorageManager.saveSettings();
       applyPresetShell();
-    });
+      $$("[data-corner]").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+    }));
     const renderFonts = () => {
       const grid = $("stFontGrid");
       if (!grid) return;
@@ -180,7 +185,7 @@
 
       setSafeHTML(grid, APP_FONTS.map(f => `
         <button type="button" class="st-font-card ${f.value === current ? 'is-active' : ''}" data-font="${f.value}" style="font-family: ${f.stack};">
-          <span class="st-font-preview">${escapeHtml(f.label)}</span>
+          <span class="st-font-preview" style="font-size:${f.preview || 15}px">${escapeHtml(f.label)}</span>
         </button>
       `).join(""));
 
@@ -213,17 +218,14 @@
             </button>
             <div class="st-accordion-body">
               <div class="st-card" style="display:flex; flex-direction:column; gap:12px;">
-                <div class="st-row">
-                  <label class="st-label" for="stCornerRadius">Corner style</label>
-                  ${CustomSelect.render({
-                    id: "stCornerRadius",
-                    value: cornerStyle(settings.cornerRadius).value,
-                    options: CORNER_STYLES.map(({ value, label }) => ({
-                      value,
-                      label,
-                    })),
-                    style: "width:160px;",
-                  })}
+                <div class="st-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+                  <span class="st-label" id="stCornerLabel">Corner style</span>
+                  <div class="st-corner-seg" role="group" aria-labelledby="stCornerLabel">
+                    ${[...CORNER_STYLES].reverse().map(({ value, label }) => {
+                      const on = cornerStyle(settings.cornerRadius).value === value;
+                      return `<button type="button" class="mynt-seg-btn${on ? " active" : ""}" data-corner="${value}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
+                    }).join("")}
+                  </div>
                 </div>
                 <div class="st-row" style="flex-direction:column; align-items:flex-start; gap:8px; padding-bottom: 12px;">
                   <label class="st-label">App font</label>

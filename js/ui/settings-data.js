@@ -221,8 +221,70 @@
       },
     );
 
+  function syncStatusText() {
+    if (!DataSync.available()) return "Needs the installed extension with browser sync turned on.";
+    const st = DataSync.state();
+    const on = StorageManager.getSettings().syncData === true;
+    if (!on) return "Boards, notes, tasks and your library, through your Chrome or Firefox account. Free, with no new account. Wallpapers stay on each computer.";
+    if (st.status === "full") return `Too much to sync (${Math.round(st.size / 1024)} KB of ${Math.round(DataSync.LIMIT / 1024)} KB). Trim old notes or sessions, then switch it off and on.`;
+    if (st.status === "error") return "Could not reach browser sync. It will try again.";
+    if (!st.at) return "On. Waiting for the first sync.";
+    const mins = Math.round((Date.now() - st.at) / 60000);
+    const when = mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : new Date(st.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    return `On. Last synced ${when}, ${Math.max(1, Math.round(st.size / 1024))} KB of ${Math.round(DataSync.LIMIT / 1024)} KB used.`;
+  }
+
+  function paintSyncStatus() {
+    const el = $("stSyncStatus");
+    if (el) el.textContent = syncStatusText();
+    const box = $("stSyncData");
+    if (box) box.checked = StorageManager.getSettings().syncData === true;
+  }
+  DataSync.onChange(paintSyncStatus);
+
+  async function startSync(box) {
+    box.disabled = true;
+    try {
+      const result = await DataSync.enable();
+      if (result === "ask") {
+        box.checked = false;
+        showCustomModal(
+          "Your other computer has synced data",
+          `<p class="dialog-message">Pick which boards, notes and tasks to keep. The other set is saved, and you can bring it back with Undo.</p>
+           <div class="et-sync-choice" role="radiogroup" aria-label="Data to keep">
+             <label><input type="radio" name="syncTake" value="theirs" checked /> Use the other computer's</label>
+             <label><input type="radio" name="syncTake" value="mine" /> Keep this computer's</label>
+           </div>`,
+          () => {
+            const take = document.querySelector('input[name="syncTake"]:checked')?.value !== "mine";
+            DataSync.enable({ take }).then(() => {
+              paintSyncStatus();
+              ToastSystem.action(take ? "Brought in your other computer's data" : "This computer's data is now synced", "Undo", () => DataSync.undo().then(paintSyncStatus), "success");
+            });
+            return true;
+          },
+          "Turn on sync",
+          false,
+        );
+      } else if (result === "full") ToastSystem.warning("Too much to sync", 0, "Your boards and notes are larger than browser sync allows.");
+      else if (result === "sent") ToastSystem.success("Sync is on");
+    } finally {
+      box.disabled = !DataSync.available();
+      paintSyncStatus();
+    }
+  }
+
   function bindDataEvents() {
     const settings = liveSettings();
+
+    $("stSyncData")?.addEventListener("change", (e) => {
+      if (e.target.checked) startSync(e.target);
+      else {
+        DataSync.disable();
+        paintSyncStatus();
+        ToastSystem.info("Sync is off on this computer");
+      }
+    });
 
     $("btnImportBrowser")?.addEventListener("click", async () => {
       if (!(HAS_EXT && EXT.permissions)) {
@@ -507,6 +569,18 @@
   function render(settings, data) {
     return `
         <div class="st-container">
+          <div class="st-accordion is-expanded" data-page="data" data-accordion-key="sync">
+            <button class="st-accordion-header" type="button">
+              <span class="st-group-title">Sync</span>
+              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="st-accordion-body">
+              <div class="st-card st-data-stack">
+                <div class="st-data-action"><div class="st-data-action-copy"><label class="st-label" for="stSyncData">Sync across computers</label><div class="st-hint" id="stSyncStatus">${escapeHtml(syncStatusText())}</div></div><input type="checkbox" id="stSyncData" ${settings.syncData ? "checked" : ""} ${DataSync.available() ? "" : "disabled"} /></div>
+              </div>
+            </div>
+          </div>
+
           <div class="st-accordion is-expanded" data-page="data" data-accordion-key="data management">
             <button class="st-accordion-header" type="button">
               <span class="st-group-title">Backup</span>
@@ -568,7 +642,7 @@
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
-              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Settings can sync</div><div class="st-hint">If browser sync is on, your settings (not your boards or notes) travel with your Chrome or Firefox account. Back up everything else from Data &amp; backup.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
+              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Sync uses your browser account</div><div class="st-hint">If browser sync is on, your settings travel with your Chrome or Firefox account. Boards, notes and tasks join them only if you turn on Sync in Data &amp; backup. Wallpapers never leave this computer.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
             </div>
           </div>
 

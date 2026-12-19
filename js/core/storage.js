@@ -161,7 +161,7 @@ const StorageManager = (() => {
   };
 
   const DEFAULT_SETTINGS = {
-    mode: "system",
+    mode: "dark",
     autoColor: false,
     accentColor: "#ffa1bd",
     boardColor: "#ffffff",
@@ -179,6 +179,7 @@ const StorageManager = (() => {
     topbarBackground: "",
     topbarItems: "menu",
     topbarPinned: [],
+    topbarLabels: { left: "icons", center: "words", right: "icons" },
     settingsPanel: {},
     homeRotation: {},
     widgetOpacity: {},
@@ -293,6 +294,7 @@ const StorageManager = (() => {
     dockScroll: {},
     solidAmbient: true,
     performanceMode: false,
+    syncData: false,
     wpShadowAuto: true,
     wpShadowOpacity: 60,
     wpShadowColor: "#000000",
@@ -579,6 +581,7 @@ const StorageManager = (() => {
 
     if (typeof c.cursorUrl === "string" && c.cursorUrl.length > 2000)
       c.cursorUrl = "";
+    delete c.syncData;
     return c;
   }
 
@@ -938,6 +941,16 @@ const StorageManager = (() => {
     );
   }
 
+  function adoptData(next) {
+    data = refill(data, migrate(next));
+    normalizeNoteTabs(data);
+    normalizeFeatureState(data);
+    normalizeSessions(data, null);
+    normalizeReadLater(data);
+    normalizeWorkspaces(data);
+    saveImmediate();
+  }
+
   function refill(target, source) {
     if (!target || typeof target !== "object") return source;
     Object.keys(target).forEach((k) => delete target[k]);
@@ -1220,7 +1233,7 @@ const StorageManager = (() => {
           ...(loadedSettings.widgets || {}),
         },
       });
-      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems", "topbarPinned"];
+      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems", "topbarPinned", "topbarLabels"];
       VALIDATED.forEach((k) => {
         if (!(k in loadedSettings)) return;
         const clean = sanitizeSettings({ [k]: loadedSettings[k] })[k];
@@ -1444,6 +1457,7 @@ const StorageManager = (() => {
       try {
         const payload = { writer: nextWriterStamp() };
         if (dataChanged) payload.data = data;
+        if (dataChanged && !externalPending) window.DataSync?.queue();
         if (settingsChanged) payload.settings = settings;
         storedData = nextData;
         storedSettings = nextSettings;
@@ -1961,6 +1975,7 @@ const StorageManager = (() => {
     );
     pick("topbarOpacity", num(raw.topbarOpacity, 0, 100));
     pick("topbarItems", ["menu", "bar"].includes(raw.topbarItems) ? raw.topbarItems : undefined);
+    pick("topbarLabels", raw.topbarLabels && typeof raw.topbarLabels === "object" ? { left: raw.topbarLabels.left === "words" ? "words" : "icons", center: raw.topbarLabels.center === "icons" ? "icons" : "words", right: raw.topbarLabels.right === "words" ? "words" : "icons" } : undefined);
     pick("topbarPinned", Array.isArray(raw.topbarPinned) ? ["library", "focusTimer", "workspace", "gmail", "palette", "settings"].filter((id) => raw.topbarPinned.includes(id)) : undefined);
     ["homeRotation", "widgetOpacity"].forEach((key) => {
       const clean = {};
@@ -1991,6 +2006,7 @@ const StorageManager = (() => {
         ? raw.performanceMode
         : undefined,
     );
+    pick("syncData", typeof raw.syncData === "boolean" ? raw.syncData : undefined);
     pick("wpShadowAuto", typeof raw.wpShadowAuto === "boolean" ? raw.wpShadowAuto : undefined);
     pick("wpShadowOpacity", num(raw.wpShadowOpacity, 0, 100));
     pick(
@@ -2228,6 +2244,7 @@ const StorageManager = (() => {
     setBootBg,
     getWriterId: () => WRITER_ID,
     isOwnWriter,
+    adoptData,
     markExternalChange,
     SURFACE_KEYS,
     DEFAULT_SETTINGS,
