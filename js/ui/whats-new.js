@@ -1,13 +1,5 @@
 "use strict";
 
-/* Two jobs, both about surviving an extension update:
-   1. A stale new tab page keeps running the previous build's code until it is
-      reloaded, which is why an update can look like "nothing changed". When the
-      extension context is torn down we reload the page ourselves, at a moment
-      that will not eat what the user is typing.
-   2. Once the fresh build boots, show a short note about what changed. Settings
-      and data live in extension/local storage and are untouched by an update -
-      only the seen-version marker moves. */
 (function () {
   const EXT =
     typeof chrome !== "undefined" && chrome.runtime
@@ -18,9 +10,101 @@
 
   const SEEN_KEY = "et_seen_version";
 
-  // Newest first. Keep it to the handful of lines a user actually cares about;
-  // versions with no entry here update silently.
   const CHANGELOG = {
+    "2.0.426": {
+      top: [
+        "Free sync: boards, notes and tasks follow you to your other computers",
+        "Save and close all your tabs in one click from the Library",
+        "Choose which top bar shortcuts stay on the bar",
+      ],
+      more: [
+        "A gentle nudge when a window has 25 or more tabs, once a day at most",
+        "Turn sync on in Settings, Data & backup. Wallpapers stay on each computer",
+      ],
+    },
+    "2.0.424": {
+      top: [
+        "A calmer top bar: library, focus timer, apps and settings now share one menu",
+        "Top bar backgrounds: None, Glass or Solid, in any colour",
+        "Cleaner menus, boards and settings, with less bold text",
+      ],
+      more: [
+        "Choose which shortcuts sit on the bar and which go in the menu, under Home widgets",
+        "Notepad tabs no longer jump when you point at them",
+        "Pinned links stay on one row after you arrange Home",
+        "Dialogs start on the safe choice before anything is deleted",
+        "Top bar text stays readable on any background colour",
+      ],
+    },
+    "2.0.384": {
+      top: [
+        "Search finds links even with typos, and learns your favourites",
+        "Accent colours picked straight from your wallpaper",
+        "Pin up to 2 boards to the top bar",
+      ],
+      more: [
+        "Suggested links when you open search, based on your habits",
+        "Saving a page picks the right board for you and warns about duplicates",
+        "Arrow keys move between pinned links and board tiles",
+        "Undo a deleted note, and press Ctrl+Z to undo from any toast",
+        "A Tidy button in arrange mode fixes overlapping widgets",
+        "Smoother, faster notes editing",
+        "Fresh, easier-to-read fonts",
+        "Calmer pinned links with a Chrome-style hover",
+        "Notes export cleanly to text, Markdown and web pages",
+        "Drag an image or video onto the wallpaper card",
+        "Vivid colours option for wallpapers",
+        "Notes is now Notepad, with Notes, Tasks and Snippets for text you reuse",
+        "Quicker switching between Home, Boards and Notepad",
+        "Fewer tooltips getting in the way",
+      ],
+    },
+    "2.0.355": {
+      top: [
+        "Widgets stay exactly where you put them",
+        "Upload any image or video, optimised for you",
+        "Wallpaper zoom and position move freely",
+      ],
+      more: [
+        "Checklists in your notes stay in those notes",
+        "A new Engraved text style",
+        "Reset buttons next to the wallpaper sliders",
+        "Clearer delete buttons and a simpler Presets page",
+      ],
+    },
+    "2.0.354": {
+      top: [
+        "Backups restore your layout and wallpaper",
+        "Sharper wallpapers that use less memory",
+        "Website icons recover after being offline",
+      ],
+      more: [
+        "Saved looks keep their wallpaper",
+        "Tasks on Home grow downwards",
+        "Links in Notes open with one click",
+        "Calmer weather; right-click it to change city",
+        "Clearer pin icons and a simpler search engine list",
+        "Firefox asks before loading icons or weather",
+      ],
+    },
+    "2.0.345": [
+      "A calmer look: Settings, menus and dialogs use a soft charcoal in dark mode and a warm cream in light mode, with lighter text and fewer boxes.",
+      "Settings is easier to read: clear sections, a short description under each option, and it remembers the page and sections you left open.",
+      "Arrange widgets works like a design app: drag a corner and the opposite corner stays put, hold Alt to resize from the centre, Shift to keep a straight line. Edit mode stays on until you press Done.",
+      "One typeface: Home widgets can match your app font, Helvetica by default.",
+      "The clock can match your accent and follows each wallpaper, always readable. Date, greeting and weather match the clock unless you change them.",
+      "A tidier Library and a clearer Settings sidebar, with Wallpaper tucked under Appearance.",
+      "New Home styles: Tasks without a box, stacked weather with your city underneath, and a lighter AM/PM.",
+      "Colour presets keep your Light or Dark mode, keep both of their two-tone colours, and text always stays readable on your wallpaper.",
+      "Tasks you add on Home go to your Tasks list in Notes.",
+      "Smoother wallpaper blur on Boards and Notes, and soft fades at the edge of anything that scrolls.",
+      "Fixed: board Move left and right, pinned link titles and layouts, and Clear formatting in Notes.",
+    ],
+    "2.0.256": [
+      "Your Home looks just as you left it.",
+      "Customize is now one button at the top right: colours, layouts and widgets in one place.",
+      "Want more control? Choose Move and resize widgets inside Customize.",
+    ],
     "2.0.158": [
       "Fixed: dragging a board sideways onto a tall board no longer drops it underneath. It goes above, unless you let go near the bottom edge.",
     ],
@@ -209,8 +293,6 @@
     }
   }
 
-  /* ---- 1. reload a page whose extension context died under it ---- */
-
   function contextAlive() {
     try {
       return !!EXT?.runtime?.id;
@@ -256,25 +338,11 @@
       if (!contextAlive()) reloadWhenSafe();
     };
 
-    /* Every thirty seconds, not every five.
-
-       This is a poll for something that changes when the extension updates -
-       roughly weekly at best - and it runs for the life of every open new tab.
-       At five seconds that is twelve wake-ups a minute, per tab, forever, to
-       read one property; on a pinned new tab it is pure battery.
-
-       The frequency barely matters for how quickly a user notices, because
-       `visibleInterval` also runs the check on every re-show, and the moment
-       that actually counts is when someone returns to the tab. `focus` is
-       added for the same reason: a window brought forward is about to be used.
-       The interval is only the backstop for a tab left open and looked at. */
     visibleInterval(check, 30000);
     window.addEventListener("focus", check, { passive: true });
   }
 
-  /* ---- 2. the what's-new note ---- */
-
-  function showNotes(version, lines) {
+  function showNotes(version, lines, more = []) {
     const overlay = document.createElement("div");
     overlay.className = "dialog-overlay";
     overlay.setAttribute("role", "dialog");
@@ -286,7 +354,7 @@
 
     const title = document.createElement("h3");
     title.className = "dialog-modal-title";
-    title.textContent = "What's new in " + version;
+    title.textContent = "What's new";
     card.appendChild(title);
 
     const list = document.createElement("ul");
@@ -297,6 +365,22 @@
       list.appendChild(li);
     }
     card.appendChild(list);
+
+    if (more.length) {
+      const details = document.createElement("details");
+      details.className = "whats-new-more";
+      const summary = document.createElement("summary");
+      summary.textContent = `${more.length} more improvement${more.length === 1 ? "" : "s"}`;
+      const extra = document.createElement("ul");
+      extra.className = "whats-new-list is-quiet";
+      for (const line of more) {
+        const li = document.createElement("li");
+        li.textContent = line;
+        extra.appendChild(li);
+      }
+      details.append(summary, extra);
+      card.appendChild(details);
+    }
 
     const actions = document.createElement("div");
     actions.className = "dialog-modal-actions";
@@ -336,12 +420,31 @@
       localStorage.setItem(SEEN_KEY, version);
     } catch {}
 
-    // No marker means a fresh install, or the first build that shipped this
-    // check. Either way there is nothing useful to announce yet.
     if (!seen || seen === version) return;
-    const lines = CHANGELOG[version];
-    if (!lines || !lines.length) return;
-    showNotes(version, lines);
+    const parts = (v) => String(v).split(".").map((n) => Number(n) || 0);
+    const cmp = (a, b) => {
+      const x = parts(a);
+      const y = parts(b);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (x[i] || 0) - (y[i] || 0);
+        if (d) return d;
+      }
+      return 0;
+    };
+    const versions = Object.keys(CHANGELOG)
+      .filter((v) => cmp(v, seen) > 0 && cmp(v, version) <= 0)
+      .sort(cmp)
+      .reverse();
+    if (!versions.length) return;
+    const split = (entry) => (Array.isArray(entry) ? { top: entry.slice(0, 3), more: entry.slice(3) } : { top: entry.top || [], more: entry.more || [] });
+    const newest = split(CHANGELOG[versions[0]]);
+    const more = [...newest.more];
+    versions.slice(1).forEach((v) => {
+      const e = split(CHANGELOG[v]);
+      more.push(...e.top, ...e.more);
+    });
+    if (!newest.top.length) return;
+    showNotes(version, newest.top.slice(0, 3), [...new Set(more)]);
   }
 
   watchForUpdate();

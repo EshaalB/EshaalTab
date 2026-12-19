@@ -5,9 +5,6 @@ const todayKey = () => new Date().toLocaleDateString("sv");
 const ToastSystem = (() => {
   const MAX_TOASTS = 3;
 
-  /* One glyph per outcome, drawn rather than typed: a tick, an "i" and a cross
-     read at 16px where the equivalent characters in the UI font do not, and
-     they stay the same shape whatever typeface the user has chosen. */
   const GLYPHS = {
     success: '<polyline points="20 6 9 17 4 12"/>',
     error: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
@@ -21,7 +18,7 @@ const ToastSystem = (() => {
   function markup(type, title, detail, actionLabel) {
     return `
       <span class="toast-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round">${glyphFor(type)}</svg>
       </span>
       <span class="toast-body">
@@ -31,7 +28,6 @@ const ToastSystem = (() => {
           actionLabel
             ? `<span class="toast-actions">
                  <button class="toast-action-btn" type="button">${escapeHtml(actionLabel)}</button>
-                 <button class="toast-dismiss-btn" type="button">Dismiss</button>
                </span>`
             : ""
         }
@@ -42,12 +38,6 @@ const ToastSystem = (() => {
       </button>`;
   }
 
-  /**
-   * @param {string} message Headline. Says what happened, in a few words.
-   * @param {string} type    success | error | warning | info | loading.
-   * @param {number} duration 0 keeps it up until it is dismissed.
-   * @param {string} [detail] Optional second line: why, or what to do next.
-   */
   function show(message, type = "info", duration = 3000, detail = "") {
     const container = $("toastContainer");
     if (!container) return;
@@ -56,9 +46,7 @@ const ToastSystem = (() => {
       (t) => t.dataset.msg === message && !t.classList.contains("is-exiting"),
     );
     if (existing) {
-      if (existing.__timer) clearTimeout(existing.__timer);
-      if (duration > 0)
-        existing.__timer = setTimeout(() => dismiss(existing), duration);
+      wire(existing, duration, 1500);
       return createController(existing);
     }
 
@@ -75,24 +63,59 @@ const ToastSystem = (() => {
     return createController(toast);
   }
 
-  /** Shared hover-pause, close-button and auto-dismiss wiring. */
   function wire(toast, duration, resumeDelay) {
     toast
       .querySelector(".toast-close")
       ?.addEventListener("click", () => dismiss(toast));
-
+    if (toast.__timer) clearTimeout(toast.__timer);
+    toast.querySelector(".toast-progress")?.remove();
+    toast.classList.remove("has-progress", "is-paused");
+    toast.__life = null;
     if (duration <= 0) return;
+
+    const bar = document.createElement("span");
+    bar.className = "toast-progress";
+    bar.setAttribute("aria-hidden", "true");
+    toast.style.setProperty("--toast-life", `${duration}ms`);
+    toast.classList.add("has-progress");
+    toast.appendChild(bar);
+    toast.__life = { remaining: duration, startedAt: Date.now() };
     toast.__timer = setTimeout(() => dismiss(toast), duration);
-    toast.addEventListener("mouseenter", () => {
-      if (toast.__timer) clearTimeout(toast.__timer);
-    });
-    toast.addEventListener("mouseleave", () => {
-      toast.__timer = setTimeout(() => dismiss(toast), resumeDelay);
+
+    if (toast.__hoverWired) return;
+    toast.__hoverWired = true;
+    const pause = () => {
+      const life = toast.__life;
+      if (!life || toast.classList.contains("is-paused")) return;
+      clearTimeout(toast.__timer);
+      life.remaining = Math.max(0, life.remaining - (Date.now() - life.startedAt));
+      toast.classList.add("is-paused");
+    };
+    const resume = () => {
+      const life = toast.__life;
+      if (toast.matches(":hover, :focus-within")) return;
+      if (!life) return;
+      toast.classList.remove("is-paused");
+      life.startedAt = Date.now();
+      toast.__timer = setTimeout(
+        () => dismiss(toast),
+        Math.max(life.remaining, Math.min(resumeDelay, 400)),
+      );
+    };
+    toast.addEventListener("mouseenter", pause);
+    toast.addEventListener("focusin", pause);
+    toast.addEventListener("mouseleave", resume);
+    toast.addEventListener("focusout", () => setTimeout(resume, 0));
+    toast.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      dismiss(toast);
     });
   }
 
   function createController(toast) {
     return {
+      el: toast,
       dismiss: () => dismiss(toast),
       update: (newMsg, newType = "success", newDuration = 3000, detail = "") => {
         if (!toast || !toast.parentNode) return;
@@ -104,11 +127,6 @@ const ToastSystem = (() => {
     };
   }
 
-  /**
-   * A toast the user can act on - undoing a delete, retrying a failed save.
-   * The action sits under the message rather than beside it, so a long label
-   * and a long message stop competing for the same line.
-   */
   function action(
     message,
     actionLabel,
@@ -132,6 +150,7 @@ const ToastSystem = (() => {
       onAction();
       dismiss(toast);
     });
+    if (actionLabel === "Undo") toast.dataset.undo = "";
     toast
       .querySelector(".toast-dismiss-btn")
       ?.addEventListener("click", () => dismiss(toast));
@@ -140,6 +159,22 @@ const ToastSystem = (() => {
 
     return createController(toast);
   }
+
+  function undoLatest() {
+    const toasts = [...($("toastContainer")?.querySelectorAll(".toast-msg[data-undo]:not(.is-exiting)") || [])];
+    const btn = toasts.at(-1)?.querySelector(".toast-action-btn");
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+    if (document.body.classList.contains("grid-arranging")) return;
+    const t = e.target;
+    if (t instanceof Element && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+    if (undoLatest()) e.preventDefault();
+  });
 
   function dismiss(toast) {
     if (!toast || toast.classList.contains("is-exiting")) return;
@@ -163,9 +198,10 @@ const ToastSystem = (() => {
     show,
     action,
     dismiss,
+    undoLatest,
     default: (msg, dur, detail) => show(msg, "info", dur, detail),
     success: (msg, dur, detail) => show(msg, "success", dur, detail),
-    error: (msg, dur, detail) => show(msg, "error", dur, detail),
+    error: (msg, dur, detail) => show(msg, "error", Math.max(dur || 0, 7000), detail),
     warning: (msg, dur, detail) => show(msg, "warning", dur, detail),
     warn: (msg, dur, detail) => show(msg, "warning", dur, detail),
     info: (msg, dur, detail) => show(msg, "info", dur, detail),
@@ -199,7 +235,7 @@ const PomodoroMode = (() => {
       : "smooth";
   let wheelHours = 0;
   let wheelMinutes = 25;
-  // Where focus was before the overlay opened, so closing it puts the user back.
+
   let lastFocus = null;
 
   function closeWheelPicker(restoreFocus = false) {
@@ -341,15 +377,6 @@ const PomodoroMode = (() => {
     flipClock?.addEventListener("click", toggle);
     resetBtn?.addEventListener("click", reset);
 
-    // A chip clicked with the pointer keeps DOM focus afterwards, and the
-    // overlay's key handler deliberately ignores keys aimed at a button - so
-    // space did nothing after picking a duration until you clicked the page to
-    // move focus off the chip. Releasing focus on pointer activation puts the
-    // shortcut back immediately.
-    //
-    // `detail > 0` is the pointer/click case. Keyboard activation reports 0,
-    // and there focus must stay put: a keyboard user needs the chip to remain
-    // focused, and space re-pressing a focused button is the correct behaviour.
     const releaseAfterPointer = (btn, e) => {
       if (e.detail > 0) btn.blur();
     };
@@ -389,7 +416,6 @@ const PomodoroMode = (() => {
         closeWheelPicker();
     });
 
-    // A drag-select that ends outside the panel must not dismiss it.
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay && gestureStartedIn(overlay.firstElementChild))
         e.stopPropagation();
@@ -404,9 +430,7 @@ const PomodoroMode = (() => {
         closeWheelPicker(true);
         return;
       }
-      // Typing keeps its keys. A button keeps Space only when it was reached by
-      // keyboard - then Space is how you press it. A button that was merely
-      // clicked (a preset, the display switch) should not swallow the start key.
+
       if (e.target?.matches?.("input, select, textarea, [contenteditable]")) return;
       if (
         e.key === " " &&
@@ -474,23 +498,10 @@ const PomodoroMode = (() => {
     if (overlay) {
       overlay.classList.toggle("is-running", running);
     }
-    // Stopping always brings the room back up; there is nothing to be calm
-    // about once the countdown is not moving.
+
     if (!running) wake();
     else armZen();
   }
-
-  // ------------------------------------------------------------- zen mode
-  //
-  // A focus timer that keeps a reset button, four preset chips and a close
-  // cross in your eyeline is not a focus timer, it is a dashboard. So once the
-  // countdown is running and the pointer has been still for a moment, every
-  // control fades out and only the clock is left, breathing. Any movement or
-  // keypress brings the controls straight back - nothing is unreachable, it is
-  // just out of the way.
-  //
-  // The idle timer runs only while the overlay is open and counting, and it is
-  // a single timeout rather than a poll, so an idle Zen screen costs nothing.
 
   const ZEN_IDLE_MS = 3000;
   let zenTimer = null;
@@ -515,12 +526,7 @@ const PomodoroMode = (() => {
   function wireZen() {
     if (zenWired || !overlay) return;
     zenWired = true;
-    // `pointermove` fires at the pointer's sampling rate - well over a hundred
-    // times a second on a fast mouse - and re-arming a timeout on every one of
-    // those is a hundred timer churns a second to answer a question that only
-    // changes every few seconds. So the idle countdown is re-armed at most
-    // ten times a second; waking is still immediate, because that is the part
-    // a person can feel.
+
     let lastRouse = 0;
     const rouse = () => {
       if (overlay.classList.contains("is-zen")) {
@@ -539,10 +545,7 @@ const PomodoroMode = (() => {
 
   function enter() {
     if (!overlay) return;
-    /* Focus moves into the timer. It used to stay on the toolbar button that
-       opened it - and the Space handler below deliberately leaves Space alone
-       when a button has focus, so the one key the screen tells you to press
-       did nothing until you clicked somewhere on the page first. */
+
     if (!overlay.contains(document.activeElement))
       lastFocus = document.activeElement;
     overlay.classList.add("open");
@@ -553,7 +556,6 @@ const PomodoroMode = (() => {
     updateRunningUI();
   }
   function exit() {
-    // Back to whatever opened the timer, once this call has finished closing it.
     queueMicrotask(() => {
       if (lastFocus && lastFocus.isConnected)
         lastFocus.focus({ preventScroll: true });
@@ -574,25 +576,13 @@ const PomodoroMode = (() => {
     updateRunningUI();
     if (statusText) statusText.textContent = "Focusing";
     disarmTicker();
-    // Anchored to the wall clock rather than counted in interval ticks. A
-    // background tab has its timers throttled to once a minute or worse, so a
-    // `timeLeft--` per tick makes a 25 minute session take far longer than 25
-    // minutes - the countdown visibly crawls the moment the tab loses focus.
+
     deadline = Date.now() + timeLeft * 1000;
     armTicker();
     updateDisplay();
     persistState();
   }
 
-  /**
-   * Runs the countdown at display rate only while the tab is on screen.
-   *
-   * The remaining time is derived from `deadline`, so ticking in a hidden tab
-   * repaints a display nobody can see four times a second. What a hidden tab
-   * still owes the user is the *completion* - so instead of a fast interval it
-   * holds a single timeout aimed at the deadline. Both paths land on `tick()`,
-   * which is idempotent, so the two can never disagree about the time left.
-   */
   function armTicker() {
     disarmTicker();
     if (!running || deadline == null) return;
@@ -600,8 +590,6 @@ const PomodoroMode = (() => {
     if (document.visibilityState === "visible") {
       intervalId = setInterval(tick, 250);
     } else {
-      // A hidden tab's timeouts are throttled but still fire, and a late
-      // completion is corrected the moment the tab is looked at again.
       endTimeoutId = setTimeout(tick, Math.max(0, deadline - Date.now()) + 50);
     }
   }
@@ -613,8 +601,6 @@ const PomodoroMode = (() => {
     endTimeoutId = null;
   }
 
-  // Catch the countdown up the instant the tab is on screen again rather than
-  // waiting for the next throttled wake-up, and swap between the two tickers.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") tick();
     armTicker();
@@ -662,14 +648,60 @@ const PomodoroMode = (() => {
     updateSessions();
     WidgetsRenderer.initFocusStats();
     playChime();
-    if (statusText) statusText.textContent = "Session complete";
+    const minutes = Math.round(workDuration / 60);
+    if (statusText) statusText.textContent = minutes ? `${minutes} minute${minutes === 1 ? "" : "s"} of focus, done` : "Session complete";
+    if (!calmMotion())
+      overlay?.querySelectorAll(".et-flip-card").forEach((card, i) =>
+        card.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.05)", offset: 0.4 }, { transform: "scale(1)" }], { duration: 420, delay: i * 90, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }),
+      );
     timeLeft = workDuration;
     updateDisplay();
     updateRunningUI();
     persistState();
-    // No toast: the timer already says "Session complete" and plays the chime,
-    // and a second notice for the same moment was only noise.
   }
+  const calmMotion = () =>
+    document.body.classList.contains("performance-mode") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function flipTo(top, bottom, value) {
+    if (!top || !bottom) return;
+    const old = top.textContent;
+    if (old === value) return;
+    const card = top.closest(".et-flip-card");
+    if (!card || calmMotion() || !overlay?.classList.contains("open") || !card.animate) {
+      top.textContent = value;
+      bottom.textContent = value;
+      return;
+    }
+    card.querySelectorAll(".et-flip-flap").forEach((f) => f.remove());
+    const make = (half, text) => {
+      const flap = document.createElement("div");
+      flap.className = `et-flip-flap et-flip-${half}`;
+      const span = document.createElement("span");
+      span.textContent = text;
+      flap.append(span);
+      card.append(flap);
+      return flap;
+    };
+    const fall = make("top", old);
+    const rise = make("bottom", value);
+    top.textContent = value;
+    fall.animate(
+      [{ transform: "perspective(900px) rotateX(0deg)" }, { transform: "perspective(900px) rotateX(-90deg)" }],
+      { duration: 260, easing: "cubic-bezier(0.55, 0, 1, 0.45)", fill: "forwards" },
+    );
+    rise.animate(
+      [{ transform: "perspective(900px) rotateX(90deg)" }, { transform: "perspective(900px) rotateX(0deg)" }],
+      { duration: 260, delay: 240, easing: "cubic-bezier(0, 0.55, 0.45, 1)", fill: "both" },
+    ).finished.then(() => {
+      bottom.textContent = value;
+      fall.remove();
+      rise.remove();
+    }, () => {
+      bottom.textContent = value;
+    });
+  }
+
   function updateDisplay() {
     const firstValue =
       displayMode === "hm"
@@ -679,24 +711,42 @@ const PomodoroMode = (() => {
       displayMode === "hm" ? Math.floor((timeLeft % 3600) / 60) : timeLeft % 60;
     const first = String(firstValue).padStart(2, "0");
     const second = String(secondValue).padStart(2, "0");
-    if (minTop) minTop.textContent = first;
-    if (minBottom) minBottom.textContent = first;
-    if (secTop) secTop.textContent = second;
-    if (secBottom) secBottom.textContent = second;
+    flipTo(minTop, minBottom, first);
+    flipTo(secTop, secBottom, second);
     overlay?.classList.toggle(
       "has-wide-timer-value",
       first.length > 2 || second.length > 2,
     );
   }
+  const focusKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
   function updateSessions() {
     if (!sessionsCount) return;
     const today = todayKey();
     const data = StorageManager.getData();
     const count = (data.focus && data.focus[today]) || 0;
-    // Shown from the second session on. A count of one - or none - says
-    // nothing the timer in front of you does not.
-    sessionsCount.hidden = count < 2;
-    sessionsCount.textContent = count >= 2 ? `${count} sessions today` : "";
+
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - 6 + i);
+      return { d, n: (data.focus && data.focus[focusKey(d)]) || 0 };
+    });
+    const total = days.reduce((sum, x) => sum + x.n, 0);
+    const week = $("pomoWeek");
+    sessionsCount.hidden = !total;
+    sessionsCount.textContent = total ? `${count} today, ${total} in 7 days` : "";
+    if (!week) return;
+    week.hidden = !total;
+    if (!total) return;
+    const top = Math.max(...days.map((x) => x.n));
+    const name = (d, weekday) => new Intl.DateTimeFormat(undefined, { weekday }).format(d);
+    week.setAttribute("aria-label", `Focus sessions: ${days.map((x) => `${name(x.d, "long")} ${x.n}`).join(", ")}`);
+    setSafeHTML(
+      week,
+      days
+        .map((x, i) => `<span class="et-pomo-day${i === 6 ? " is-today" : ""}" title="${escapeHtml(name(x.d, "long"))}: ${x.n}"><i style="height:${x.n ? Math.round(6 + (x.n / top) * 18) : 2}px"></i>${escapeHtml(name(x.d, "narrow"))}</span>`)
+        .join(""),
+    );
   }
   function playChime() {
     try {
@@ -714,4 +764,108 @@ const PomodoroMode = (() => {
     } catch {}
   }
   return { init, enter, exit };
+})();
+
+const BackupReminder = (() => {
+  const FREQS = ["off", "daily", "weekly", "monthly"];
+  let toast = null;
+
+  function schedule(s) {
+    const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
+    return {
+      freq: FREQS.includes(s.backupFreq) ? s.backupFreq : "weekly",
+      day: int(s.backupDay, 0, 6, 1),
+      date: int(s.backupDate, 1, 31, 1),
+    };
+  }
+
+  function lastDue(r, now) {
+    const midnight = (d) => {
+      const t = new Date(d);
+      t.setHours(0, 0, 0, 0);
+      return t;
+    };
+    const n = new Date(now);
+    let t;
+    if (r.freq === "daily") {
+      t = midnight(n);
+    } else if (r.freq === "weekly") {
+      t = midnight(n);
+      t.setDate(t.getDate() - ((t.getDay() - r.day + 7) % 7));
+    } else if (r.freq === "monthly") {
+      const inMonth = (y, mo) =>
+        new Date(y, mo, Math.min(r.date, new Date(y, mo + 1, 0).getDate()));
+      t = inMonth(n.getFullYear(), n.getMonth());
+      if (t > n) t = inMonth(n.getFullYear(), n.getMonth() - 1);
+    } else return 0;
+    return t.getTime();
+  }
+
+  function isDue(s, now = Date.now()) {
+    const r = schedule(s);
+    if (r.freq === "off") return false;
+    const seen = (v) => (Number.isFinite(v) && v <= now ? v : 0);
+    const since = seen(s.backupSince) || now;
+    const due = lastDue(r, now);
+    return due > Math.max(since, seen(s.lastBackupAt), seen(s.backupDismissedAt));
+  }
+
+  function hide() {
+    toast?.dismiss();
+    toast = null;
+  }
+
+  function check() {
+    const s = StorageManager.getSettings();
+    if (!Number.isFinite(s.backupSince)) {
+      s.backupSince = Date.now();
+      StorageManager.saveSettings();
+    }
+    if (!isDue(s)) return hide();
+    if (toast?.el.isConnected && !toast.el.classList.contains("is-exiting")) return;
+    toast = ToastSystem.action(
+      "Time to back up your data",
+      "Export backup",
+      async () => {
+        try {
+          await StorageManager.exportJSON();
+          ToastSystem.success("Backup exported");
+        } catch (err) {
+          ToastSystem.error(err?.message || "Could not export the backup");
+          toast = null;
+          setTimeout(check, 0);
+        }
+      },
+      "info",
+      0,
+      "Boards, notes, settings and wallpapers in one file.",
+    );
+    const el = toast.el;
+    el.querySelectorAll(".toast-dismiss-btn, .toast-close").forEach((b) =>
+      b.addEventListener("click", () => {
+        StorageManager.getSettings().backupDismissedAt = Date.now();
+        StorageManager.saveSettings();
+      }),
+    );
+  }
+
+  function reschedule() {
+    const s = StorageManager.getSettings();
+    s.backupSince = Date.now();
+    delete s.backupDismissedAt;
+    StorageManager.saveSettings();
+    check();
+  }
+
+  function init() {
+    check();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") check();
+    });
+    setInterval(() => {
+      if (document.visibilityState === "visible") check();
+    }, 60e3);
+  }
+
+  return { init, check, reschedule, isDue, schedule, FREQS };
 })();

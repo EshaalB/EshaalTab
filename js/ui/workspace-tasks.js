@@ -143,12 +143,12 @@ const WorkspaceWidget = (() => {
     const ext = extFaviconUrl(url);
 
     const chain = [localAppIcon(name)];
-    if (ext) chain.push(ext);
     if (remoteFaviconsAllowed()) {
       if (APP_ICONS[name]) chain.push(APP_ICONS[name]);
       const remote = faviconSrcSet(url);
       chain.push(remote.src, ...remote.fallbacks);
     }
+    if (ext) chain.push(ext);
     const uniq = [...new Set(chain.filter(Boolean))];
     return `src="${uniq[0] || ""}" data-fav data-fav-url="${String(url).replace(/"/g, "&quot;")}" data-fav-fallbacks="${uniq.slice(1).join("|")}"`;
   }
@@ -186,9 +186,9 @@ const WorkspaceWidget = (() => {
   function renderAppItem([name, url], isFav) {
     return `
       <div class="workspace-item" title="${escapeHtml(name)}">
-        <button class="workspace-star-btn ${isFav ? "is-active" : ""}" data-app="${escapeHtml(name)}" data-tooltip="${isFav ? "Unpin" : "Pin to top"}" aria-label="${isFav ? "Unpin " + escapeHtml(name) : "Pin " + escapeHtml(name) + " to the top"}" aria-pressed="${isFav}">★</button>
+        <button class="workspace-star-btn ${isFav ? "is-active" : ""}" data-app="${escapeHtml(name)}" data-tooltip="${isFav ? "Unpin" : "Pin to top"}" aria-label="${isFav ? "Unpin " + escapeHtml(name) : "Pin " + escapeHtml(name) + " to the top"}" aria-pressed="${isFav}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z"/></svg></button>
         <a href="${escapeHtml(safeHref(url))}" class="workspace-link">
-          <span class="workspace-icon" data-letter="${escapeHtml(name.charAt(0))}">
+          <span class="workspace-icon" data-app="${escapeHtml(name)}" data-letter="${escapeHtml(name.charAt(0))}">
             <img ${getAppIconAttr(name, url)} alt="" decoding="async" width="40" height="40" />
           </span>
           <span class="workspace-label">${escapeHtml(name)}</span>
@@ -215,9 +215,6 @@ const WorkspaceWidget = (() => {
       return;
     }
 
-    // One grid, pinned apps first. There used to be an All / Starred switch
-    // and a separate Starred section, so pinning an app moved it into a
-    // category rather than simply to the front.
     const ordered = [
       ...filteredApps.filter(([name]) => favs.has(name)),
       ...filteredApps.filter(([name]) => !favs.has(name)),
@@ -289,7 +286,7 @@ const WorkspaceWidget = (() => {
     PopoverRegistry.closeAll("workspace");
     build();
     renderGrid();
-    PopoverRegistry.position(pop, btn, { align: "right" });
+    PopoverRegistry.position(pop, PopoverRegistry.anchor("workspaceBtn"), { align: "right" });
     pop.classList.add("open");
     btn.classList.add("is-active");
     setTimeout(() => $("workspaceSearchInput")?.focus(), 50);

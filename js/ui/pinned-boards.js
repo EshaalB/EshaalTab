@@ -1,46 +1,38 @@
 "use strict";
 
-/**
- * Pinned boards on Home.
- *
- * Any board can be pinned from its menu. Pinned boards open from a board button
- * at the end of the pinned links: a panel with a tab per board and that board's
- * links in a grid, so a whole set of links - every AI tool, every social site -
- * is two clicks away without taking room from the clock and the search bar.
- * Pinned links stay the one-click row; this is for the sets.
- */
 const PinnedBoards = (() => {
-  const MAX_PINNED = 6;
+  const MAX_PINNED = 2;
+  const WARM_GRACE = 600;
   let activeId = null;
   let bound = false;
+  let anchor = null;
+  let closedAt = 0;
 
-  const btnEl = () => $("pinnedBoardsBtn");
   const panelEl = () => $("pinnedBoardsPanel");
   const pinned = () => BoardManager.getAll().filter((b) => b.pinnedToHome);
   const enabled = () =>
-    StorageManager.getSettings().widgets?.pinnedBoards !== false;
+    StorageManager.getSettings().widgets?.pinnedBoards === true;
 
   const isPinned = (id) => !!BoardManager.find(id)?.pinnedToHome;
 
-  // What the panel shows: the pinned boards, or - until any are pinned -
-  // every board. Opening it goes straight to a board's heading and its links;
-  // an earlier version first showed a list of boards to pin, so seeing any
-  // links at all took a second click.
-  const shown = () => {
-    const list = pinned();
-    return list.length ? list : BoardManager.getAll().slice(0, MAX_PINNED);
-  };
+  const shown = () => pinned().slice(0, MAX_PINNED);
 
-  /** @returns {boolean|null} The new state, or null when nothing changed. */
   function togglePin(id) {
     const board = BoardManager.find(id);
     if (!board) return null;
     if (!board.pinnedToHome && pinned().length >= MAX_PINNED) {
-      ToastSystem.info(`Up to ${MAX_PINNED} boards can be pinned to Home.`);
+      ToastSystem.info(`You can pin up to ${MAX_PINNED} boards. Unpin one first.`);
       return null;
     }
     if (board.pinnedToHome) delete board.pinnedToHome;
-    else board.pinnedToHome = true;
+    else {
+      board.pinnedToHome = true;
+      const s = StorageManager.getSettings();
+      if (s.widgets.pinnedBoards !== true) {
+        s.widgets.pinnedBoards = true;
+        StorageManager.saveSettings();
+      }
+    }
     StorageManager.save();
     render();
     return !!board.pinnedToHome;
@@ -48,34 +40,87 @@ const PinnedBoards = (() => {
 
   const isOpen = () => !!panelEl()?.classList.contains("open");
 
-  /**
-   * Closes the panel when the feature is off, and repaints it if it is open.
-   *
-   * The button follows the setting alone. It used to stay hidden until a board
-   * had been pinned, so switching the feature on showed nothing at all - and
-   * the only way to pin was a menu on another page nobody had reason to open.
-   * With nothing pinned yet, the panel offers the boards to pin instead.
-   */
   function render() {
     if (!enabled()) {
       close();
+      renderChips();
       return;
     }
     const list = shown();
     if (!list.some((b) => b.id === activeId)) activeId = list[0]?.id || null;
+    renderChips();
     if (isOpen()) paint();
   }
 
-  /** With no boards at all there is nothing to show but the way to make one. */
+  const LAST_KEY = "et-pb-last";
+  const lastId = () => {
+    try {
+      return localStorage.getItem(LAST_KEY);
+    } catch {
+      return null;
+    }
+  };
+  const remember = (id) => {
+    try {
+      localStorage.setItem(LAST_KEY, id);
+    } catch {}
+  };
+
+  function renderChips() {
+    const bar = $("boardChips");
+    if (!bar) return;
+    const list = enabled() ? shown() : [];
+    if (!list.length) {
+      bar.replaceChildren();
+      bar.hidden = true;
+      return;
+    }
+    const board = list.find((b) => b.id === lastId()) || list[0];
+    const current = bar.querySelector(".et-board-chip");
+    if (current && !bar.hidden && current.dataset.board === board.id && current.querySelector(".et-board-chip-name")?.textContent === board.name) {
+      syncChips();
+      return;
+    }
+    const label = list.length > 1 ? `Pinned boards: ${board.name} and ${list.length - 1} more` : `Pinned board: ${board.name}`;
+    setSafeHTML(
+      bar,
+      `<button type="button" class="et-topbar-link et-board-chip" data-popover-trigger="pinned-boards" data-board="${escapeHtml(board.id)}" aria-haspopup="dialog" aria-controls="pinnedBoardsPanel" aria-expanded="false" aria-label="${escapeHtml(label)}" title="${escapeHtml(board.name)}"><span class="et-board-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></svg></span><span class="et-board-chip-name">${escapeHtml(board.name)}</span><svg class="et-board-chip-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`,
+    );
+    bar.hidden = false;
+    syncChips();
+  }
+
+  function syncChips() {
+    const open = isOpen();
+    document.querySelectorAll(".et-board-chip").forEach((c) => {
+      const on = open && c === anchor;
+      c.classList.toggle("is-open", on);
+      c.setAttribute("aria-expanded", String(on));
+    });
+  }
+
+  function openFrom(chip, focusInside = false) {
+    activeId = isOpen() ? activeId : lastId() && shown().some((b) => b.id === lastId()) ? lastId() : chip.dataset.board;
+    anchor = chip;
+    open(focusInside);
+  }
+
   function paintEmpty(panel) {
+    const boards = BoardManager.getAll();
+    const rows = boards.length
+      ? boards
+          .map(
+            (b) =>
+              `<button type="button" class="et-pb-pick-row" data-act="pin" data-board="${escapeHtml(b.id)}"><span class="et-pb-pick-name">${escapeHtml(b.name)}</span><span class="et-pb-pick-meta">Pin</span></button>`,
+          )
+          .join("")
+      : `<button type="button" class="et-pb-pick-row" data-act="go-boards"><span class="et-pb-pick-name">Go to Boards</span></button>`;
     setSafeHTML(
       panel,
       `
-      <div class="et-pb-head"><div class="et-pb-title">Pinned boards</div></div>
-      <div class="et-pb-intro">Make a board, and its links will open from here.</div>
-      <div class="et-pb-pick">
-        <button type="button" class="et-pb-pick-row" data-act="go-boards"><span class="et-pb-pick-name">Go to Boards</span></button>
-      </div>`,
+      <div class="et-pb-head"><div class="et-pb-title">Pin a board</div></div>
+      <div class="et-pb-intro">${boards.length ? "Pinned boards open right here on Home." : "Make a board first, then pin it here."}</div>
+      <div class="et-pb-pick">${rows}</div>`,
     );
   }
 
@@ -102,51 +147,56 @@ const PinnedBoards = (() => {
       ? links
           .map(
             (bm) => `
-        <a class="et-pb-link" href="${escapeHtml(safeHref(bm.url))}" title="${escapeHtml(bm.url)}">
+        <a class="et-pb-link" href="${escapeHtml(safeHref(bm.url))}">
           <img class="et-pb-fav" ${faviconAttr(bm.url)} alt="" width="22" height="22" />
           <span class="et-pb-name">${escapeHtml(bm.title || bm.url)}</span>
         </a>`,
           )
           .join("")
-      : `<div class="et-pb-empty">No links on this board yet.</div>`;
+      : `<div class="et-pb-empty">No links yet</div>`;
 
     setSafeHTML(
       panel,
       `
       <div class="et-pb-head">
-        <div class="et-pb-tabs" role="tablist" aria-label="Pinned boards">${tabs}</div>
+        ${list.length > 1 ? `<div class="et-pb-tabs" role="tablist" aria-label="Pinned boards">${tabs}</div>` : `<h2 class="et-pb-title" id="pbTab-${escapeHtml(board.id)}">${escapeHtml(board.name)}</h2>`}
         <button type="button" class="et-pb-edit" data-act="edit" data-tooltip="Edit on Boards" aria-label="Edit ${escapeHtml(board.name)} on Boards">${icon("edit", 16)}</button>
       </div>
-      <div class="et-pb-grid" id="pbGrid" role="tabpanel" aria-labelledby="pbTab-${escapeHtml(board.id)}">${grid}</div>`,
+      <div class="et-pb-grid" id="pbGrid" role="${list.length > 1 ? "tabpanel" : "group"}" aria-labelledby="pbTab-${escapeHtml(board.id)}">${grid}</div>`,
     );
     wireFavicons(panel);
   }
 
   function open(focusInside = false) {
-    const btn = btnEl();
     const panel = panelEl();
-    if (!btn || !panel) return;
+    if (!anchor?.isConnected) anchor = document.querySelector(".et-board-chip") || document.querySelector('.et-main-tab[data-tab="boards"]');
+    if (!anchor || !panel) return;
+    const warm = isOpen();
     PopoverRegistry.closeAll("pinned-boards");
     paint();
+    panel.classList.toggle("is-instant", warm || Date.now() - closedAt < WARM_GRACE);
     panel.classList.add("open");
-    // Hung off the button wherever the pinned links are - under the search
-    // bar, down a side or along the bottom - and flipped above it in the
-    // lower half of the window.
-    PopoverRegistry.position(panel, btn, {
-      width: Math.min(480, window.innerWidth - 48),
-    });
-    btn.setAttribute("aria-expanded", "true");
+    const roomy = shown().some((b) => (b.bookmarks || []).length > 5);
+    panel.classList.toggle("is-slim", !roomy);
+    const width = Math.min(roomy ? 480 : 280, window.innerWidth - 48);
+    PopoverRegistry.position(panel, anchor, { width });
+    const r = anchor.getBoundingClientRect();
+    const left = r.left + r.width / 2 - width / 2;
+    panel.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8)))}px`;
+    syncChips();
     if (focusInside)
-      panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row")?.focus();
+      panel.querySelector(".et-pb-tab.is-active, .et-pb-pick-row, .et-pb-link")?.focus();
   }
 
   function close(returnFocus = false) {
     const panel = panelEl();
     if (!panel?.classList.contains("open")) return;
     panel.classList.remove("open");
-    const btn = btnEl();
-    btn?.setAttribute("aria-expanded", "false");
-    if (returnFocus) btn?.focus();
+    closedAt = Date.now();
+    const refocus = returnFocus && anchor?.classList.contains("et-board-chip");
+    renderChips();
+    if (refocus) anchor = document.querySelector(".et-board-chip");
+    if (returnFocus) anchor?.focus();
   }
 
   function toggle(focusInside = false) {
@@ -154,8 +204,21 @@ const PinnedBoards = (() => {
     else open(focusInside);
   }
 
+  function bindChips() {
+    const bar = $("boardChips");
+    if (!bar) return;
+    bar.addEventListener("click", (e) => {
+      const chip = e.target.closest(".et-board-chip");
+      if (!chip) return;
+      if (isOpen() && anchor === chip) {
+        close();
+      } else openFrom(chip, e.detail === 0);
+    });
+  }
+
   function selectTab(id) {
     activeId = id;
+    remember(id);
     paint();
     panelEl()?.querySelector(".et-pb-tab.is-active")?.focus();
   }
@@ -164,16 +227,19 @@ const PinnedBoards = (() => {
     const panel = panelEl();
     if (bound || !panel) return;
     bound = true;
-    // The button is rebuilt with the pinned links, so it is wired there; a
-    // resize would leave the panel hanging off where the button used to be.
+
     window.addEventListener("resize", () => close(), { passive: true });
 
     panel.addEventListener("click", (e) => {
-      // Picking a board or switching tabs repaints the panel, so by the time
-      // the click reaches the page's outside-click check its target is no
-      // longer inside the panel - and the panel closed on its own tab click.
-      // Handled clicks stop here instead.
-      if (e.target.closest(".et-pb-tab")) e.stopPropagation();
+      if (e.target.closest(".et-pb-tab, .et-pb-pick-row")) e.stopPropagation();
+      const pick = e.target.closest('[data-act="pin"]');
+      if (pick) {
+        if (togglePin(pick.dataset.board)) {
+          activeId = pick.dataset.board;
+          open(true);
+        }
+        return;
+      }
       if (e.target.closest('[data-act="go-boards"]')) {
         close();
         ViewController.show("boards");
@@ -191,7 +257,7 @@ const PinnedBoards = (() => {
         BoardRenderer.reveal(id);
         return;
       }
-      // A link navigates as a link does; the panel just gets out of the way.
+
       if (e.target.closest(".et-pb-link")) close();
     });
 
@@ -221,7 +287,7 @@ const PinnedBoards = (() => {
         panel.querySelector(".et-pb-link")?.focus();
         return;
       }
-      // The links are a two-column grid, and the arrows move through it.
+
       const link = e.target.closest?.(".et-pb-link");
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key];
       if (link && step) {
@@ -234,6 +300,7 @@ const PinnedBoards = (() => {
     });
 
     PopoverRegistry.register("pinned-boards", panelEl, () => close());
+    bindChips();
     render();
   }
 

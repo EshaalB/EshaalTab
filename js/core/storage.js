@@ -12,42 +12,32 @@ function uuid() {
   });
 }
 
-/* Weather glyphs are stroke-only and take `currentColor`, so the row reads as
-   one line of text with a small picture in it rather than a coloured badge
-   sitting next to grey words - and it stays legible on any wallpaper, since it
-   inherits whatever ink the wallpaper analysis picked. */
 const ICONS = {
   edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
   trash:
     '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-  copy: '<rect x="9" y="9" width="16" height="16" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   incognito:
-    '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
-  /* A pushpin seen head-on: round head, straight shaft, point. The previous
-     glyph was a thumbtack drawn in outline, which at 12px collapsed into an
-     unreadable smudge - the shape only survives at that size when it is
-     solid and the silhouette is simple. */
+    '<path d="M3 11h18"/><path d="m5 11 2-6h10l2 6"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/><path d="M10 17a2 2 0 0 1 4 0"/>',
+
   pinFilled:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.3 2.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1-.7 1.7 4 4 0 0 0-2.9 1.2l-2.6 2.6a5.5 5.5 0 0 1-.9 4.6 1 1 0 0 1-1.5.1l-3.4-3.4-4.4 4.4a1 1 0 0 1-1.4-1.4l4.4-4.4-3.4-3.4a1 1 0 0 1 .1-1.5 5.5 5.5 0 0 1 4.6-.9l2.6-2.6a4 4 0 0 0 1.2-2.9 1 1 0 0 1 .3-.7z"/></svg>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+
+  more: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:
+    '<path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5"/><path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><line x1="2" y1="2" x2="22" y2="22"/>',
   search:
     '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
-  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5" fill="#fcd34d"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
-  weatherSun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.4v2M12 19.6v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.4 12h2M19.6 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
-  weatherCloud: '<path d="M17.6 18.5H7.4a4.4 4.4 0 0 1-.5-8.77 6 6 0 0 1 11.4 1.42 3.7 3.7 0 0 1-.7 7.35Z"/>',
-  weatherRain: '<path d="M17.4 15.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="M9 18.4 8.2 21M12.4 18.4l-.8 2.6M15.8 18.4l-.8 2.6"/>',
-  weatherSnow: '<path d="M17.4 15.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="M8.6 19h.01M12 20.4h.01M15.4 19h.01"/>',
-  weatherStorm: '<path d="M17.4 14.5H7.6a4.2 4.2 0 0 1-.5-8.38 5.8 5.8 0 0 1 11 1.36 3.55 3.55 0 0 1-.7 7.02Z"/><path d="m12.8 16.6-2.4 3.4h3l-2 3"/>',
-  coffee:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" fill="#fcd34d"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>',
-  sunset:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14a5 5 0 0 0-10 0" fill="#fdba74"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="4.93" y1="6.93" x2="6.34" y2="8.34"/><line x1="19.07" y1="6.93" x2="17.66" y2="8.34"/><line x1="2" y1="14" x2="22" y2="14" stroke="#ea580c" stroke-width="2.5"/><line x1="4" y1="18" x2="20" y2="18" stroke="#ea580c" stroke-width="2"/></svg>',
-  sparkles:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L10.088 8.813A2 2 0 0 1 8.813 10.088L3 12L8.813 13.912A2 2 0 0 1 10.088 15.187L12 21L13.912 15.187A2 2 0 0 1 15.187 13.912L21 12L15.187 10.088A2 2 0 0 1 13.912 8.813L12 3Z" fill="#ddd6fe"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="#bfdbfe"/></svg>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
 };
 function icon(name, size = 16) {
   if (ICONS[name] && ICONS[name].startsWith("<svg")) {
@@ -57,17 +47,6 @@ function icon(name, size = 16) {
 }
 
 const StorageManager = (() => {
-  /* A fresh install starts with an AI Tools board.
-
-     It used to be a "Quick Links" board holding YouTube and Gmail - two sites
-     everyone already has one keystroke away, which made the first thing a new
-     user saw an example of something they did not need. The assistants people
-     actually switch between all day are a better first board: they are
-     spread across a dozen domains, new ones arrive constantly, and nobody
-     remembers every URL. The first five are pinned to Home, which is the pin
-     limit, so Home opens as a working launcher rather than an empty row.
-
-     Existing profiles never see this - it only runs when there is no data. */
   function seedBoards() {
     const tools = [
       ["ChatGPT", "https://chatgpt.com"],
@@ -83,15 +62,28 @@ const StorageManager = (() => {
       ["AI Studio", "https://aistudio.google.com"],
       ["HuggingChat", "https://huggingface.co/chat"],
     ];
+    const social = [
+      ["YouTube", "https://www.youtube.com"],
+      ["Instagram", "https://www.instagram.com"],
+      ["X", "https://x.com"],
+      ["Facebook", "https://www.facebook.com"],
+      ["Reddit", "https://www.reddit.com"],
+      ["TikTok", "https://www.tiktok.com"],
+      ["LinkedIn", "https://www.linkedin.com"],
+      ["Threads", "https://www.threads.net"],
+      ["Pinterest", "https://www.pinterest.com"],
+      ["Discord", "https://discord.com/app"],
+      ["WhatsApp", "https://web.whatsapp.com"],
+      ["Telegram", "https://web.telegram.org"],
+    ];
     return [
       {
         id: uuid(),
         name: "AI Tools",
-        color: "#a855f7",
+        color: null,
         col: 0,
         order: 0,
-        // Pinned from the start, so the board button on a fresh Home opens
-        // straight onto it.
+
         pinnedToHome: true,
         bookmarks: tools.map(([title, url], i) => ({
           id: uuid(),
@@ -99,6 +91,20 @@ const StorageManager = (() => {
           url,
           tags: ["ai"],
           ...(i < 5 ? { pinnedToHome: true } : {}),
+        })),
+      },
+      {
+        id: uuid(),
+        name: "Social Media",
+        color: null,
+        col: 1,
+        order: 0,
+        pinnedToHome: false,
+        bookmarks: social.map(([title, url]) => ({
+          id: uuid(),
+          title,
+          url,
+          tags: ["social"],
         })),
       },
     ];
@@ -110,7 +116,7 @@ const StorageManager = (() => {
   const MAX_READ_LATER = 200;
   const MAX_SESSION_TABS = 200;
 
-  const MAX_NOTE_TABS = 5;
+  const MAX_NOTE_TABS = 30;
   const MAX_NOTE_CHARS = 100000;
 
   const DEFAULT_DATA = {
@@ -119,51 +125,70 @@ const StorageManager = (() => {
     noteTabs: [],
     activeNoteId: "",
     notesHistory: [],
-  
+
     sessions: [],
     workspaces: [],
     tabStashes: [],
-   
+
     readLater: [],
     todos: [],
-    tags: ["ai"],
+    tags: ["ai", "social"],
     wallpapers: [],
     focus: {},
 
     pinsMigrated: true,
   };
 
-  // The interface surfaces that can carry their own background strength.
-  const SURFACE_KEYS = ["boards", "topbar", "search", "notes", "widgets", "panels"];
+  const SURFACE_KEYS = ["boards", "topbar", "search", "notes", "widgets", "pins", "panels"];
 
-  /* Settings sheet pages, for validating the remembered one. Kept here rather
-     than imported from the settings module because storage is loaded first. */
   const SETTINGS_PAGES = [
     "appearance",
-    "themes",
-    "presets",
     "wallpaper",
     "home",
-    "backup",
-    "maintenance",
+    "search",
+    "data",
     "privacy",
-    "reset",
     "help",
-    "support",
   ];
+
+  const RETIRED_SETTINGS_PAGES = {
+    themes: "appearance",
+    presets: "appearance",
+    backup: "data",
+    maintenance: "data",
+    reset: "data",
+    support: "help",
+  };
 
   const DEFAULT_SETTINGS = {
     mode: "dark",
     autoColor: false,
-    accentColor: "#5888ec",
+    accentColor: "#ffa1bd",
     boardColor: "#ffffff",
     boardOpacity: 0.08,
     interfaceOpacity: 90,
-    surfaceOpacity: {},
+    surfaceOpacity: { topbar: 0 },
+    boardsBackground: "",
+    notesBackground: "",
+    notesBanner: "off",
+    weatherStyle: "inline",
+    tasksBackdrop: "off",
+    notesBannerColor: "",
+    tasksBackground: "",
+    searchBackground: "",
+    topbarBackground: "",
+    topbarItems: "menu",
+    topbarPinned: [],
+    topbarLabels: { left: "icons", center: "words", right: "icons" },
+    settingsPanel: {},
+    homeRotation: {},
+    widgetOpacity: {},
+    dayColor: "",
+    dateColor: "",
     notesFontSize: 15,
     backgroundType: "solid",
-    backgroundValue: "#0d1117",
-    solidSeed: "#5888ec",
+    backgroundValue: "#bbd6fd",
+    solidSeed: "#bbd6fd",
     wallpaperZoom: 100,
     wallpaperFit: "cover",
     wallpaperPosX: 50,
@@ -188,26 +213,14 @@ const StorageManager = (() => {
       "quora",
     ],
     lastSettingsPage: "appearance",
-    collapsedSettingsAccordions: {
-     
-      theme: [
-        "themes",
-        "theme and colours",
-        "position and crop",
-        "share your theme",
-      ],
-      widgets: [
-        "general appearance",
-        "clock and text",
-        "search",
-        "weather",
-      ],
-      data: ["privacy", "data management"],
-    },
-  
+    settingsSide: "right",
+    collapsedSettingsAccordions: {},
+
     expandedSettingsAccordions: {},
-    settingsLayoutVersion: 13,
+    settingsLayoutVersion: 18,
     settingsScrollPositions: {},
+    layoutLocked: true,
+    customPresets: [],
     lastSavedBoardId: "",
     boardWidth: 260,
     boardTransparency: 0,
@@ -219,32 +232,69 @@ const StorageManager = (() => {
     widgets: {
       clock: true,
       navSearch: true,
- 
+
       date: false,
       weather: false,
       workspace: true,
-      // The open checklist lines Home lifts out of the notepad. On by default
-      // because it is the only thing on the page surfacing work the user has
-      // already written down - but it is also the one Home widget that shows
-      // content rather than chrome, so it has to be switchable off.
-      notesTodos: true,
+      gmail: false,
+      library: true,
+      focusTimer: true,
+      palette: false,
+
+      notesTodos: false,
       greeting: true,
+      pinnedBoards: false,
     },
     activeTab: "home",
     displayName: "",
-    preset: "",
-    accent2: "#fda6c8",
+    preset: "pastel-blue",
+    accent2: "#7db0f5",
     accentGradient: false,
     cursorUrl: "",
     cornerRadius: "16px",
-    fontFamily: "inter",
+    fontFamily: "helvetica",
     use12h: false,
     hidePinnedOnHome: false,
     clockPosition: "center",
-    clockFont: "system",
+    clockFont: "app",
+    recentColors: [],
+    backupFreq: "weekly",
+    backupDay: 1,
+    backupDate: 1,
     clockColor: "",
+    clockScale: 100,
+    greetingScale: 100,
+    metaScale: 100,
+    greetingColor: "",
+    metaColor: "",
+    clockStyle: "classic",
+    clockShadow: "off",
+    greetingShadow: "off",
+    dateShadow: "off",
+    weatherShadow: "off",
+    tasksShadow: "off",
+    clockShadowColor: "#000000",
+    greetingShadowColor: "#000000",
+    dateShadowColor: "#000000",
+    weatherShadowColor: "#000000",
+    tasksShadowColor: "#000000",
+    clockFill: "accent",
+    clockGradient: { from: "#f472a6", to: "#60a5fa", angle: 90 },
+    greetingFill: "clock",
+    weatherFill: "clock",
+    dateFill: "clock",
+    weatherColor: "",
+    weatherScale: 100,
+    pinsColumns: 0,
+    pinsPer: 0,
+    homeLayout: "centre",
+    homeGrid: { spots: {} },
+    homeAlign: {},
+    openWidgetCard: "",
+    dockScroll: {},
     solidAmbient: true,
     performanceMode: false,
+    syncData: false,
     wpShadowAuto: true,
     wpShadowOpacity: 60,
     wpShadowColor: "#000000",
@@ -254,17 +304,16 @@ const StorageManager = (() => {
     wallpaperBlurAmount: 40,
     wallpaperVignette: false,
     wallpaperVignetteAmount: 45,
-  
+    wallpaperVivid: 0,
+
     remoteFavicons: true,
-    
+
     remoteFaviconsDefaultVersion: 1,
+    iconsNoticeDismissed: false,
     onboardingSeen: false,
-    /* Whether the packaged wallpaper has had its one chance to be applied.
-       Set on the first run whatever the outcome, so a user who deletes the
-       shipped wallpaper - or replaces it with their own - is never handed it
-       back on the next launch. */
+
     packagedWallpaperTried: false,
-  
+
     welcomeSeen: false,
     aiAutoSend: false,
     workspaceFavorites: [
@@ -290,9 +339,22 @@ const StorageManager = (() => {
     saveTimeout = null;
   const chromeAvailable = HAS_EXT;
 
+  const MAX_IMPORT_MEDIA = 5;
+  const MAX_IMPORT_MEDIA_BYTES = 50 * 1024 * 1024;
+
   const MEDIA_PREFIX = "wpmedia:";
   const MEDIA_INDEX_KEY = "wpmediaIndex";
+
+  const MEDIA_CACHE_MAX = 2;
   const mediaCache = new Map();
+
+  function cacheMedia(id, value) {
+    if (mediaCache.has(id)) mediaCache.delete(id);
+    mediaCache.set(id, value);
+    while (mediaCache.size > MEDIA_CACHE_MAX) {
+      mediaCache.delete(mediaCache.keys().next().value);
+    }
+  }
 
   const isMediaRef = (v) => typeof v === "string" && v.startsWith("ref:");
   const refId = (v) => String(v).slice(4);
@@ -333,7 +395,7 @@ const StorageManager = (() => {
   }
 
   async function putMedia(id, dataUrl) {
-    mediaCache.set(id, dataUrl);
+    cacheMedia(id, dataUrl);
     const key = MEDIA_PREFIX + id;
     if (isExtValid()) await EXT.storage.local.set({ [key]: dataUrl });
     else localStorage.setItem(key, dataUrl);
@@ -343,7 +405,11 @@ const StorageManager = (() => {
   }
 
   async function getMedia(id) {
-    if (mediaCache.has(id)) return mediaCache.get(id);
+    if (mediaCache.has(id)) {
+      const hit = mediaCache.get(id);
+      cacheMedia(id, hit);
+      return hit;
+    }
     const key = MEDIA_PREFIX + id;
     let val = "";
     try {
@@ -352,7 +418,7 @@ const StorageManager = (() => {
     } catch (e) {
       handleStorageError("media read:", e);
     }
-    if (val) mediaCache.set(id, val);
+    if (val) cacheMedia(id, val);
     return val;
   }
 
@@ -379,6 +445,7 @@ const StorageManager = (() => {
     );
     if (isMediaRef(settings.backgroundValue))
       live.add(refId(settings.backgroundValue));
+    (settings.customPresets || []).forEach((p) => isMediaRef(p?.backgroundValue) && live.add(refId(p.backgroundValue)));
     try {
       const idx = await readMediaIndex();
       const keep = [];
@@ -390,6 +457,115 @@ const StorageManager = (() => {
     } catch (e) {
       handleStorageError("media prune:", e);
     }
+  }
+
+  const INBOX_QUEUE_KEY = "inboxQueue";
+
+  const UPDATE_PENDING_KEY = "updatePending";
+
+  async function queuedWork() {
+    if (!isExtValid()) return {};
+    try {
+      const bag = await EXT.storage.local.get([INBOX_QUEUE_KEY, "clipQueue", POPUP_QUEUE_KEY]);
+      const has = (k) => Array.isArray(bag[k]) && bag[k].length > 0;
+      return { inbox: has(INBOX_QUEUE_KEY), clip: has("clipQueue"), popup: has(POPUP_QUEUE_KEY) };
+    } catch {
+      return { inbox: true, clip: true, popup: true };
+    }
+  }
+
+  async function drainPopupQueue() {
+    if (!isExtValid()) return 0;
+    let queued = [];
+    try {
+      const bag = await EXT.storage.local.get(POPUP_QUEUE_KEY);
+      queued = Array.isArray(bag[POPUP_QUEUE_KEY]) ? bag[POPUP_QUEUE_KEY] : [];
+      if (!queued.length) return 0;
+      await EXT.storage.local.remove(POPUP_QUEUE_KEY);
+    } catch (e) {
+      handleStorageError("popup drain:", e);
+      return 0;
+    }
+    const changed = applyPopupOps(data, queued);
+    const board = [...queued].reverse().find((op) => op?.type === "bookmark")?.boardId;
+    if (board) settings.lastSavedBoardId = data.boards.find((b) => b.id === board) ? board : data.boards.find((b) => b.name === "Inbox")?.id;
+    if (changed) {
+      normalizeSessions(data);
+      saveImmediate();
+    }
+    return changed;
+  }
+
+  async function drainClipQueue() {
+    if (!isExtValid()) return 0;
+    let queued = [];
+    try {
+      queued = (await EXT.storage.local.get("clipQueue")).clipQueue;
+      if (!Array.isArray(queued) || !queued.length) return 0;
+      await EXT.storage.local.remove("clipQueue");
+    } catch (e) {
+      handleStorageError("clip drain:", e);
+      return 0;
+    }
+    if (!Array.isArray(data.snippets)) data.snippets = [];
+    for (const entry of queued) {
+      const text = String(entry?.text || "").trim();
+      if (!text) continue;
+      data.snippets.unshift({
+        id: uuid(),
+        text,
+        title: String(entry.title || "").trim(),
+        label: text.slice(0, 26),
+        timestamp: Number(entry.ts) || Date.now(),
+      });
+    }
+    if (data.snippets.length > 100) data.snippets.length = 100;
+    saveImmediate();
+    return queued.length;
+  }
+
+  async function drainInboxQueue() {
+    if (!isExtValid()) return 0;
+    let queued = [];
+    try {
+      const bag = await EXT.storage.local.get(INBOX_QUEUE_KEY);
+      queued = Array.isArray(bag[INBOX_QUEUE_KEY]) ? bag[INBOX_QUEUE_KEY] : [];
+      if (!queued.length) return 0;
+      await EXT.storage.local.remove(INBOX_QUEUE_KEY);
+    } catch (e) {
+      handleStorageError("inbox drain:", e);
+      return 0;
+    }
+
+    if (!Array.isArray(data.boards)) data.boards = [];
+    let inbox = data.boards.find((b) => b.name === "Inbox");
+    if (!inbox) {
+      inbox = {
+        id: uuid(),
+        name: "Inbox",
+        color: null,
+        col: null,
+        order: data.boards.length,
+        pinnedToHome: false,
+        bookmarks: [],
+      };
+      data.boards.push(inbox);
+    }
+    if (!Array.isArray(inbox.bookmarks)) inbox.bookmarks = [];
+
+    let added = 0;
+    for (const entry of queued) {
+      const bm = normalizeBookmark(entry);
+      if (!bm) continue;
+
+      if (inbox.bookmarks.some((b) => b.url === bm.url || b.id === bm.id))
+        continue;
+      bm.order = inbox.bookmarks.length;
+      inbox.bookmarks.push(bm);
+      added++;
+    }
+    if (added) saveImmediate();
+    return added;
   }
 
   function trimForSync(s) {
@@ -405,16 +581,24 @@ const StorageManager = (() => {
 
     if (typeof c.cursorUrl === "string" && c.cursorUrl.length > 2000)
       c.cursorUrl = "";
+    delete c.syncData;
     return c;
   }
 
+  const SAFE_BOOKMARK_URL = /^https?:\/\//i;
+  const MAX_URL_LEN = 2000;
+
   function normalizeBookmark(bm) {
     if (!bm || typeof bm !== "object") return null;
-    const url = typeof bm.url === "string" ? bm.url.trim() : "";
+    let url = typeof bm.url === "string" ? bm.url.trim() : "";
     if (!url) return null;
+
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+    if (!SAFE_BOOKMARK_URL.test(url)) return null;
+    url = url.slice(0, MAX_URL_LEN);
     return {
       id: bm.id || uuid(),
-      title: String(bm.title || url)
+      title: String(typeof bm.title === "string" ? bm.title : url)
         .trim()
         .slice(0, 300),
       url: url,
@@ -441,17 +625,19 @@ const StorageManager = (() => {
     const normBms = rawBms.map(normalizeBookmark).filter(Boolean);
     const out = {
       id: b.id || uuid(),
-      name: String(b.name || "Bookmarks").trim(),
+
+      name: String(b.name || "Bookmarks").trim().slice(0, 80),
       color: b.color || null,
       col: b.col ?? null,
       order: typeof b.order === "number" ? b.order : 0,
       bookmarks: normBms,
     };
     if (b.pinnedToHome) out.pinnedToHome = true;
+    if (b.hideTitles) out.hideTitles = true;
     return out;
   }
 
-  const MAX_MIGRATED_PINS = 5;
+  const MAX_MIGRATED_PINS = 8;
 
   function capPinnedBookmarks(d) {
     if (!d || !Array.isArray(d.boards)) return d;
@@ -496,19 +682,12 @@ const StorageManager = (() => {
     "bottom-right",
   ];
 
-  /**
-   * Maps any stored clock position onto the current set, including the two
-   * legacy values: "corner" was always bottom-left, "auto" meant centred.
-   * Returns undefined for unrecognised input so the caller keeps its default.
-   */
   function normalizeClockPosition(value) {
     if (value === "auto") return "center";
     if (value === "corner") return "bottom-left";
     return CLOCK_POSITIONS.includes(value) ? value : undefined;
   }
 
-  // Brings any historical shape up to the tabbed-notes model: a legacy single
-  // `notes` string becomes the first tab, and the mirror is re-synced.
   function normalizeNoteTabs(d) {
     if (!d || typeof d !== "object") return d;
 
@@ -525,6 +704,7 @@ const StorageManager = (() => {
         text:
           typeof t.text === "string" ? t.text.slice(0, MAX_NOTE_CHARS) : "",
         updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : Date.now(),
+        ...(t.tasks === true ? { tasks: true } : {}),
       }));
 
     if (!tabs.length) {
@@ -546,9 +726,6 @@ const StorageManager = (() => {
     return d;
   }
 
-  // Set when the one-time task migration below actually moved something, so
-  // `load` can flush the result. Without the flush the tasks would sit in
-  // memory only and be migrated again - and duplicated - on the next load.
   let todosDrained = false;
 
   const escapeNoteText = (s) =>
@@ -557,13 +734,6 @@ const StorageManager = (() => {
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
 
-  /**
-   * The standalone task list is gone; the notepad's checklist replaced it.
-   * Anyone who already had tasks keeps them: they become a checklist in a
-   * "Tasks" note, ticked boxes included, and `todos` is emptied so this runs
-   * exactly once. Old backups still carry `todos`, so this lives on the load
-   * path rather than in a one-shot version bump.
-   */
   function drainTodosIntoNotes(d, tabs) {
     const todos = Array.isArray(d.todos) ? d.todos.filter((t) => t && t.text) : [];
     if (!Array.isArray(d.todos) || !d.todos.length) return;
@@ -581,13 +751,12 @@ const StorageManager = (() => {
       .join("");
     const block = `<ul class="et-note-checklist">${items}</ul>`;
 
-    // With every tab slot taken there is nowhere to put a new note, so the
-    // tasks go to the end of the first one rather than being dropped.
     const target =
       tabs.length < MAX_NOTE_TABS
         ? (tabs.push({
             id: uuid(),
             title: "Tasks",
+            tasks: true,
             text: "",
             updatedAt: Date.now(),
           }),
@@ -600,13 +769,6 @@ const StorageManager = (() => {
     target.updatedAt = Date.now();
   }
 
-  /**
-   * Rebuilds `data.sessions` from anything that survives validation, folding in
-   * the two pre-sessions shapes: a top-level `tabStashes` storage key written
-   * by the toolbar popup, and an older `data.tabStashes` array.
-   *
-   * @param {Array} [extraStashes] Contents of the top-level key, if present.
-   */
   function normalizeSessions(d, extraStashes) {
     if (!d || typeof d !== "object") return d;
 
@@ -626,8 +788,7 @@ const StorageManager = (() => {
       if (!tabs.length) return null;
       return {
         id: typeof s.id === "string" && s.id ? s.id : uuid(),
-        // Untitled sessions keep showing their timestamp in the UI; an empty
-        // name is the signal for that, not a placeholder string.
+
         name: typeof s.name === "string" ? s.name.trim().slice(0, 60) : "",
         ts: typeof s.ts === "number" ? s.ts : Date.now() - i,
         tabs,
@@ -651,15 +812,10 @@ const StorageManager = (() => {
 
     out.sort((a, b) => b.ts - a.ts);
     d.sessions = out.slice(0, MAX_SESSIONS);
-    d.tabStashes = []; // superseded; kept as a key so old readers see nothing
+    d.tabStashes = [];
     return d;
   }
 
-  /**
-   * Validates `data.readLater`. Same shape of defence as sessions: anything
-   * that is not an http(s) entry is dropped rather than trusted, since this
-   * list is rendered as links and can arrive from an imported backup.
-   */
   function normalizeReadLater(d) {
     if (!d || typeof d !== "object") return d;
     const seen = new Set();
@@ -670,8 +826,7 @@ const StorageManager = (() => {
       if (typeof raw.url !== "string" || !/^https?:\/\//i.test(raw.url))
         continue;
       const url = raw.url.slice(0, 2000);
-      // One entry per URL: saving the same page twice should refresh it, not
-      // grow the list.
+
       if (seen.has(url)) continue;
       seen.add(url);
       out.push({
@@ -688,14 +843,6 @@ const StorageManager = (() => {
     return d;
   }
 
-  /**
-   * Validates `data.workspaces` - named snapshots of a window's tabs.
-   *
-   * Same defence as sessions: this list is rendered as links and restored into
-   * real tabs, and it can arrive from an imported backup, so anything that is
-   * not an http(s) page is dropped rather than trusted. A board link that no
-   * longer points at a board is cleared instead of left dangling.
-   */
   function normalizeWorkspaces(d) {
     if (!d || typeof d !== "object") return d;
     const boardIds = new Set(
@@ -734,8 +881,6 @@ const StorageManager = (() => {
     return d;
   }
 
-  // Older saves predate this key entirely, and a hand-edited import could
-  // carry anything, so it is rebuilt from whatever survives validation.
   function normalizeFeatureState(d) {
     if (!d || typeof d !== "object") return d;
 
@@ -796,6 +941,16 @@ const StorageManager = (() => {
     );
   }
 
+  function adoptData(next) {
+    data = refill(data, migrate(next));
+    normalizeNoteTabs(data);
+    normalizeFeatureState(data);
+    normalizeSessions(data, null);
+    normalizeReadLater(data);
+    normalizeWorkspaces(data);
+    saveImmediate();
+  }
+
   function refill(target, source) {
     if (!target || typeof target !== "object") return source;
     Object.keys(target).forEach((k) => delete target[k]);
@@ -812,6 +967,7 @@ const StorageManager = (() => {
   }
 
   async function load() {
+    externalPending = false;
     let legacyStashes = null;
     try {
       let rawSettings, rawData;
@@ -901,11 +1057,6 @@ const StorageManager = (() => {
         collapsedSettingsAccordions.data = [...dataCollapsed];
       }
       if ((loadedSettings.settingsLayoutVersion || 0) < 9) {
-        // Fold the two largest theme groups away for profiles that predate
-        // them shipping shut. Anyone who has actually opened one has it
-        // recorded in `expandedSettingsAccordions`, and that choice is left
-        // alone - this only catches sections that were open because they
-        // always had been, never because someone opened them.
         const themeCollapsed = new Set(collapsedSettingsAccordions.theme || []);
         const deliberate = new Set(
           (loadedSettings.expandedSettingsAccordions || {}).theme || [],
@@ -915,10 +1066,7 @@ const StorageManager = (() => {
         });
         collapsedSettingsAccordions.theme = [...themeCollapsed];
       }
-      // The Gamer presets were replaced by the Neon group. A retired id is
-      // cleared rather than remapped: the accent, seed and corner style the
-      // user is already on are kept verbatim, so their page looks identical
-      // and simply reports as "Custom".
+
       if (RETIRED_PRESET_IDS.includes(loadedSettings.preset)) {
         loadedSettings.preset = "";
         if (
@@ -928,11 +1076,6 @@ const StorageManager = (() => {
           loadedSettings.cornerRadius = "0px";
       }
 
-      // Wallpaper softness was stored as a blur radius in pixels on a 2-40
-      // scale; it is a percentage on a 0-100 one now. A profile saved under
-      // the old scale is converted once, so a picture keeps roughly the
-      // softness it had rather than jumping when the meaning of the number
-      // changed underneath it.
       if ((loadedSettings.settingsLayoutVersion || 0) < 10) {
         const px = loadedSettings.wallpaperBlurAmount;
         if (typeof px === "number")
@@ -941,20 +1084,70 @@ const StorageManager = (() => {
           );
       }
 
-      // "Default" is no longer a corner style, a typeface or a search engine -
-      // every menu now names the thing it actually applies - so a profile saved
-      // under the old sentinel is written across to the concrete value it
-      // always meant. The old "Default (Browser)" engine sent queries to
-      // whatever the browser was configured with, which for almost everyone
-      // was Google; that is now what it says.
       if (!CORNER_RADII.includes(loadedSettings.cornerRadius))
         loadedSettings.cornerRadius = CORNER_STYLES[0].value;
+      movedFonts(loadedSettings);
       if (!APP_FONT_VALUES.includes(loadedSettings.fontFamily))
         loadedSettings.fontFamily = APP_FONTS[0].value;
-      // 2.0.143 rewrote everyone's engine from "default" to "google", which
-      // took the browser's own search provider out of the loop and is what the
-      // Web Store flagged. Profiles carrying that rewrite are put back, and the
-      // browser default is restored to the engine list it was removed from.
+      loadedSettings.clockFont = clockFont(loadedSettings.clockFont).value;
+
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 18) {
+        loadedSettings.widgets = { ...(loadedSettings.widgets || {}) };
+        loadedSettings.widgets.pinnedBoards = loadedSettings.widgets.pinnedBoards !== false;
+      }
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 17) {
+        loadedSettings.wallpaperPosX = 50;
+        loadedSettings.wallpaperPosY = 50;
+        if ((loadedSettings.wallpaperFit || "cover") === "cover" && (Number(loadedSettings.wallpaperZoom) || 100) < 100) loadedSettings.wallpaperZoom = 100;
+      }
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 16) {
+        ["greeting", "weather"].forEach((part) => {
+          if ((!loadedSettings[`${part}Fill`] || loadedSettings[`${part}Fill`] === "solid") && !loadedSettings[`${part}Color`]) loadedSettings[`${part}Fill`] = "clock";
+        });
+        if ((!loadedSettings.clockFill || loadedSettings.clockFill === "solid") && !loadedSettings.clockColor) loadedSettings.clockFill = "accent";
+      }
+      if (rawSettings && (loadedSettings.settingsLayoutVersion || 0) < 15 && (!loadedSettings.clockFont || loadedSettings.clockFont === "system")) {
+        loadedSettings.clockFont = "app";
+      }
+      if ((loadedSettings.settingsLayoutVersion || 0) < 14) {
+        const moved = RETIRED_SETTINGS_PAGES[loadedSettings.lastSettingsPage];
+        if (moved) loadedSettings.lastSettingsPage = moved;
+        for (const key of [
+          "collapsedSettingsAccordions",
+          "expandedSettingsAccordions",
+          "settingsScrollPositions",
+        ]) {
+          const map = loadedSettings[key];
+          if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+          for (const gone of Object.keys(RETIRED_SETTINGS_PAGES)) delete map[gone];
+        }
+        for (const gone of Object.keys(RETIRED_SETTINGS_PAGES))
+          delete collapsedSettingsAccordions[gone];
+        for (const tab of ["theme", "widgets", "data", "help", "support"]) {
+          if (SETTINGS_PAGES.includes(tab)) continue;
+          delete collapsedSettingsAccordions[tab];
+          for (const key of [
+            "collapsedSettingsAccordions",
+            "expandedSettingsAccordions",
+            "settingsScrollPositions",
+          ]) {
+            const map = loadedSettings[key];
+            if (map && typeof map === "object" && !Array.isArray(map))
+              delete map[tab];
+          }
+        }
+        delete collapsedSettingsAccordions.data;
+        for (const key of [
+          "collapsedSettingsAccordions",
+          "expandedSettingsAccordions",
+          "settingsScrollPositions",
+        ]) {
+          const map = loadedSettings[key];
+          if (map && typeof map === "object" && !Array.isArray(map))
+            delete map.data;
+        }
+      }
+
       if ((loadedSettings.settingsLayoutVersion || 0) < 11) {
         if (loadedSettings.searchEngine === "google")
           loadedSettings.searchEngine = "default";
@@ -963,9 +1156,7 @@ const StorageManager = (() => {
             ...new Set(["default", ...loadedSettings.enabledEngines]),
           ];
       }
-      // 2.0.152 added more engines. A saved list predates them, and without
-      // this they would exist only on the settings page, switched off, for
-      // everyone but a fresh install.
+
       if (
         (loadedSettings.settingsLayoutVersion || 0) < 13 &&
         Array.isArray(loadedSettings.enabledEngines)
@@ -982,11 +1173,6 @@ const StorageManager = (() => {
         ];
       }
 
-      // Icons used to be off by default, and every profile saved since then
-      // carries a stored `false` that is indistinguishable from a deliberate
-      // opt-out. So the new default is applied once, and only to profiles that
-      // never actually touched the switch - `remoteFaviconsChoice` is written
-      // the moment someone toggles it, and is respected forever after.
       const faviconDefaults = {};
       if (
         (loadedSettings.remoteFaviconsDefaultVersion || 0) <
@@ -998,16 +1184,6 @@ const StorageManager = (() => {
           DEFAULT_SETTINGS.remoteFaviconsDefaultVersion;
       }
 
-      /* The packaged wallpaper is for *new* profiles only.
-
-         `packagedWallpaperTried` defaults to false, and a default that new
-         reaches existing users too - so an upgrade would have handed the
-         shipped wallpaper to someone who has been happily running a solid
-         colour for months, replacing their background without being asked.
-         A profile that already has stored settings has, by definition,
-         already opened new tabs without a packaged wallpaper; it is marked as
-         having had its turn. Same shape of guard as the favicon default
-         above, and for the same reason. */
       const packagedWallpaperDefaults = {};
       if (
         rawSettings &&
@@ -1018,25 +1194,16 @@ const StorageManager = (() => {
         packagedWallpaperDefaults.packagedWallpaperTried = true;
       }
 
-      // Interface strength changed meaning in layout version 8. It used to be
-      // the alpha of a white tint washed over the page, so 8% was a sensible
-      // default; it is now the opacity of the surface itself, where 100% is
-      // fully solid. Carrying the old number across would have made every
-      // panel 8% opaque - the whole interface would have vanished - so the
-      // one-time reset puts everyone on the new default instead of scaling a
-      // number that no longer means the same thing.
       const strengthRescaled = (loadedSettings.settingsLayoutVersion || 0) >= 8;
       const interfaceOpacity = strengthRescaled
         ? Math.max(0, Math.min(100, migratedInterfaceOpacity))
         : DEFAULT_SETTINGS.interfaceOpacity;
-      const surfaceOpacity = strengthRescaled
-        ? loadedSettings.surfaceOpacity || {}
-        : {};
-      // Board transparency was a second, independent alpha stacked on top of
-      // the board fill, so a board could be dimmed twice over by two controls
-      // that did not know about each other. It is folded into the "boards"
-      // surface override the first time settings pass through this migration,
-      // so a look someone already dialed in survives losing the extra knob.
+      const surfaceOpacity = !rawSettings
+        ? deepClone(DEFAULT_SETTINGS.surfaceOpacity)
+        : strengthRescaled
+          ? loadedSettings.surfaceOpacity || {}
+          : {};
+
       if (
         !strengthRescaled &&
         typeof loadedSettings.boardTransparency === "number" &&
@@ -1050,11 +1217,13 @@ const StorageManager = (() => {
       settings = refill(settings, {
         ...DEFAULT_SETTINGS,
         ...loadedSettings,
+        dateFill: ["clock", "solid", "gradient"].includes(loadedSettings.dateFill)
+          ? loadedSettings.dateFill : loadedSettings.dayColor || loadedSettings.dateColor ? "solid" : "clock",
         ...faviconDefaults,
         ...packagedWallpaperDefaults,
         interfaceOpacity,
         surfaceOpacity,
-        settingsLayoutVersion: 13,
+        settingsLayoutVersion: 18,
         clockPosition:
           normalizeClockPosition(loadedSettings.clockPosition) ??
           DEFAULT_SETTINGS.clockPosition,
@@ -1064,8 +1233,26 @@ const StorageManager = (() => {
           ...(loadedSettings.widgets || {}),
         },
       });
+      const VALIDATED = ["mode", "accentColor", "accent2", "cornerRadius", "weatherUnit", "settingsSide", "pinTitles", "pinsPer", "notesBanner", "clockFont", "greetingFont", "weatherFont", "tasksFont", "lastWallpaper", "openFolds", "notesBannerColor", "boardsBackground", "notesBackground", "tasksBackground", "searchBackground", "topbarBackground", "topbarItems", "topbarPinned", "topbarLabels"];
+      VALIDATED.forEach((k) => {
+        if (!(k in loadedSettings)) return;
+        const clean = sanitizeSettings({ [k]: loadedSettings[k] })[k];
+        if (clean === undefined) delete settings[k];
+        else if (JSON.stringify(clean) !== JSON.stringify(settings[k])) settings[k] = deepClone(clean);
+      });
       if (rawSettings && rawSettings.theme && !rawSettings.mode) {
         settings.mode = rawSettings.theme === "light" ? "light" : "dark";
+      }
+      if (rawSettings && typeof rawSettings === "object") {
+        if (!(loadedSettings.homeGrid && loadedSettings.homeGrid.v)) {
+          settings.homeLayout =
+            {
+              "top-left": "topLeft",
+              "top-right": "topRight",
+              "bottom-left": "bottomLeft",
+              "bottom-right": "bottomRight",
+            }[settings.clockPosition] || "centre";
+        }
       }
       data = refill(data, rawData ? migrate(rawData) : deepClone(DEFAULT_DATA));
     } catch (e) {
@@ -1082,13 +1269,7 @@ const StorageManager = (() => {
       todosDrained = false;
       saveImmediate();
     }
-    // The legacy key is retired once its contents are folded into
-    // `data.sessions`. Leaving it in place made the merge run on every load,
-    // so a session the user deleted came straight back on the next one.
-    //
-    // The delete is chained onto the write rather than fired alongside it:
-    // dropping the only copy of the sessions before the merged copy has
-    // landed would lose them outright if the write failed.
+
     if (Array.isArray(legacyStashes) && legacyStashes.length && isExtValid()) {
       try {
         await EXT.storage.local.set({ data, writer: nextWriterStamp() });
@@ -1097,7 +1278,7 @@ const StorageManager = (() => {
         handleStorageError("session migration:", e);
       }
     }
-    // Every new tab starts on Home, regardless of where the last one was left.
+
     settings.activeTab = "home";
     [
       "accentColor",
@@ -1114,7 +1295,7 @@ const StorageManager = (() => {
       }
     });
     mirrorBootState();
-    // What storage now holds, as far as this tab knows - see `persist`.
+
     storedData = snapshot(data);
     storedSettings = snapshot(settings);
     return { data, settings };
@@ -1122,31 +1303,49 @@ const StorageManager = (() => {
 
   let bootBg = null;
 
-  let bootPreview;
-
   function mirrorBootState() {
     try {
       const isLight =
         settings.mode === "light" ||
         (settings.mode === "system" &&
           !window.matchMedia("(prefers-color-scheme: dark)").matches);
-      const bg =
-        typeof bootBg === "string" && /^#[0-9a-f]{3,6}$/i.test(bootBg)
-          ? bootBg
-          : isLight
-            ? "#f4f6f8"
-            : "#0d1117";
-      let preview = bootPreview;
-      if (preview === undefined) {
-        try {
-          preview = JSON.parse(
-            localStorage.getItem("et_boot") || "null",
-          )?.preview;
-        } catch {}
+      const mode = isLight ? "light" : "dark";
+
+      let prev = null;
+      try {
+        prev = JSON.parse(localStorage.getItem("et_boot") || "null");
+      } catch {}
+
+      let bg = null;
+      if (typeof bootBg === "string" && /^#[0-9a-f]{3,6}$/i.test(bootBg)) {
+        bg = bootBg;
+      } else if (
+        prev &&
+        prev.mode === mode &&
+        typeof prev.pageBg === "string" &&
+        /^#[0-9a-f]{3,6}$/i.test(prev.pageBg)
+      ) {
+        bg = prev.pageBg;
+      } else {
+        bg = isLight ? "#f4f6f8" : "#0d1117";
       }
-      const boot = { mode: isLight ? "light" : "dark", pageBg: bg };
-      if (typeof preview === "string") boot.preview = preview;
-      localStorage.setItem("et_boot", JSON.stringify(boot));
+
+      localStorage.setItem(
+        "et_boot",
+        JSON.stringify({
+          ...(prev || {}),
+          mode,
+          pageBg: bg,
+          corner:
+            { topLeft: "tl", topRight: "tr", bottomLeft: "bl", bottomRight: "br" }[
+              settings.homeLayout
+            ] || "",
+        }),
+      );
+      const root = document.documentElement;
+      root.style.setProperty("--page-bg", bg);
+      root.style.backgroundColor = bg;
+      root.style.colorScheme = mode;
     } catch (e) {}
   }
 
@@ -1161,27 +1360,57 @@ const StorageManager = (() => {
     }
   }
 
-  function setBootPreview(dataUrl) {
-    bootPreview = typeof dataUrl === "string" ? dataUrl : null;
-    mirrorBootState();
-  }
-
   const SYNC_MIN_INTERVAL = 30000;
   let syncTimer = null;
+  let syncFirstQueuedAt = 0;
   let lastSyncedSettingsStr = "";
 
+  let syncQuotaWarned = false;
+
+  let syncAttempts = 0;
+  const MAX_SYNC_ATTEMPTS = 3;
+
   function writeSyncNow() {
+    if (syncTimer) clearTimeout(syncTimer);
     syncTimer = null;
+    syncFirstQueuedAt = 0;
     if (!isExtValid() || !EXT.storage || !EXT.storage.sync) return;
     try {
       const trimmed = trimForSync(settings);
       const str = JSON.stringify(trimmed);
       if (str === lastSyncedSettingsStr) return;
+
+      const previous = lastSyncedSettingsStr;
       lastSyncedSettingsStr = str;
 
       EXT.storage.sync
         .set({ settings: trimmed })
-        .catch((e) => handleStorageError("sync save:", e));
+        .then(() => {
+          syncAttempts = 0;
+        })
+        .catch((e) => {
+          lastSyncedSettingsStr = previous;
+          const msg = String(e?.message || e || "");
+
+          const transient = !/QUOTA_BYTES/i.test(msg);
+          if (/QUOTA_BYTES/i.test(msg) && !syncQuotaWarned) {
+            syncQuotaWarned = true;
+            try {
+              ToastSystem.warning(
+                "Settings are too large to sync",
+                0,
+                "This device keeps them; other devices will not receive them.",
+              );
+            } catch {}
+          }
+          if (transient && syncAttempts < MAX_SYNC_ATTEMPTS) {
+            syncAttempts++;
+            if (syncTimer) clearTimeout(syncTimer);
+            syncFirstQueuedAt = 0;
+            syncTimer = setTimeout(writeSyncNow, SYNC_MIN_INTERVAL * syncAttempts);
+          }
+          handleStorageError("sync save:", e);
+        });
     } catch (e) {
       handleStorageError("sync save:", e);
     }
@@ -1189,20 +1418,19 @@ const StorageManager = (() => {
 
   function queueSync() {
     if (!isExtValid() || !EXT.storage || !EXT.storage.sync) return;
-    if (syncTimer) clearTimeout(syncTimer);
+    if (!syncFirstQueuedAt) syncFirstQueuedAt = Date.now();
+    if (Date.now() - syncFirstQueuedAt >= SYNC_MIN_INTERVAL) {
+      writeSyncNow();
+      return;
+    }
+    if (syncTimer) return;
     syncTimer = setTimeout(writeSyncNow, SYNC_MIN_INTERVAL);
   }
 
-  /* What storage last held for each key, as this tab read or wrote it.
+  function flushSync() {
+    if (syncTimer || syncFirstQueuedAt) writeSyncNow();
+  }
 
-     A write from one tab makes every other open tab reload and repaint, and a
-     repaint calls save() on its way through. Writing back an identical copy
-     then woke the first tab, whose repaint wrote back again - so two new tabs
-     left open could keep rebuilding each other's pages indefinitely. That is
-     the text that shivered with nothing touched, the hover states that looked
-     stuck, and the clicks that took several tries because the page was being
-     replaced under the pointer. An unchanged copy is now never written, which
-     ends the exchange after the first repaint. */
   let storedData = null;
   let storedSettings = null;
   const snapshot = (value) => {
@@ -1213,9 +1441,14 @@ const StorageManager = (() => {
     }
   };
 
+  let externalPending = false;
+  function markExternalChange() {
+    externalPending = true;
+  }
+
   function persist() {
     mirrorBootState();
-    const nextData = snapshot(data);
+    const nextData = externalPending ? storedData : snapshot(data);
     const nextSettings = snapshot(settings);
     const dataChanged = nextData === null || nextData !== storedData;
     const settingsChanged = nextSettings === null || nextSettings !== storedSettings;
@@ -1224,6 +1457,7 @@ const StorageManager = (() => {
       try {
         const payload = { writer: nextWriterStamp() };
         if (dataChanged) payload.data = data;
+        if (dataChanged && !externalPending) window.DataSync?.queue();
         if (settingsChanged) payload.settings = settings;
         storedData = nextData;
         storedSettings = nextSettings;
@@ -1268,9 +1502,7 @@ const StorageManager = (() => {
   }
 
   let pendingPersist = null;
-  // Settings-only writes skip the `data` blob. Dragging a slider fires `input`
-  // at pointer rate, and routing every one of those through the full persist
-  // re-serialised every board, note and session on each 120ms flush.
+
   let dataDirty = false;
 
   function schedule(withData) {
@@ -1322,6 +1554,9 @@ const StorageManager = (() => {
     for (const wp of dataSnapshot.wallpapers || []) {
       if (isMediaRef(wp?.value)) requiredIds.add(refId(wp.value));
     }
+    for (const p of settingsSnapshot.customPresets || []) {
+      if (isMediaRef(p?.backgroundValue)) requiredIds.add(refId(p.backgroundValue));
+    }
     if (isMediaRef(settingsSnapshot.backgroundValue)) {
       requiredIds.add(refId(settingsSnapshot.backgroundValue));
     }
@@ -1353,6 +1588,8 @@ const StorageManager = (() => {
     a.download = `eshaaltab-backup-${new Date().toLocaleDateString("sv")}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    settings.lastBackupAt = Date.now();
+    saveSettings();
   }
 
   const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -1361,12 +1598,33 @@ const StorageManager = (() => {
     (HEX.test(v) ||
       /^https?:\/\//i.test(v) ||
       v.startsWith("ref:") ||
+      /^(chrome|moz)-extension:\/\/[^/]+\/wallpaper\/[\w.-]+$/i.test(v) ||
       v.startsWith("data:image/") ||
       v.startsWith("data:video/"));
 
+  function movedFonts(o) {
+    if (!o || typeof o !== "object") return o;
+    const app = { inter: "legible", "sans-serif": "helvetica", slab: "typewriter" };
+    const clock = { inter: "lexend", slab: "typewriter" };
+    if (app[o.fontFamily]) o.fontFamily = app[o.fontFamily];
+    ["clockFont", "greetingFont", "weatherFont", "tasksFont"].forEach((k) => {
+      if (clock[o[k]]) o[k] = clock[o[k]];
+    });
+    return o;
+  }
+
   function sanitizeSettings(raw) {
-    const out = deepClone(DEFAULT_SETTINGS);
-    if (!raw || typeof raw !== "object") return out;
+    const base = deepClone(DEFAULT_SETTINGS);
+    if (!raw || typeof raw !== "object") return base;
+    raw = movedFonts({ ...raw });
+    const handled = new Set();
+    const out = new Proxy(base, {
+      set(t, k, v) {
+        handled.add(k);
+        t[k] = v;
+        return true;
+      },
+    });
     const str = (v, max = 200) =>
       typeof v === "string" ? v.slice(0, max) : undefined;
     const num = (v, lo, hi) => {
@@ -1377,6 +1635,7 @@ const StorageManager = (() => {
         : undefined;
     };
     const pick = (k, v) => {
+      handled.add(k);
       if (v !== undefined) out[k] = v;
     };
 
@@ -1456,27 +1715,27 @@ const StorageManager = (() => {
         ? raw.wallpaperFit
         : undefined,
     );
-    pick("wallpaperPosX", num(raw.wallpaperPosX, -300, 300));
-    pick("wallpaperPosY", num(raw.wallpaperPosY, -300, 300));
+    pick("wallpaperPosX", num(raw.wallpaperPosX, -250, 350));
+    pick("wallpaperPosY", num(raw.wallpaperPosY, -250, 350));
     pick(
       "wallpaperMuted",
       typeof raw.wallpaperMuted === "boolean" ? raw.wallpaperMuted : undefined,
     );
     pick("wallpaperVolume", num(raw.wallpaperVolume, 0, 1));
+    const askedPage =
+      RETIRED_SETTINGS_PAGES[raw.lastSettingsPage] || raw.lastSettingsPage;
     pick(
       "lastSettingsPage",
-      SETTINGS_PAGES.includes(raw.lastSettingsPage)
-        ? raw.lastSettingsPage
-        : undefined,
+      SETTINGS_PAGES.includes(askedPage) ? askedPage : undefined,
     );
     pick("settingsLayoutVersion", num(raw.settingsLayoutVersion, 0, 20));
     const pickAccordionMap = (key) => {
       const src = raw[key];
       if (!src || typeof src !== "object" || Array.isArray(src)) return;
       out[key] = {};
-      for (const tab of ["theme", "widgets", "data", "help", "support"]) {
-        if (Array.isArray(src[tab])) {
-          out[key][tab] = src[tab]
+      for (const page of SETTINGS_PAGES) {
+        if (Array.isArray(src[page])) {
+          out[key][page] = src[page]
             .filter((v) => typeof v === "string")
             .map((v) => v.slice(0, 100))
             .slice(0, 30);
@@ -1545,9 +1804,6 @@ const StorageManager = (() => {
       out.settingsLayoutVersion = 5;
     }
     if ((num(raw.settingsLayoutVersion, 0, 20) || 0) < 9) {
-      // Same fold as the load path, so a restored backup opens the way a
-      // fresh profile does. A section the user had deliberately opened is
-      // recorded in `expandedSettingsAccordions` and is left as they left it.
       const themeCollapsed = new Set(
         out.collapsedSettingsAccordions.theme || [],
       );
@@ -1566,9 +1822,9 @@ const StorageManager = (() => {
       !Array.isArray(raw.settingsScrollPositions)
     ) {
       out.settingsScrollPositions = {};
-      for (const tab of ["theme", "widgets", "data", "help", "support"]) {
-        const pos = num(raw.settingsScrollPositions[tab], 0, 100000);
-        if (pos !== undefined) out.settingsScrollPositions[tab] = pos;
+      for (const page of SETTINGS_PAGES) {
+        const pos = num(raw.settingsScrollPositions[page], 0, 100000);
+        if (pos !== undefined) out.settingsScrollPositions[page] = pos;
       }
     }
     if (Array.isArray(raw.enabledEngines)) {
@@ -1590,6 +1846,7 @@ const StorageManager = (() => {
         : undefined,
     );
     pick("use12h", typeof raw.use12h === "boolean" ? raw.use12h : undefined);
+    pick("solidExact", typeof raw.solidExact === "boolean" ? raw.solidExact : undefined);
     pick("remoteFavicons", !!raw.remoteFavicons);
     if (raw.remoteFaviconsChoice !== undefined)
       out.remoteFaviconsChoice = !!raw.remoteFaviconsChoice;
@@ -1601,6 +1858,17 @@ const StorageManager = (() => {
       "onboardingSeen",
       typeof raw.onboardingSeen === "boolean" ? raw.onboardingSeen : undefined,
     );
+    pick("pinTint", ["auto", "on", "off"].includes(raw.pinTint) ? raw.pinTint : undefined);
+    pick("lastWallpaper", raw.lastWallpaper && ["image", "video"].includes(raw.lastWallpaper.type) && typeof raw.lastWallpaper.value === "string" && raw.lastWallpaper.value.length < 2000 ? { type: raw.lastWallpaper.type, value: raw.lastWallpaper.value } : undefined);
+    pick("openFolds", Array.isArray(raw.openFolds) ? raw.openFolds.filter((k) => typeof k === "string" && k.length < 60).slice(0, 80) : undefined);
+    pick("tasksBackdrop", ["on", "off"].includes(raw.tasksBackdrop) ? raw.tasksBackdrop : undefined);
+    pick("weatherStyle", ["inline", "stacked"].includes(raw.weatherStyle) ? raw.weatherStyle : undefined);
+    pick("notesBanner", ["on", "off"].includes(raw.notesBanner) ? raw.notesBanner : undefined);
+    pick("pinTitles", ["show", "hide"].includes(raw.pinTitles) ? raw.pinTitles : undefined);
+    pick("notesSide", ["notes", "tasks", "clips"].includes(raw.notesSide) ? raw.notesSide : undefined);
+    pick("tasksView", ["list", "calendar"].includes(raw.tasksView) ? raw.tasksView : undefined);
+    pick("tasksCal", ["month", "week", "day"].includes(raw.tasksCal) ? raw.tasksCal : undefined);
+    pick("settingsSide", raw.settingsSide === "left" ? "left" : raw.settingsSide === "right" ? "right" : undefined);
     pick(
       "welcomeSeen",
       typeof raw.welcomeSeen === "boolean" ? raw.welcomeSeen : undefined,
@@ -1623,27 +1891,109 @@ const StorageManager = (() => {
 
     pick("clockPosition", normalizeClockPosition(raw.clockPosition));
     pick(
-      "clockFont",
-      [
-        "system",
-        "default",
-        "thin",
-        "light",
-        "app",
-        "serif",
-        "mono",
-        "handwriting",
-      ].includes(raw.clockFont)
-        ? raw.clockFont
+      "recentColors",
+      Array.isArray(raw.recentColors)
+        ? raw.recentColors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5)
         : undefined,
     );
+    pick("backupFreq", ["off", "daily", "weekly", "monthly"].includes(raw.backupFreq) ? raw.backupFreq : undefined);
+    pick("backupDay", Number.isInteger(raw.backupDay) && raw.backupDay >= 0 && raw.backupDay <= 6 ? raw.backupDay : undefined);
+    pick("backupDate", Number.isInteger(raw.backupDate) && raw.backupDate >= 1 && raw.backupDate <= 31 ? raw.backupDate : undefined);
+    pick("clockFont", CLOCK_FONTS.some((f) => f.value === raw.clockFont) ? raw.clockFont : undefined);
     pick(
       "clockColor",
       /^#[0-9a-f]{6}$/i.test(raw.clockColor || "") || raw.clockColor === ""
         ? raw.clockColor
         : undefined,
     );
+    pick("clockScale", num(raw.clockScale, 60, 130));
+    pick("greetingScale", num(raw.greetingScale, 28, 450));
+    pick("metaScale", num(raw.metaScale, 70, 150));
+    pick("weatherScale", num(raw.weatherScale, 70, 150));
+    pick(
+      "clockStyle",
+      typeof raw.clockStyle === "string"
+        ? raw.clockStyle === "thin"
+          ? "classic"
+          : raw.clockStyle
+        : undefined,
+    );
+    pick("clockFill", ["gradient", "accent", "solid"].includes(raw.clockFill) ? raw.clockFill : undefined);
+    pick(
+      "clockGradient",
+      raw.clockGradient && typeof raw.clockGradient === "object"
+        ? {
+            from: HEX.test(raw.clockGradient.from || "")
+              ? raw.clockGradient.from
+              : "#f472a6",
+            to: HEX.test(raw.clockGradient.to || "")
+              ? raw.clockGradient.to
+              : "#60a5fa",
+            angle: num(raw.clockGradient.angle, 0, 360) ?? 90,
+            auto: raw.clockGradient.auto === true,
+          }
+        : undefined,
+    );
+    pick("pinsColumns", Number(raw.pinsColumns) === 1 ? 1 : undefined);
+    ["greeting", "weather", "date"].forEach((part) => {
+      pick(`${part}Fill`, ["clock", "solid", "gradient"].includes(raw[`${part}Fill`]) ? raw[`${part}Fill`]
+        : part === "date" && (raw.dayColor || raw.dateColor) ? "solid" : undefined);
+      const gradient = raw[`${part}Gradient`];
+      if (gradient && typeof gradient === "object") {
+        pick(`${part}Gradient`, {
+          from: HEX.test(gradient.from || "") ? gradient.from : "#f472a6",
+          to: HEX.test(gradient.to || "") ? gradient.to : "#60a5fa",
+          angle: num(gradient.angle, 0, 360) ?? 90,
+        });
+      }
+    });
+    pick("dateWithClock", typeof raw.dateWithClock === "boolean" ? raw.dateWithClock : undefined);
+    pick("tasksColor", /^#[0-9a-f]{6}$/i.test(raw.tasksColor || "") ? raw.tasksColor : undefined);
+    pick("tasksFont", CLOCK_FONTS.some((f) => f.value === raw.tasksFont) ? raw.tasksFont : undefined);
+    pick("homeTaskCount", [3, 5, 7].includes(Number(raw.homeTaskCount)) ? Number(raw.homeTaskCount) : undefined);
+    ["clockShadow", "greetingShadow", "dateShadow", "weatherShadow", "tasksShadow"].forEach((k) => {
+      pick(k, raw[k] === "auto" ? "soft" : ["off", "soft", "strong", "inner", "engraved"].includes(raw[k]) ? raw[k] : undefined);
+      pick(`${k}Color`, HEX.test(raw[`${k}Color`] || "") ? raw[`${k}Color`] : undefined);
+    });
+    pick("weatherWithDate", typeof raw.weatherWithDate === "boolean" ? raw.weatherWithDate : undefined);
+    pick("greetingFont", CLOCK_FONTS.some((f) => f.value === raw.greetingFont) ? raw.greetingFont : undefined);
+    pick("weatherFont", CLOCK_FONTS.some((f) => f.value === raw.weatherFont) ? raw.weatherFont : undefined);
+    pick("pinsPer", [0, 2, 3].includes(Number(raw.pinsPer)) ? Number(raw.pinsPer) : undefined);
+    pick(
+      "homeGrid",
+      raw.homeGrid && typeof raw.homeGrid === "object" ? raw.homeGrid : undefined,
+    );
+    pick(
+      "homeAlign",
+      raw.homeAlign && typeof raw.homeAlign === "object" ? raw.homeAlign : undefined,
+    );
+    ["greetingColor", "metaColor", "weatherColor", "dayColor", "dateColor", "boardsBackground", "notesBackground", "notesBannerColor", "tasksBackground", "searchBackground", "topbarBackground"].forEach((key) =>
+      pick(
+        key,
+        /^#[0-9a-f]{6}$/i.test(raw[key] || "") || raw[key] === "" ? raw[key] : undefined,
+      ),
+    );
     pick("topbarOpacity", num(raw.topbarOpacity, 0, 100));
+    pick("topbarItems", ["menu", "bar"].includes(raw.topbarItems) ? raw.topbarItems : undefined);
+    pick("topbarLabels", raw.topbarLabels && typeof raw.topbarLabels === "object" ? { left: raw.topbarLabels.left === "words" ? "words" : "icons", center: raw.topbarLabels.center === "icons" ? "icons" : "words", right: raw.topbarLabels.right === "words" ? "words" : "icons" } : undefined);
+    pick("topbarPinned", Array.isArray(raw.topbarPinned) ? ["library", "focusTimer", "workspace", "gmail", "palette", "settings"].filter((id) => raw.topbarPinned.includes(id)) : undefined);
+    ["homeRotation", "widgetOpacity"].forEach((key) => {
+      const clean = {};
+      const ids = ["clockWidget", "greetingWidget", "homeDate", "homeWeather", "navSearchBar", "homePinned", "homeTodos"];
+      ids.forEach((id) => {
+        const value = num(raw[key]?.[id], key === "homeRotation" ? -180 : 0, key === "homeRotation" ? 180 : 100);
+        if (value !== undefined) clean[id] = value;
+      });
+      out[key] = clean;
+    });
+    if (raw.settingsPanel && typeof raw.settingsPanel === "object") {
+      const clean = {};
+      ["x", "y", "width", "height", "rotation"].forEach((key) => {
+        const value = num(raw.settingsPanel[key], key === "rotation" ? -30 : 0, key === "rotation" ? 30 : 10000);
+        if (value !== undefined) clean[key] = value;
+      });
+      out.settingsPanel = clean;
+    }
     pick("widgetBgOpacity", num(raw.widgetBgOpacity, 0, 100));
     pick("notesOpacity", num(raw.notesOpacity, 0, 100));
     pick(
@@ -1656,6 +2006,7 @@ const StorageManager = (() => {
         ? raw.performanceMode
         : undefined,
     );
+    pick("syncData", typeof raw.syncData === "boolean" ? raw.syncData : undefined);
     pick("wpShadowAuto", typeof raw.wpShadowAuto === "boolean" ? raw.wpShadowAuto : undefined);
     pick("wpShadowOpacity", num(raw.wpShadowOpacity, 0, 100));
     pick(
@@ -1695,6 +2046,10 @@ const StorageManager = (() => {
           }
         : undefined,
     );
+    pick(
+      "wpPalette",
+      Array.isArray(raw.wpPalette) ? raw.wpPalette.filter((c) => HEX.test(c || "")).slice(0, 5) : undefined,
+    );
     pick("lastSavedBoardId", str(raw.lastSavedBoardId, 120));
 
     pick(
@@ -1719,7 +2074,21 @@ const StorageManager = (() => {
           out.widgets[k] = raw.widgets[k];
       });
     }
-    return out;
+    const sameShape = (v, d) =>
+      typeof v === typeof d &&
+      (typeof v !== "object" || (v !== null && d !== null && Array.isArray(v) === Array.isArray(d)));
+    Object.keys(DEFAULT_SETTINGS).forEach((k) => {
+      if (handled.has(k) || raw[k] === undefined || !sameShape(raw[k], DEFAULT_SETTINGS[k])) return;
+      if (typeof raw[k] === "string") base[k] = raw[k].slice(0, 4000);
+      else if (typeof raw[k] === "number") { if (Number.isFinite(raw[k])) base[k] = raw[k]; }
+      else if (typeof raw[k] === "object") {
+        try {
+          const copy = JSON.parse(JSON.stringify(raw[k]));
+          if (JSON.stringify(copy).length <= 200000) base[k] = copy;
+        } catch {}
+      } else base[k] = raw[k];
+    });
+    return base;
   }
 
   function importJSON(file, onDone) {
@@ -1747,25 +2116,35 @@ const StorageManager = (() => {
           typeof imported.media === "object" &&
           !Array.isArray(imported.media)
         ) {
+          const MAX_MEDIA_CHARS = Math.ceil(MAX_IMPORT_MEDIA_BYTES * 1.4);
+          let taken = 0;
           for (const [id, value] of Object.entries(imported.media)) {
+            if (taken >= MAX_IMPORT_MEDIA) break;
             if (!/^[a-z0-9_-]{1,128}$/i.test(id)) continue;
             if (
               typeof value !== "string" ||
               !/^data:(image|video)\//i.test(value)
             )
               continue;
+            if (value.length > MAX_MEDIA_CHARS) continue;
             await putMedia(id, value);
+            taken++;
+            await new Promise((r) => setTimeout(r, 0));
           }
         }
         if (imported.data) data = refill(data, restoredData);
         if (imported.settings) settings = refill(settings, restoredSettings);
+        const home = HAS_EXT && EXT.runtime?.getURL ? EXT.runtime.getURL("") : "";
+        const rehome = (v) => (home && typeof v === "string" ? v.replace(/^(chrome|moz)-extension:\/\/[^/]+\//i, home) : v);
+        settings.backgroundValue = rehome(settings.backgroundValue);
+        (data.wallpapers || []).forEach((wp) => wp && (wp.value = rehome(wp.value)));
+        (settings.customPresets || []).forEach((p) => p && (p.backgroundValue = rehome(p.backgroundValue)));
         normalizeNoteTabs(data);
         normalizeFeatureState(data);
         normalizeSessions(data);
         normalizeReadLater(data);
         normalizeWorkspaces(data);
-        // A restore replays someone's past. Without this, every todo in the
-        // backup whose time already passed today would chime on load.
+
         muteRemindersFromNow();
         saveImmediate();
         await pruneMedia();
@@ -1780,11 +2159,6 @@ const StorageManager = (() => {
     reader.readAsText(file);
   }
 
-  /**
-   * Draws a line under every reminder that is currently due or overdue, so a
-   * fresh set of data cannot announce things the user never scheduled in this
-   * session.
-   */
   function muteRemindersFromNow() {
     const now = Date.now();
     data.remindersMutedBefore = now;
@@ -1837,6 +2211,7 @@ const StorageManager = (() => {
     flush,
     getData,
     getSettings,
+    defaults: () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
     exportJSON,
     importJSON,
     resetAll,
@@ -1846,6 +2221,13 @@ const StorageManager = (() => {
     resolveMedia,
     pruneMedia,
     repairMedia,
+    drainInboxQueue,
+    drainClipQueue,
+    drainPopupQueue,
+    queuedWork,
+    INBOX_QUEUE_KEY,
+    UPDATE_PENDING_KEY,
+    flushSync,
     isMediaRef,
     refId,
     sanitizeSettings,
@@ -1860,9 +2242,10 @@ const StorageManager = (() => {
     MAX_NOTE_TABS,
     MAX_NOTE_CHARS,
     setBootBg,
-    setBootPreview,
     getWriterId: () => WRITER_ID,
     isOwnWriter,
+    adoptData,
+    markExternalChange,
     SURFACE_KEYS,
     DEFAULT_SETTINGS,
     DEFAULT_DATA,

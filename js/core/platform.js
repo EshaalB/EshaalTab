@@ -7,11 +7,52 @@ if (typeof window.$$ === "undefined") {
   window.$$ = (sel) => document.querySelectorAll(sel);
 }
 
-/* Shape and typeface catalogues.
-   One table per axis, read by Settings to build its menus, by the theme code
-   to apply the choice and by storage to validate an imported profile - so a
-   new corner scale or typeface is one entry here rather than four matching
-   edits across three files. The first entry of each is the shipped default. */
+const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+
+const POPUP_QUEUE_KEY = "popupQueue";
+
+function applyPopupOps(data, ops) {
+  let changed = 0;
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+  for (const op of Array.isArray(ops) ? ops : []) {
+    if (!op || typeof op !== "object") continue;
+    if (op.type === "bookmark" && op.bookmark?.url) {
+      if (!Array.isArray(data.boards)) data.boards = [];
+      let board = data.boards.find((b) => b.id === op.boardId) || data.boards.find((b) => b.name === "Inbox");
+      if (!board) {
+        board = { id: newId(), name: "Inbox", color: null, col: null, order: data.boards.length, bookmarks: [] };
+        data.boards.push(board);
+      }
+      if (!Array.isArray(board.bookmarks)) board.bookmarks = [];
+      const sameUrl = (u) => String(u || "").trim().toLowerCase().replace(/\/+$/, "");
+      if (board.bookmarks.some((b) => b.id === op.bookmark.id || sameUrl(b.url) === sameUrl(op.bookmark.url))) continue;
+      board.bookmarks.push({ ...op.bookmark, order: board.bookmarks.length });
+      changed++;
+    } else if (op.type === "readLater" && op.url) {
+      if (!Array.isArray(data.readLater)) data.readLater = [];
+      const title = String(op.title || op.url).slice(0, 300);
+      const existing = data.readLater.find((i) => i && i.url === op.url);
+      if (existing) Object.assign(existing, { addedAt: op.ts || Date.now(), read: false, title });
+      else data.readLater.unshift({ id: newId(), url: String(op.url).slice(0, 2000), title, addedAt: op.ts || Date.now(), read: false });
+      if (data.readLater.length > 200) data.readLater.length = 200;
+      changed++;
+    } else if (op.type === "stash" && op.session?.id) {
+      if (!Array.isArray(data.sessions)) data.sessions = [];
+      if (data.sessions.some((x) => x.id === op.session.id)) continue;
+      data.sessions.unshift(op.session);
+      if (data.sessions.length > 30) data.sessions.length = 30;
+      changed++;
+    } else if (op.type === "unstash" && op.id) {
+      const before = (data.sessions || []).length;
+      data.sessions = (data.sessions || []).filter((x) => x.id !== op.id);
+      changed += before !== data.sessions.length ? 1 : 0;
+    }
+  }
+  return changed;
+}
+
+const DEFAULT_ACCENT = "#ffa1bd";
+
 const CORNER_STYLES = [
   {
     value: "16px",
@@ -22,7 +63,6 @@ const CORNER_STYLES = [
       "--r-sm": "10px",
       "--r-md": "14px",
       "--r-lg": "16px",
-      "--r-xl": "20px",
       "--r-pill": "9999px",
     },
   },
@@ -35,7 +75,6 @@ const CORNER_STYLES = [
       "--r-sm": "6px",
       "--r-md": "8px",
       "--r-lg": "10px",
-      "--r-xl": "12px",
       "--r-pill": "12px",
     },
   },
@@ -44,37 +83,28 @@ const CORNER_STYLES = [
     label: "Sharp",
     cls: ["radius-sharp"],
     vars: {
-      "--r-xs": "0px",
-      "--r-sm": "0px",
-      "--r-md": "0px",
-      "--r-lg": "0px",
-      "--r-xl": "0px",
-      "--r-pill": "0px",
+      "--r-xs": "2px",
+      "--r-sm": "2px",
+      "--r-md": "3px",
+      "--r-lg": "4px",
+      "--r-pill": "4px",
     },
   },
 ];
 
 const APP_FONTS = [
-  {
-    value: "inter",
-    label: "Inter",
-    stack:
-      "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  },
-  {
-    value: "sans-serif",
-    label: "System UI",
-    stack:
-      "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  },
-  { value: "geometric", label: "Outfit", stack: "'Outfit', system-ui, sans-serif" },
-  { value: "rounded", label: "Lexend", stack: "'Lexend', system-ui, sans-serif" },
-  { value: "serif", label: "Lora", stack: "'Lora', Georgia, serif" },
-  { value: "slab", label: "Roboto Slab", stack: "'Roboto Slab', Georgia, serif" },
-  { value: "monospace", label: "JetBrains Mono", stack: "'JetBrains Mono', monospace" },
+  { value: "helvetica", label: "Helvetica", stack: "'Helvetica Neue', Helvetica, Arial, sans-serif" },
+  { value: "legible", label: "Hyperlegible", stack: "'Atkinson Hyperlegible Next', system-ui, sans-serif" },
+  { value: "lexend", label: "Calm (Lexend)", preview: 14, stack: "'Lexend', system-ui, sans-serif" },
+  { value: "grotesk", label: "Quirky (Bricolage)", stack: "'Bricolage Grotesque', system-ui, sans-serif" },
+  { value: "rounded", label: "Rounded (Nunito)", preview: 14, stack: "'Nunito', system-ui, sans-serif" },
+  { value: "serif", label: "Bookish (Newsreader)", preview: 16, stack: "'Newsreader', Georgia, serif" },
+  { value: "typewriter", label: "Typewriter", stack: "'Courier Prime', 'Courier New', monospace" },
+  { value: "monospace", label: "Code (JetBrains Mono)", preview: 13, stack: "'JetBrains Mono', monospace" },
   {
     value: "handwriting",
-    label: "Caveat",
+    label: "Handwritten (Caveat)",
+    preview: 18,
     stack: "'Caveat', ui-rounded, cursive",
     cls: "font-handwriting",
   },
@@ -83,7 +113,22 @@ const APP_FONTS = [
 const CORNER_RADII = CORNER_STYLES.map((c) => c.value);
 const APP_FONT_VALUES = APP_FONTS.map((f) => f.value);
 
-/** Resolves a stored choice - including a retired or absent one - to a table entry. */
+const CLOCK_FONTS = [
+  { value: "app", label: "Match app font", stack: "var(--font-app, var(--font-default, 'Helvetica Neue', Helvetica, Arial, sans-serif))", weight: 500, spacing: "-0.02em" },
+  { value: "system", label: "System", stack: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", weight: 400, spacing: "-0.03em" },
+  { value: "lexend", label: "Calm (Lexend)", stack: "'Lexend', system-ui, sans-serif", weight: 300, spacing: "-0.03em" },
+  { value: "default", label: "Digital (Orbitron)", stack: "'Orbitron', var(--font-app, sans-serif)", weight: 700, spacing: "0.02em" },
+  { value: "condensed", label: "Tall (Bebas Neue)", stack: "'Bebas Neue', Impact, sans-serif", weight: 400, spacing: "0.02em" },
+  { value: "grotesk", label: "Quirky (Bricolage)", stack: "'Bricolage Grotesque', system-ui, sans-serif", weight: 600, spacing: "-0.03em" },
+  { value: "rounded", label: "Rounded (Nunito)", stack: "'Nunito', system-ui, sans-serif", weight: 800, spacing: "-0.02em" },
+  { value: "display", label: "Chunky serif (Young Serif)", stack: "'Young Serif', Georgia, serif", weight: 400, spacing: "-0.02em" },
+  { value: "serif", label: "Editorial serif (Newsreader)", stack: "'Newsreader', Georgia, serif", weight: 400, spacing: "-0.02em" },
+  { value: "typewriter", label: "Typewriter", stack: "'Courier Prime', 'Courier New', monospace", weight: 400, spacing: "-0.04em" },
+  { value: "mono", label: "Monospace", stack: "'JetBrains Mono', ui-monospace, Consolas, monospace", weight: 400, spacing: "-0.03em" },
+  { value: "handwriting", label: "Handwriting", stack: "'Caveat', cursive", weight: 700, spacing: "normal" },
+];
+const clockFont = (v) => CLOCK_FONTS.find((f) => f.value === v) || CLOCK_FONTS[0];
+
 const cornerStyle = (v) =>
   CORNER_STYLES.find((c) => c.value === v) || CORNER_STYLES[0];
 const appFont = (v) => APP_FONTS.find((f) => f.value === v) || APP_FONTS[0];
@@ -97,12 +142,49 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const SAFE_URL_SCHEME =
+  /^(?:https?:|mailto:|chrome-extension:|blob:|data:image\/|data:video\/)/i;
+const URL_ATTRS = new Set(["href", "src", "xlink:href", "action", "formaction"]);
+
+const isSafeUrlValue = (raw) => {
+  const v = String(raw || "").trim();
+  if (!v) return true;
+
+  const bare = v.replace(/[\s\u0000-\u001f\u007f]/g, "");
+  if (!URL_SCHEME.test(bare)) return true;
+  return SAFE_URL_SCHEME.test(bare);
+};
+
+function sanitizeFragment(root) {
+  root.querySelectorAll("*").forEach((node) => {
+    const tag = node.tagName.toLowerCase();
+    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed") {
+      node.remove();
+      return;
+    }
+
+    for (const attr of [...node.attributes]) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on")) {
+        node.removeAttribute(attr.name);
+        continue;
+      }
+      if (URL_ATTRS.has(name) && !isSafeUrlValue(attr.value)) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  });
+  return root;
+}
+
 function setSafeHTML(el, html) {
   if (!el) return;
   const parsed = new DOMParser().parseFromString(
     "<!doctype html><html><body>" + (html || "") + "</body></html>",
     "text/html",
   );
+  sanitizeFragment(parsed.body);
   el.replaceChildren(
     ...Array.from(parsed.body.childNodes, (node) =>
       document.importNode(node, true),
@@ -110,23 +192,18 @@ function setSafeHTML(el, html) {
   );
 }
 
+const HREF_ALLOWED = /^(?:https?:|about:|file:|chrome:|chrome-extension:|edge:|mailto:)/i;
+
 function safeHref(url) {
   if (!url) return "#";
   const s = String(url).trim();
-  if (/^javascript:/i.test(s)) return "#";
-  if (
-    s.startsWith("http://") ||
-    s.startsWith("https://") ||
-    s.startsWith("//") ||
-    s.startsWith("chrome") ||
-    s.startsWith("about:") ||
-    s.startsWith("edge://") ||
-    s.startsWith("file://")
-  )
-    return s;
-  return "https://" + s;
+  if (s.startsWith("//")) return "https:" + s;
+  if (HREF_ALLOWED.test(s)) return s;
+
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) return "https://" + s;
+  return "#";
 }
- 
+
 let gestureOrigin = null;
 document.addEventListener(
   "pointerdown",
@@ -139,8 +216,6 @@ document.addEventListener(
   document.addEventListener(
     evt,
     () => {
-      // After the click that follows this gesture has been dispatched, so the
-      // click handlers still see where the drag started.
       setTimeout(() => {
         gestureOrigin = null;
       }, 0);
@@ -149,7 +224,6 @@ document.addEventListener(
   ),
 );
 
- 
 function visibleInterval(fn, ms, opts = {}) {
   const leading = opts.leading !== false;
   let id = null;
@@ -226,22 +300,68 @@ const HAS_EXT = (() => {
   }
 })();
 
-const PermissionManager = (() => {
-  const RECOMMENDED = ["tabs", "bookmarks", "history"];
-  async function requestRecommended() {
-    if (!(HAS_EXT && EXT.permissions?.request)) return false;
+const DataConsent = (() => {
+  const gated = IS_EXT_PROTOCOL && location.protocol === "moz-extension:";
+  let granted = new Set();
+  let known = !gated;
+  const api = () => (HAS_EXT ? EXT.permissions : null);
+  async function load() {
+    if (!gated) return true;
     try {
-      return !!(await EXT.permissions.request({ permissions: RECOMMENDED }));
+      const all = await api()?.getAll?.();
+      if (!all || !Array.isArray(all.data_collection)) {
+        known = true;
+        granted = null;
+      } else {
+        granted = new Set(all.data_collection);
+        known = true;
+      }
     } catch {
-      return false;
+      known = true;
+      granted = null;
+    }
+    return true;
+  }
+  const has = (type) => !gated || (known && (granted === null || granted.has(type)));
+  function ask(type) {
+    if (has(type)) return Promise.resolve(true);
+    try {
+      return Promise.resolve(api().request({ data_collection: [type] }))
+        .then((ok) => {
+          if (ok) granted?.add(type);
+          return !!ok;
+        })
+        .catch(() => false);
+    } catch {
+      return Promise.resolve(false);
     }
   }
-
-
-  return {
-    requestRecommended,
-  };
+  if (gated) {
+    const sync = () =>
+      load().then(() => {
+        if (typeof refreshFavicons === "function") refreshFavicons(document);
+        document.dispatchEvent(new CustomEvent("et:icons-allowed"));
+      });
+    try {
+      api()?.onAdded?.addListener(sync);
+      api()?.onRemoved?.addListener(sync);
+    } catch {}
+  }
+  return { gated, load, has, ask };
 })();
+
+function enableWebIcons() {
+  return DataConsent.ask("bookmarksInfo").then((ok) => {
+    if (!ok) return false;
+    const s = StorageManager.getSettings();
+    s.remoteFavicons = true;
+    s.remoteFaviconsChoice = true;
+    StorageManager.saveSettings();
+    refreshFavicons(document);
+    document.dispatchEvent(new CustomEvent("et:icons-allowed"));
+    return true;
+  });
+}
 
 let faviconApiState = "unknown";
 function probeFaviconApi() {
@@ -287,6 +407,24 @@ function refreshFavicons(root) {
   });
 }
 
+function retryFallbackFavicons() {
+  if (!document.querySelector("img[data-fav]:is(.is-fallback, [data-fav-soft])")) return;
+  refreshFavicons(document);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", retryFallbackFavicons);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && navigator.onLine)
+      retryFallbackFavicons();
+  });
+}
+
+const FAVICON_PX = (() => {
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  return dpr > 1.25 ? 64 : 32;
+})();
+
 function extFaviconUrl(pageUrl) {
   if (faviconApiState === "unavailable") return "";
   try {
@@ -295,7 +433,8 @@ function extFaviconUrl(pageUrl) {
         EXT.runtime.getURL("_favicon/") +
         "?pageUrl=" +
         encodeURIComponent(pageUrl) +
-        "&size=32"
+        "&size=" +
+        FAVICON_PX
       );
     }
   } catch {}
@@ -306,10 +445,47 @@ function remoteFaviconsAllowed() {
     return (
       typeof StorageManager !== "undefined" &&
       StorageManager.getSettings &&
-      StorageManager.getSettings().remoteFavicons === true
+      StorageManager.getSettings().remoteFavicons === true &&
+      DataConsent.has("bookmarksInfo")
     );
   } catch {
     return false;
+  }
+}
+
+const FAV_MEMO_KEY = "et-fav-memo";
+let favMemo = null;
+const isLocalFavicon = (src) => /\/_favicon\/|^data:/.test(src || "");
+const isGuessedFavicon = (src) => /^https:\/\/icons\.duckduckgo\.com\//.test(src || "");
+function favMemoGet(domain) {
+  if (!favMemo) {
+    try {
+      favMemo = JSON.parse(localStorage.getItem(FAV_MEMO_KEY) || "{}");
+    } catch {
+      favMemo = {};
+    }
+    const stale = Object.keys(favMemo).filter((d) => isLocalFavicon(favMemo[d]) || isGuessedFavicon(favMemo[d]));
+    if (stale.length) {
+      stale.forEach((d) => delete favMemo[d]);
+      try {
+        localStorage.setItem(FAV_MEMO_KEY, JSON.stringify(favMemo));
+      } catch {}
+    }
+  }
+  return favMemo[domain] || "";
+}
+function favMemoSet(domain, src) {
+  if (!domain || isLocalFavicon(src) || isGuessedFavicon(src) || favMemoGet(domain) === src) return;
+  favMemo[domain] = src;
+  try {
+    localStorage.setItem(FAV_MEMO_KEY, JSON.stringify(favMemo));
+  } catch {}
+}
+function favDomain(url) {
+  try {
+    return new URL(url.startsWith("http") ? url : "https://" + url).hostname;
+  } catch {
+    return "";
   }
 }
 
@@ -324,9 +500,22 @@ function faviconSrcSet(url) {
 
   const chain = [];
   const bundledIcons = {
+    "github.com": "icons/favicons/github.svg",
     "youtube.com": "icons/favicons/youtube.svg",
     "www.youtube.com": "icons/favicons/youtube.svg",
-    "mail.google.com": "icons/favicons/gmail.svg",
+    "mail.google.com": "icons/google-apps/gmail.png",
+    "calendar.google.com": "icons/google-apps/calendar.png",
+    "drive.google.com": "icons/google-apps/drive.png",
+    "docs.google.com": "icons/google-apps/docs.png",
+    "classroom.google.com": "icons/google-apps/classroom.png",
+    "scholar.google.com": "icons/google-apps/scholar.png",
+    "translate.google.com": "icons/google-apps/translate.png",
+    "gemini.google.com": "icons/google-apps/gemini.png",
+    "aistudio.google.com": "icons/google-apps/ai-studio.png",
+    "notebooklm.google.com": "icons/google-apps/notebooklm.png",
+    "keep.google.com": "icons/google-apps/keep.png",
+    "meet.google.com": "icons/google-apps/meet.png",
+    "photos.google.com": "icons/google-apps/photos.png",
   };
   if (bundledIcons[domain]) {
     try {
@@ -339,26 +528,42 @@ function faviconSrcSet(url) {
       chain.push(bundledIcons[domain]);
     }
   }
-  const ext = extFaviconUrl(url);
-  if (ext) chain.push(ext);
+  chain.push(favMemoGet(domain));
   const allowRemote = remoteFaviconsAllowed();
   if (domain && allowRemote) {
-    chain.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
     chain.push(
-      `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(url)}&sz=128`,
+      `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(url)}&sz=${FAVICON_PX <= 32 ? 64 : 128}`,
     );
   }
   if (origin && allowRemote && /^https?:$/.test(new URL(origin).protocol)) {
     chain.push(origin + "/favicon.ico");
   }
+  if (domain && allowRemote) chain.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
+  const ext = extFaviconUrl(url);
+  if (ext) chain.push(ext);
   const uniq = [...new Set(chain.filter(Boolean))];
   return { src: uniq[0] || "", fallbacks: uniq.slice(1) };
+}
+const warmedFavicons = [];
+function warmFavicons(urls) {
+  try {
+    const last = Number(localStorage.getItem("et_fav_warm") || 0);
+    if (Date.now() - last < 864e5) return;
+    localStorage.setItem("et_fav_warm", String(Date.now()));
+  } catch {}
+  const srcs = new Set(urls.map((u) => faviconSrcSet(u).src).filter((s) => /^https?:/.test(s)));
+  srcs.forEach((src) => {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.src = src;
+    warmedFavicons.push(img);
+  });
 }
 function faviconAttr(url) {
   const { src, fallbacks } = faviconSrcSet(url);
   return (
     `src="${src}" data-fav data-fav-url="${String(url).replace(/"/g, "&quot;")}" ` +
-    `referrerpolicy="no-referrer" decoding="async" ` +
+    `referrerpolicy="no-referrer" decoding="async" loading="lazy" ` +
     `data-fav-fallbacks="${fallbacks.join("|")}"`
   );
 }
@@ -397,8 +602,12 @@ function wireFavicons(root) {
       .split("|")
       .filter(Boolean);
     const triedUrls = new Set([img.src]);
+    const domain = favDomain(img.getAttribute("data-fav-url") || "");
+    const remembered = favMemoGet(domain);
     let fbIndex = 0;
     let attempts = 0;
+
+    let smallButReal = null;
 
     const tryNextFallback = () => {
       attempts++;
@@ -410,11 +619,21 @@ function wireFavicons(root) {
 
       while (fbIndex < fbs.length) {
         const nextUrl = fbs[fbIndex++];
+        if (smallButReal && isGuessedFavicon(nextUrl)) continue;
         if (nextUrl && !triedUrls.has(nextUrl)) {
           triedUrls.add(nextUrl);
           img.src = nextUrl;
           return;
         }
+      }
+
+      if (smallButReal) {
+        const best = smallButReal;
+        smallButReal = null;
+        fbIndex = fbs.length;
+        if (img.src === best) handleLoad();
+        else img.src = best;
+        return;
       }
 
       img.src = FAVICON_FALLBACK;
@@ -424,9 +643,20 @@ function wireFavicons(root) {
     const handleLoad = () => {
       if (img.src === FAVICON_FALLBACK) {
         markFallback(img);
-      } else {
-        clearFallback(img);
+        return;
       }
+
+      const natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+      const bundled = /\/icons\/(favicons|google-apps)\//.test(img.src);
+      if (!bundled && natural > 0 && natural < 32 && fbIndex < fbs.length && img.src !== remembered) {
+        smallButReal = img.src;
+        tryNextFallback();
+        return;
+      }
+      clearFallback(img);
+      if (isLocalFavicon(img.src) && fbs.some((u) => /^https?:/.test(u))) img.dataset.favSoft = "1";
+      else delete img.dataset.favSoft;
+      favMemoSet(domain, img.src);
     };
 
     const handleError = () => {
@@ -447,18 +677,9 @@ const CustomTooltip = (() => {
   let tooltipEl = null;
   let showTimeout = null;
   let activeTarget = null;
-  // The element a *pending* reveal is armed for. `activeTarget` is only set
-  // once the tooltip is actually on screen, so it cannot tell a leave handler
-  // whether there is still a timer in flight - which is how a label for a
-  // button the pointer had already left arrived 250ms later and then stayed
-  // there, with nothing left to hover off to take it down again.
+
   let pendingTarget = null;
-  // A control the pointer has already used. Clicking a toolbar icon repaints
-  // what is under the cursor, which fires a fresh `pointerover` on the button
-  // and re-armed the label - so opening the Sessions popover put the words
-  // "Saved sessions" back on screen, on top of the panel that had just
-  // answered the question. A tooltip explains a control you have not pressed
-  // yet; once you press it, it has nothing left to say until you come back.
+
   let suppressedTarget = null;
 
   function ensureTooltip() {
@@ -479,13 +700,17 @@ const CustomTooltip = (() => {
 
   function isIconOnly(el) {
     if (el.hasAttribute("data-no-tooltip")) return false;
-    if (el.hasAttribute("data-tooltip")) return true;
     const text = (el.textContent || "").replace(/\s+/g, "");
     return text.length <= 2;
   }
 
   function show(target) {
     if (!isIconOnly(target)) {
+      if (target.hasAttribute("title")) {
+        if (!target.hasAttribute("aria-label") && !(target.textContent || "").trim())
+          target.setAttribute("aria-label", target.getAttribute("title"));
+        target.removeAttribute("title");
+      }
       hide();
       return;
     }
@@ -518,14 +743,11 @@ const CustomTooltip = (() => {
     const rect = target.getBoundingClientRect();
     const tooltipRect = tooltipEl.getBoundingClientRect();
 
-    // Determine available vertical and horizontal space
     const spaceAbove = rect.top;
     const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceLeft = rect.left;
-    const spaceRight = window.innerWidth - rect.right;
 
     let top;
-    // Prefer placing in the side with more available vertical clearance
+
     if (spaceBelow >= tooltipRect.height + 12 && spaceAbove < 90) {
       top = rect.bottom + 8;
     } else if (spaceAbove >= tooltipRect.height + 12) {
@@ -536,7 +758,6 @@ const CustomTooltip = (() => {
 
     let left = rect.left + rect.width / 2 - tooltipRect.width / 2;
 
-    // Edge alignment when trigger is in screen corners
     if (rect.left < 80) {
       left = Math.max(12, rect.left);
     } else if (rect.right > window.innerWidth - 80) {
@@ -559,9 +780,7 @@ const CustomTooltip = (() => {
   function hide() {
     activeTarget = null;
     pendingTarget = null;
-    // `suppressedTarget` is deliberately not cleared here: hide() runs on the
-    // press itself, and clearing it there would let the repaint that follows
-    // re-arm the very label the press was meant to retire.
+
     if (showTimeout) clearTimeout(showTimeout);
     showTimeout = null;
     if (tooltipEl) {
@@ -587,12 +806,6 @@ const CustomTooltip = (() => {
       if (showTimeout) clearTimeout(showTimeout);
       pendingTarget = target;
       showTimeout = setTimeout(() => {
-        // The pointer can leave during the delay, and on a fast pass across a
-        // toolbar it usually does. Only reveal if this is still the element
-        // being pointed at - or keyboard-focused, which is the other way a
-        // tooltip is asked for. Fails open: if the engine cannot answer the
-        // question, show the label, because a tooltip that occasionally
-        // arrives late is a much smaller problem than one that never arrives.
         if (pendingTarget !== target) return;
         if (!target.isConnected) {
           pendingTarget = null;
@@ -614,8 +827,6 @@ const CustomTooltip = (() => {
     };
 
     const handleOut = (e) => {
-      // Leaving the control it was pressed on is what makes it explainable
-      // again, so the suppression is lifted here rather than on a timer.
       if (
         suppressedTarget &&
         !(e.relatedTarget && suppressedTarget.contains(e.relatedTarget))
@@ -648,9 +859,7 @@ const CustomTooltip = (() => {
 
     document.addEventListener("pointerdown", handleDown, { passive: true });
     window.addEventListener("scroll", hide, { passive: true });
-    // A pointer that leaves the window entirely fires no `pointerout` for the
-    // element it was last over, and a tab switched away mid-hover comes back
-    // with the label still painted over the page.
+
     document.addEventListener("pointerleave", hide, { passive: true });
     window.addEventListener("blur", hide, { passive: true });
     document.addEventListener("visibilitychange", hide, { passive: true });
@@ -659,71 +868,22 @@ const CustomTooltip = (() => {
   return { init, show, hide };
 })();
 
-/**
- * Slides a container between its measured height and 0 - the collapse/expand
- * motion shared by board cards and settings accordions. Both used to have
- * their own copy: the board version measured height and recovered from an
- * interrupted click correctly, the settings version was a bare `display`
- * toggle with no animation at all, so an accordion's own chevron glided
- * while its body snapped. One implementation now backs both.
- *
- * Height is animated explicitly rather than left to CSS, because the two
- * things CSS cannot do here are exactly the two that break a naive attempt:
- * measure `auto`, and recover when a slide is interrupted. An interrupted
- * slide is the common case - click the header twice quickly and the second
- * click arrives mid-flight - so the animation always starts from the height
- * the element is at *right now*, never from a nominal 0 or a remembered
- * target. That is what removes the flicker.
- *
- * On arrival the inline height is dropped and the resting CSS state takes
- * over, so an expanded element reflows with its content afterwards instead
- * of being frozen at whatever it measured once.
- *
- * @param {HTMLElement} body The element whose height slides. Give it
- *   `height: 0; overflow: hidden` at rest (collapsed) and `height: auto` when
- *   an `is-expanded`-style class is present, the same way board cards do.
- * @param {boolean} open Slide open (true) or shut (false).
- * @param {string} animatingClass Class applied for the duration of the slide,
- *   e.g. to force `overflow: hidden` and hint `will-change` while in flight.
- * @param {number|null} knownFrom The height to slide *from*, measured by the
- *   caller before it flipped whatever class drives the CSS resting state.
- *   Every caller here toggles an `is-expanded` class (for the chevron, aria
- *   state, and so on) and only then triggers the slide - by that point the
- *   CSS rule for the new state is already active, so measuring `from` inside
- *   this function would read the height the element is *becoming*, not the
- *   one it *was*. That made every "open" slide measure a from/to gap of
- *   ~0 and skip straight to the end with no animation, while "close" (which
- *   does not depend on a class flip to know its target - the target is
- *   always 0) happened to work. Pass the pre-toggle height to sidestep it.
- */
 function slideHeight(body, open, animatingClass = "is-animating", knownFrom = null) {
   if (!body) return;
 
   const motionOk = !window.matchMedia("(prefers-reduced-motion: reduce)")
     .matches;
-  const dur =
-    parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--dur-3"),
-    ) || 300;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const dur = parseFloat(rootStyle.getPropertyValue("--dur-spring-sm")) || 0;
+  const springEase = rootStyle.getPropertyValue("--ease-spring").trim() || "cubic-bezier(0.16, 1, 0.3, 1)";
 
-  // Cancel whatever was in flight; `getBoundingClientRect` then reports the
-  // real current height, mid-slide included - used only when the caller has
-  // not supplied a pre-toggle measurement of its own.
   body.__slide?.cancel();
 
   let guard = null;
   let anim = null;
   const settle = () => {
     clearTimeout(guard);
-    // Releasing the forwards-fill is part of settling, not just something the
-    // `finish` handler does. The fill outranks the stylesheet, so an animation
-    // left filled pins the element at its last animated height and the resting
-    // CSS - `height: auto` for an open board - never gets to apply.
-    //
-    // The guard path is where this bit: it settled without cancelling and then
-    // cleared `__slide`, so the still-filled animation was unreachable for
-    // good. A board toggled again mid-slide could end up flagged open, with
-    // its contents laid out, and stuck at zero height.
+
     if (anim) {
       try {
         anim.cancel();
@@ -743,8 +903,7 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
 
   const from =
     typeof knownFrom === "number" ? knownFrom : body.getBoundingClientRect().height;
-  // Measured while the element is laid out but before it is clamped, so the
-  // target is the content's real height rather than the current one.
+
   body.classList.add(animatingClass);
   body.style.height = "auto";
   const to = open ? body.getBoundingClientRect().height : 0;
@@ -757,32 +916,17 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
 
   anim = body.animate([{ height: `${from}px` }, { height: `${to}px` }], {
     duration: dur,
-    // The same deceleration curve as --ease-out (cubic-bezier(0.16, 1, 0.3,
-    // 1)) rather than a hand-picked one: this motion and the CSS opacity fade
-    // that runs alongside it (board cards, accordion chevrons) used to ease
-    // differently and finish at different times, which read as a stutter
-    // even though nothing was actually broken.
-    easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+
+    easing: springEase,
     fill: "forwards",
   });
 
-  // Held separately from `anim`, which `settle` clears: the listeners below
-  // outlive that and must still refer to their own animation rather than to
-  // whatever (or nothing) the variable points at by the time they run.
   const thisAnim = anim;
   body.__slide = thisAnim;
 
-  // A `finish` event that never arrives is the failure this whole approach
-  // exists to rule out: an animation frame loop that is throttled or stopped
-  // (a background tab, a window that is not compositing) leaves the element
-  // pinned at its inline height forever. It settles on a wall-clock timer
-  // regardless, landing on the resting CSS state either way - and `settle`
-  // now releases the fill, so that path cannot strand a filled animation.
   guard = setTimeout(settle, dur + 120);
 
   thisAnim.addEventListener("finish", () => {
-    // `settle` does the cancelling, which releases the forwards-fill so the
-    // resting CSS state - `height: auto` for an open element - is what remains.
     settle();
   });
   thisAnim.addEventListener("cancel", () => {
@@ -809,10 +953,7 @@ const CustomSelect = (() => {
     const selectedLabel = selectedOpt.label;
     const selectedValue = selectedOpt.value;
 
-    /* A filter earns its place once the list is longer than a glance. At five
-       it was appearing on menus you could read in full without scrolling, which
-       cost a row of height and made a short list look like a database. */
-    const showSearch = normOptions.length > 9;
+    const showSearch = normOptions.length > 15;
     const searchHtml = showSearch
       ? `<div class="et-select-search-wrap"><input type="text" class="et-select-search" placeholder="Search options…" autocomplete="off" /></div>`
       : "";
@@ -975,6 +1116,15 @@ const CustomSelect = (() => {
 
     document.addEventListener("keydown", (e) => {
       const openSelect = document.querySelector(".et-custom-select.open");
+      if (e.key !== "Escape" || !openSelect) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      closeAll();
+      openSelect.querySelector(".et-select-trigger")?.focus();
+    }, true);
+
+    document.addEventListener("keydown", (e) => {
+      const openSelect = document.querySelector(".et-custom-select.open");
       if (!openSelect) return;
       if (e.key === "Escape") {
         closeAll();
@@ -1016,25 +1166,10 @@ if (document.readyState === "loading") {
   probeFaviconApi();
 }
 
-/**
- * Single registry for the top-bar popovers (sessions, workspace, logo
- * menu).
- *
- * Each popover used to close itself from its own document-click listener while
- * its trigger button called `stopPropagation()`. That combination meant
- * opening one popover never closed the others, so clicking Sessions with the
- * tasks popover open simply left both on screen. Opening now goes through here,
- * which closes every other registered popover first.
- */
 const PopoverRegistry = (() => {
   const entries = [];
   let listening = false;
 
-  /**
-   * @param {string} name Stable id, used for `closeAll(except)`.
-   * @param {() => HTMLElement|null} el Resolves the popover element.
-   * @param {() => void} close Closes this popover.
-   */
   function register(name, el, close) {
     if (entries.some((e) => e.name === name)) return;
     entries.push({ name, el, close });
@@ -1053,16 +1188,6 @@ const PopoverRegistry = (() => {
     });
   }
 
-  /**
-   * Anchors a popover to its trigger, clamped into the viewport.
-   *
-   * Flips above the trigger in the lower half of the screen so a popover
-   * opened from a bottom-row button is not pinned off-screen.
-   *
-   * @param {HTMLElement} pop The popover.
-   * @param {HTMLElement} btn The trigger it hangs off.
-   * @param {{width?: number, align?: "left"|"right"}} [opts]
-   */
   function position(pop, btn, opts = {}) {
     const { width = 340, align = "left" } = opts;
     const r = btn.getBoundingClientRect();
@@ -1091,7 +1216,6 @@ const PopoverRegistry = (() => {
     });
   }
 
-  /** Closes the topmost open popover. Returns true when one was closed. */
   function closeTop() {
     const open = entries.filter((e) => e.el()?.classList.contains("open"));
     if (!open.length) return false;
@@ -1099,35 +1223,15 @@ const PopoverRegistry = (() => {
     return true;
   }
 
-  function anyOpen() {
-    return entries.some((e) => e.el()?.classList.contains("open"));
-  }
+  const anchor = (id) => {
+    const btn = document.getElementById(id);
+    return btn?.offsetWidth ? btn : document.getElementById("barMenuBtn") || btn;
+  };
 
-  return { register, position, closeAll, closeTop, anyOpen };
+  return { register, position, closeAll, closeTop, anchor };
 })();
 
-/**
- * Colour contrast, in one place.
- *
- * Built on APCA (the Accessible Perceptual Contrast Algorithm behind the
- * WCAG 3 draft) rather than WCAG 2's (L1+0.05)/(L2+0.05) ratio. The old ratio
- * is symmetric and famously wrong at the ends of the range: it calls white on
- * mid-orange a comfortable pass and near-black on dark grey a fail, when your
- * eye says the opposite. APCA is polarity-aware - dark-on-light and
- * light-on-dark are scored by different curves, because they genuinely do not
- * read the same - which is exactly the judgement this app has to make every
- * time a user picks an accent.
- *
- * Everything is a handful of pow() calls on three channels, so it is cheap
- * enough to run per repaint.
- *
- * Reading Lc: |Lc| 90 is the strongest pairing, 75 is comfortable body text,
- * 60 is the practical floor for body copy, 45 for large or bold text, and 30
- * is about the limit for anything meant to be read at all.
- */
 const Contrast = (() => {
-  // Constants from APCA 0.98G-4g. They are a matched set; changing one alone
-  // does not produce a "slightly different" answer, it produces a wrong one.
   const C = {
     scale: 1.14,
     loConOffset: 0.027,
@@ -1169,17 +1273,12 @@ const Contrast = (() => {
       .toString(16)
       .slice(1);
 
-  /** Screen luminance Y - APCA's simple 2.4 power curve, not WCAG's piecewise. */
   function lum(color) {
     const { r, g, b } = toRgb(color);
     const p = (v) => Math.pow(v / 255, 2.4);
     return 0.2126729 * p(r) + 0.7151522 * p(g) + 0.072175 * p(b);
   }
 
-  /**
-   * @returns {number} Lc, roughly -108..106. The sign is polarity (negative is
-   *   light text on dark); the magnitude is readability.
-   */
   function lc(textColor, bgColor) {
     const soft = (y) =>
       y < C.blkThrs ? y + Math.pow(C.blkThrs - y, C.blkClmp) : y;
@@ -1198,24 +1297,29 @@ const Contrast = (() => {
     return out * 100;
   }
 
-  /** Whichever of near-black / white reads better on `bg`. */
   function ink(bg) {
     return Math.abs(lc(INK_DARK, bg)) >= Math.abs(lc(INK_LIGHT, bg))
       ? INK_DARK
       : INK_LIGHT;
   }
 
-  /** True when `bg` is light enough to want dark ink on it. */
   const isLight = (bg) => ink(bg) === INK_DARK;
 
-  // sRGB <-> OkLCH (Bjorn Ottosson's OkLab), so a colour's lightness can move
-  // while its chroma and hue stay where they are.
   const linear = (v) => {
     v /= 255;
     return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   };
   const gamma = (v) =>
     255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+
+  function ratio(a, b) {
+    const y = (color) => {
+      const { r, g, b: blue } = toRgb(color);
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(blue);
+    };
+    const [hi, lo] = [y(a), y(b)].sort((m, n) => n - m);
+    return (hi + 0.05) / (lo + 0.05);
+  }
 
   function toOklch(color) {
     const { r, g, b } = toRgb(color);
@@ -1244,7 +1348,6 @@ const Contrast = (() => {
     ];
   }
 
-  /** The colour at this lightness and hue, giving up chroma only if it must. */
   function fromOklch(L, C, h) {
     let c = C;
     for (let i = 0; i < 30; i++) {
@@ -1261,21 +1364,6 @@ const Contrast = (() => {
     return toHex({ r, g, b });
   }
 
-  /**
-   * Keeps a colour you *want* while making it legible on the ground it sits
-   * on. Used for accent-coloured text: the hue survives, only its lightness
-   * moves, and only as far as it has to.
-   *
-   * Walks lightness toward whichever ink `bg` calls for, in OkLCH, and stops
-   * the moment it clears `minLc`. It used to mix toward the ink in sRGB, which
-   * drains chroma on the way - a pastel pink darkened that way arrived as a
-   * dusty mauve, which is the "dull" accent. Moving lightness alone keeps the
-   * colour as saturated as the screen can show it at that lightness.
-   *
-   * @param {string} color Colour to preserve.
-   * @param {string} bg    Ground it will be read against.
-   * @param {number} minLc Target |Lc| - 60 body, 45 large text.
-   */
   function readable(color, bg, minLc = 60) {
     if (Math.abs(lc(color, bg)) >= minLc) return toHex(toRgb(color));
 
@@ -1293,7 +1381,7 @@ const Contrast = (() => {
       }
       if (got >= minLc) return candidate;
     }
-    // Nothing on the line cleared the bar, so hand back the closest it got.
+
     return best;
   }
 
@@ -1340,27 +1428,11 @@ const Contrast = (() => {
     });
   }
 
-  /* Comfortable chroma and lightness bands for a decorative tint - a board
-     colour, a chip, a category dot. Well short of the pure hues a colour
-     picker hands back: a fully saturated #ef4444 sitting next to text is what
-     makes a palette feel shouty, and the same hue at 58% chroma still reads
-     unmistakably as "the red board". */
   const TINT = {
     dark: { chroma: 0.58, lo: 0.5, hi: 0.66 },
     light: { chroma: 0.52, lo: 0.4, hi: 0.55 },
   };
 
-  /**
-   * Softens a chosen colour into something that can carry a surface without
-   * fighting the text on it, in the mode it will actually be seen in.
-   *
-   * The hue is left alone - that is the whole identity of the choice - while
-   * chroma is capped and lightness is pulled into a band that works against
-   * the current ground. Dark mode wants the tint lighter than its ground;
-   * light mode wants it darker. Deriving both from one seed is what lets a
-   * board keep the same colour across a theme switch instead of needing two
-   * stored values, or looking neon in one of them.
-   */
   function tint(color, mode = "dark") {
     const band = TINT[mode] || TINT.dark;
     const { h, s, l } = toHsl(color);
@@ -1377,6 +1449,7 @@ const Contrast = (() => {
     ink,
     isLight,
     readable,
+    ratio,
     tint,
     toRgb,
     toHex,
@@ -1386,3 +1459,287 @@ const Contrast = (() => {
     INK_LIGHT,
   };
 })();
+
+const Rank = (() => {
+  const words = (text) =>
+    String(text || "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean);
+
+  function typos(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev2 = null;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        row[j] = v;
+        best = Math.min(best, v);
+      }
+      if (best > max) return max + 1;
+      prev2 = prev;
+      prev = row;
+    }
+    return prev[b.length];
+  }
+
+  const prepared = new Map();
+  function prep(text) {
+    const key = String(text || "");
+    let p = prepared.get(key);
+    if (!p) {
+      const ws = words(key);
+      p = { lower: key.toLowerCase(), ws, initials: ws.map((w) => w[0]).join("") };
+      if (prepared.size > 20000) prepared.delete(prepared.keys().next().value);
+      prepared.set(key, p);
+    }
+    return p;
+  }
+
+  function score(query, text) {
+    const q = String(query || "").toLowerCase().trim();
+    if (!q || !text) return 0;
+    const { lower: t, ws, initials } = prep(text);
+    if (!t) return 0;
+    if (t === q) return 120;
+    if (t.startsWith(q)) return 100 - Math.min(20, t.length - q.length);
+    if (ws.some((w) => w.startsWith(q))) return 85;
+    if (q.length >= 2 && initials.startsWith(q)) return 80;
+    const at = t.indexOf(q);
+    if (at >= 0) return 65 - Math.min(15, at);
+    if (q.length >= 3 && ws.some((w) => w[0] === q[0] || w[1] === q[0] || w[0] === q[1])) {
+      const max = q.length >= 6 ? 2 : 1;
+      const hit = ws.some((w) => typos(q, w.slice(0, q.length + 1), max) <= max || typos(q, w, max) <= max);
+      if (hit) return 45;
+    }
+    let i = 0;
+    let gaps = 0;
+    for (let j = 0; j < t.length && i < q.length; j++) {
+      if (t[j] === q[i]) i++;
+      else if (i) gaps++;
+    }
+    if (i === q.length && q.length >= 2) return Math.max(10, 35 - gaps) + (ws.some((w) => w[0] === q[0]) ? 20 : 0);
+    return 0;
+  }
+
+  const memo = (fn, cap = 5000) => {
+    const cache = new Map();
+    return (key) => {
+      if (cache.has(key)) return cache.get(key);
+      const value = fn(key);
+      if (cache.size >= cap) cache.delete(cache.keys().next().value);
+      cache.set(key, value);
+      return value;
+    };
+  };
+
+  const host = memo((url) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return String(url || "");
+    }
+  });
+
+  return { score, host, words, memo };
+})();
+
+const LinkUsage = (() => {
+  const KEY = "et-usage";
+  const MAX = 600;
+  const DAY = 86400000;
+  let opens = null;
+
+  const norm = Rank.memo((url) => {
+    try {
+      const u = new URL(url);
+      return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/+$/, "") + u.search).toLowerCase();
+    } catch {
+      return "";
+    }
+  });
+
+  function load() {
+    if (opens) return opens;
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || "[]");
+      opens = Array.isArray(raw) ? raw.filter((o) => Array.isArray(o) && typeof o[0] === "string" && Number.isFinite(o[1])) : [];
+    } catch {
+      opens = [];
+    }
+    return opens;
+  }
+
+  function record(url) {
+    const key = norm(url);
+    if (!key || !/^https?:/i.test(String(url))) return;
+    const list = load();
+    list.push([key, Date.now()]);
+    if (list.length > MAX) list.splice(0, list.length - MAX);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  let cache = null;
+  function frecency(url) {
+    const now = Date.now();
+    if (!cache || now - cache.at > 60000 || cache.n !== load().length) {
+      const map = new Map();
+      load().forEach(([k, t]) => map.set(k, (map.get(k) || 0) + Math.exp(-(now - t) / (14 * DAY))));
+      cache = { at: now, n: load().length, map };
+    }
+    return cache.map.get(norm(url)) || 0;
+  }
+
+  function suggest(limit = 5, when = new Date()) {
+    const now = when.getTime();
+    const hour = when.getHours() + when.getMinutes() / 60;
+    const weekend = (d) => d === 0 || d === 6;
+    const today = weekend(when.getDay());
+    const votes = new Map();
+    const counts = new Map();
+    load().forEach(([k, t]) => {
+      const d = new Date(t);
+      const dh = Math.abs(d.getHours() + d.getMinutes() / 60 - hour);
+      const gap = Math.min(dh, 24 - dh);
+      const w = Math.exp(-(gap * gap) / 8) * (weekend(d.getDay()) === today ? 1 : 0.4) * Math.exp(-(now - t) / (30 * DAY));
+      votes.set(k, (votes.get(k) || 0) + w);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    return [...votes]
+      .filter(([k, v]) => counts.get(k) >= 3 && v >= 0.8)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([k]) => k);
+  }
+
+  return { record, frecency, suggest, norm };
+})();
+
+["click", "auxclick"].forEach((type) =>
+  document.addEventListener(
+    type,
+    (e) => {
+      if (type === "auxclick" && e.button !== 1) return;
+      const a = e.target.closest?.("a.dock-pin[href], a.et-pb-link[href]");
+      if (a) LinkUsage.record(a.href);
+    },
+    true,
+  ),
+);
+
+const TopbarFit = (() => {
+  let queued = 0;
+  function fit() {
+    queued = 0;
+    const bar = document.querySelector(".et-topbar");
+    if (!bar) return;
+    bar.style.removeProperty("--ui-scale");
+    const base = parseFloat(getComputedStyle(bar).getPropertyValue("--ui-scale")) || 1;
+    const k = Math.max(0.75, Math.min(1, window.innerWidth / 1100, window.innerHeight / 720));
+    if (k < 1) bar.style.setProperty("--ui-scale", String(Math.round(base * k * 1000) / 1000));
+    document.documentElement.style.setProperty("--topbar-fit", String(Math.round(k * 1000) / 1000));
+  }
+  const queue = () => {
+    if (!queued) queued = requestAnimationFrame(fit);
+  };
+  window.addEventListener("resize", queue, { passive: true });
+  document.addEventListener("DOMContentLoaded", queue);
+  return { fit: queue };
+})();
+
+const BoardGuess = (() => {
+  const SKIP = new Set(["www", "com", "org", "net", "co", "io", "app", "the", "and", "for", "with", "your", "you", "home", "page", "http", "https", "html", "index"]);
+  const cached = Rank.memo((key) => {
+    const cut = key.indexOf("\n");
+    return build(key.slice(0, cut), key.slice(cut + 1));
+  });
+  const tokens = (url, title) => cached(`${url || ""}\n${title || ""}`);
+  function build(url, title) {
+    const out = new Set();
+    let host = "";
+    try {
+      const u = new URL(url);
+      host = u.hostname.replace(/^www\./, "");
+      host.split(".").forEach((p) => p.length > 1 && !SKIP.has(p) && out.add(p));
+      u.pathname.toLowerCase().split(/[^a-z0-9]+/).forEach((p) => p.length > 2 && !SKIP.has(p) && out.add(p));
+    } catch {}
+    Rank.words(title).forEach((w) => w.length > 2 && !SKIP.has(w) && out.add(w));
+    return { host, set: out };
+  }
+
+  function similarity(a, b) {
+    if (a.host && a.host === b.host) return 1;
+    let shared = 0;
+    a.set.forEach((t) => b.set.has(t) && shared++);
+    if (!shared) return 0;
+    return shared / (a.set.size + b.set.size - shared);
+  }
+
+  function best(boards, url, title, k = 3) {
+    const item = tokens(url, title);
+    if (!item.set.size) return null;
+    const near = [];
+    (boards || []).forEach((board) =>
+      (board.bookmarks || []).forEach((bm) => {
+        const s = similarity(item, tokens(bm.url, bm.title));
+        if (s > 0) near.push([s, board.id]);
+      }),
+    );
+    if (!near.length) return null;
+    near.sort((a, b) => b[0] - a[0]);
+    const votes = new Map();
+    near.slice(0, k).forEach(([s, id]) => votes.set(id, (votes.get(id) || 0) + s));
+    const [id, score] = [...votes].sort((a, b) => b[1] - a[1])[0];
+    return score >= 0.25 ? { id, score } : null;
+  }
+
+  function findUrl(boards, url) {
+    const key = LinkUsage.norm(url);
+    if (!key) return null;
+    for (const board of boards || [])
+      for (const bm of board.bookmarks || []) if (LinkUsage.norm(bm.url) === key) return { board, bm };
+    return null;
+  }
+
+  return { best, findUrl, tokens };
+})();
+
+document.addEventListener("keydown", (e) => {
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.body.classList.contains("grid-arranging")) return;
+  const from = document.activeElement?.closest?.(".dock-pin, .et-board-tile, .et-board-chip");
+  if (!from) return;
+  const group = from.matches(".dock-pin") ? "#homePinned .dock-pin" : from.matches(".et-board-chip") ? ".et-board-chip" : ".et-board-tile";
+  const a = from.getBoundingClientRect();
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  document.querySelectorAll(group).forEach((el) => {
+    if (el === from || !el.offsetParent) return;
+    const r = el.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - ax;
+    const dy = r.top + r.height / 2 - ay;
+    const along = dx * dir[0] + dy * dir[1];
+    if (along <= 1) return;
+    const across = Math.abs(dir[0] ? dy : dx);
+    const score = along + across * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  });
+  if (!best) return;
+  e.preventDefault();
+  best.focus({ preventScroll: false });
+  best.scrollIntoView({ block: "nearest", inline: "nearest" });
+});

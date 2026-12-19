@@ -7,7 +7,6 @@ const SearchRenderer = (() => {
   const searchSideBtn = $("searchSideBtn");
   let selIndex = -1;
 
-  /** Puts the one highlight on `index`, optionally scrolling it into view. */
   function selectAt(items, index, scroll = true) {
     if (!items.length) return;
     selIndex = Math.max(0, Math.min(items.length - 1, index));
@@ -31,7 +30,6 @@ const SearchRenderer = (() => {
   }
 
   function init() {
-    // The list's key handling, reachable from outside the field as well.
     let onInputKey = () => {};
 
     if (searchSideBtn) {
@@ -56,13 +54,10 @@ const SearchRenderer = (() => {
           e.preventDefault();
           moveSel(items, -1);
         } else if (e.key === "PageDown" || e.key === "PageUp") {
-          // A page at a time, without wrapping - wrapping on a jump lands
-          // somewhere unrelated to where you were heading.
           e.preventDefault();
           if (items.length)
             selectAt(items, (selIndex < 0 ? 0 : selIndex) + (e.key === "PageDown" ? 5 : -5));
         } else if ((e.ctrlKey || e.metaKey) && (e.key === "Home" || e.key === "End")) {
-          // Plain Home/End stay with the text field, where they move the caret.
           e.preventDefault();
           if (items.length) selectAt(items, e.key === "Home" ? 0 : items.length - 1);
         } else if (e.key === "Enter") {
@@ -88,11 +83,6 @@ const SearchRenderer = (() => {
     }
 
     if (resultsContainer) {
-      /* The pointer and the keyboard share one selection. Hover used to be a
-         second, independent highlight, so after arrowing down and nudging the
-         mouse two rows were lit and Enter went to the one you were not looking
-         at. Moving over a row now selects it; no scroll, since the row is
-         already under the pointer. */
       resultsContainer.addEventListener(
         "pointermove",
         (e) => {
@@ -122,9 +112,6 @@ const SearchRenderer = (() => {
         if (isOpen()) close();
         else open();
       } else if (isOpen()) {
-        // A click in the list moves focus off the field, and the arrow keys
-        // used to stop working until the field was clicked again. They now
-        // bring focus back and carry on moving through the results.
         if (
           input &&
           document.activeElement !== input &&
@@ -165,11 +152,11 @@ const SearchRenderer = (() => {
     if (!overlay) return;
     overlay.classList.add("open");
     overlay.classList.add("active");
+    if (input) input.value = "";
     performSearch("");
 
     const doFocus = () => {
-      if (input) {
-        input.value = "";
+      if (input && isOpen()) {
         input.focus({ preventScroll: true });
       }
     };
@@ -210,7 +197,7 @@ const SearchRenderer = (() => {
           action: () => {
             close();
             const s = StorageManager.getSettings();
-            const next = s.mode === "light" ? "dark" : "light";
+            const next = window.SettingsShared.resolveMode() === "light" ? "dark" : "light";
             SettingsRenderer.setMode(next);
             ToastSystem.success(`${next === "light" ? "Light" : "Dark"} mode`);
           },
@@ -222,15 +209,15 @@ const SearchRenderer = (() => {
           action: () => {
             close();
             ViewController.show("boards");
-            showPrompt("New board", "Board name:", "Bookmarks", (val) => {
+            showPrompt("New board", "Board name", "Bookmarks", (val) => {
               if (val) BoardRenderer.addBoardAtRight(val);
             });
           },
         },
         {
           cmd: "/notes",
-          label: "Open notes",
-          desc: "Jump to your notepad",
+          label: "Open Notepad",
+          desc: "Notes, tasks and snippets",
           action: () => {
             close();
             ViewController.show("notes");
@@ -251,13 +238,13 @@ const SearchRenderer = (() => {
           desc: "Open the wallpaper controls",
           action: () => {
             close();
-            SettingsRenderer.openSideSheet("theme", "wallpaper");
+            SettingsRenderer.openSideSheet("wallpaper");
           },
         },
         {
           cmd: "/import",
           label: "Import bookmarks",
-          desc: "Import from Chrome or Raindrop",
+          desc: "Import from Chrome, CSV or JSON",
           action: () => {
             close();
             SettingsRenderer.openSideSheet("data");
@@ -269,7 +256,7 @@ const SearchRenderer = (() => {
           desc: "Choose what appears on Home",
           action: () => {
             close();
-            SettingsRenderer.openSideSheet("widgets");
+            SettingsRenderer.openSideSheet("home");
           },
         },
         {
@@ -321,7 +308,7 @@ const SearchRenderer = (() => {
         {
           cmd: "/tasks",
           label: "All tasks",
-          desc: "Every open task from your notes, in priority order",
+          desc: "Every open task, in your order",
           action: () => {
             close();
             HomeRenderer.openTodoModal();
@@ -438,12 +425,17 @@ const SearchRenderer = (() => {
       return;
     }
 
+    if (!trimmed && LinkUsage.suggest(1).length) {
+      renderMixed("", ++searchToken);
+      return;
+    }
+
     if (!trimmed) {
       setSafeHTML(
         resultsContainer,
         `
         <div class="search-hint">
-          Search tabs, boards, links, notes and history. Type <strong class="cmd-chip">/</strong> for commands, <strong class="cmd-chip">@</strong> to search only your boards, or <strong class="cmd-chip">#</strong> for a tag.
+          Type <strong class="cmd-chip">/</strong> for commands, <strong class="cmd-chip">@</strong> to search only your boards, or <strong class="cmd-chip">#</strong> for a tag.
         </div>
       `,
       );
@@ -451,9 +443,7 @@ const SearchRenderer = (() => {
     }
 
     const token = ++searchToken;
-    // `@` narrows the palette to boards and the links inside them - the
-    // browser's tabs and history are left out, which is what makes it the
-    // quick way to find something you saved rather than something you saw.
+
     if (trimmed.startsWith("@")) renderMixed(trimmed.slice(1).trim(), token, "boards");
     else renderMixed(trimmed, token);
   }
@@ -467,10 +457,12 @@ const SearchRenderer = (() => {
         : "";
     const badge =
       kind === "tab"
-        ? '<span class="sr-badge">Tab</span>'
+        ? ""
         : kind === "history"
-          ? '<span class="sr-badge sr-badge-dim">History</span>'
-          : "";
+          ? ""
+          : it.boardId
+            ? `<button type="button" class="sr-badge sr-badge-dim sr-board-link" data-show-board="${escapeHtml(it.boardId)}" aria-label="Show on ${escapeHtml(it.boardName)} board" title="Show on board">${escapeHtml(it.boardName)}</button>`
+            : "";
     return `
       <div class="search-result-item" data-act="${kind}" data-url="${escapeHtml(safeHref(it.url))}"${tabAttrs}>
         <img class="sr-favicon" ${faviconAttr(it.url)} alt="" />
@@ -502,11 +494,11 @@ const SearchRenderer = (() => {
   function noteRowHtml(it) {
     return `
       <div class="search-result-item" data-act="note" data-note-id="${escapeHtml(it.id || "")}">
+        <span class="sr-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span>
         <div class="sr-info">
           <div class="sr-title">${escapeHtml(it.title || "Notepad")}</div>
           <div class="sr-sub">${it.snippet}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Note</span>
       </div>`;
   }
   function boardRowHtml(b) {
@@ -521,7 +513,6 @@ const SearchRenderer = (() => {
           <div class="sr-title">${escapeHtml(b.name)}</div>
           <div class="sr-sub">${n} link${n === 1 ? "" : "s"}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Board</span>
       </div>`;
   }
 
@@ -529,11 +520,11 @@ const SearchRenderer = (() => {
     const n = it.tabs.length;
     return `
       <div class="search-result-item" data-act="session" data-session-id="${escapeHtml(it.id)}">
+        <span class="sr-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg></span>
         <div class="sr-info">
           <div class="sr-title">${escapeHtml(SessionManager.displayName(it))}</div>
           <div class="sr-sub">${n} tab${n === 1 ? "" : "s"} · ${escapeHtml(it.tabs.slice(0, 3).map((t) => t.title || t.url).join(", "))}</div>
         </div>
-        <span class="sr-badge sr-badge-dim">Session</span>
       </div>`;
   }
   function buildSnippet(text, term) {
@@ -547,15 +538,30 @@ const SearchRenderer = (() => {
     return `${start > 0 ? "…" : ""}${before}<strong>${match}</strong>${after}${end < text.length ? "…" : ""}`;
   }
 
-  async function renderMixed(trimmed, token, scope = "all") {
+  const itemKey = (el) => el.dataset.url || el.dataset.noteId || el.dataset.boardId || el.dataset.act || "";
+
+  const noteTexts = new Map();
+  function noteText(n) {
+    const hit = noteTexts.get(n.id);
+    if (hit && hit.at === n.updatedAt && hit.src === n.text) return hit.text;
+    const text = NoteHTML.toText(n.text || "");
+    noteTexts.set(n.id, { at: n.updatedAt, src: n.text, text });
+    return text;
+  }
+
+  async function renderMixed(trimmed, token, scope = "all", remote = null) {
     const boardsOnly = scope === "boards";
-    const [openTabs, hist] = boardsOnly
-      ? [[], []]
-      : await Promise.all([
-          BrowserSearch.tabs(trimmed),
-          BrowserSearch.history(trimmed),
-        ]);
+    if (!remote && !boardsOnly && trimmed) {
+      const pending = Promise.all([BrowserSearch.tabs(trimmed), BrowserSearch.history(trimmed)]);
+      renderMixed(trimmed, token, scope, [[], []]);
+      const got = await pending.catch(() => [[], []]);
+      if (token === searchToken && isOpen() && (got[0].length || got[1].length)) renderMixed(trimmed, token, scope, got);
+      return;
+    }
+    const [openTabs, hist] = remote || [[], []];
     if (token !== searchToken || !isOpen()) return;
+    const prev = remote ? resultsContainer.querySelectorAll(".search-result-item")[selIndex] : null;
+    const prevKey = prev ? itemKey(prev) : "";
 
     const bookmarks = trimmed ? BookmarkManager.searchAll(trimmed) : [];
     const q = trimmed.toLowerCase();
@@ -569,10 +575,6 @@ const SearchRenderer = (() => {
     ]);
     const history = hist.filter((h) => !seen.has(h.url));
 
-    // Something to do with whatever was typed, even when nothing saved
-    // matches: a web address can be opened and any text searched for. The
-    // palette used to answer "github.com" with "No results", which left the
-    // mouse and the browser's address bar as the only way on.
     const looksLikeUrl =
       !/\s/.test(trimmed) &&
       (/^https?:\/\//i.test(trimmed) ||
@@ -599,30 +601,49 @@ const SearchRenderer = (() => {
           ]
         : [];
 
-    // Search across every note tab, not just the active one.
     const noteHits =
       !boardsOnly && typeof NotesManager !== "undefined"
         ? NotesManager.list()
-            .filter((n) =>
-              (n.text || "").toLowerCase().includes(trimmed.toLowerCase()),
-            )
-            .map((n) => ({
+            .map((n) => {
+              const body = noteText(n);
+              const title = NotesManager.titleOf(n);
+              const score = Math.max(Rank.score(trimmed, title) + 10, body.toLowerCase().includes(trimmed.toLowerCase()) ? 50 : 0);
+              return { n, title, score };
+            })
+            .filter((h) => trimmed && h.score > 10)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 6)
+            .map(({ n, title }) => ({
               id: n.id,
-              title: n.title,
-              snippet: buildSnippet(n.text, trimmed),
+              title,
+              snippet: buildSnippet(noteText(n), trimmed),
             }))
         : [];
+    const suggested = [];
+    if (!trimmed && !boardsOnly) {
+      const byKey = new Map();
+      BoardManager.getAll().forEach((b) => (b.bookmarks || []).forEach((bm) => {
+        const k = LinkUsage.norm(bm.url);
+        if (k && !byKey.has(k)) byKey.set(k, { bm, board: b });
+      }));
+      LinkUsage.suggest(5).forEach((k) => {
+        const hit = byKey.get(k);
+        if (hit) suggested.push({ title: hit.bm.title || Rank.host(hit.bm.url), url: hit.bm.url, subtitle: Rank.host(hit.bm.url), boardId: hit.board.id, boardName: hit.board.name });
+      });
+    }
     const sections = [
+      { label: "Suggested now", kind: "bookmark", items: suggested },
       { label: "Go to", kind: "action", items: goItems },
       ...(boardsOnly ? [{ label: "Boards", kind: "board", items: boardHits }] : []),
-      { label: "Open Tabs", kind: "tab", items: openTabs },
+      { label: "Open tabs", kind: "tab", items: openTabs },
       {
-        label: "Bookmarks",
+        label: "Links",
         kind: "bookmark",
         items: bookmarks.map((b) => ({
           title: b.title,
           url: b.url,
-          subtitle: `${b.boardName} • ${b.url}`,
+          boardId: b.boardId,
+          boardName: b.boardName,
         })),
       },
       ...(boardsOnly ? [] : [{ label: "Boards", kind: "board", items: boardHits }]),
@@ -641,7 +662,7 @@ const SearchRenderer = (() => {
       },
       { label: "History", kind: "history", items: history },
       { label: "Web", kind: "action", items: webItems },
-    ].filter((s) => s.items.length);
+    ].filter((s) => s.items.length && (trimmed || s.items === suggested));
 
     if (!sections.length) {
       setSafeHTML(
@@ -675,16 +696,22 @@ const SearchRenderer = (() => {
     );
 
     const items = [...resultsContainer.querySelectorAll(".search-result-item")];
-    // The first result is selected on arrival. Enter already opened it, so the
-    // highlight only makes visible what the key was going to do anyway - and
-    // the first ArrowDown now moves to the second result instead of spending a
-    // press on selecting the first.
+    const keep = prevKey ? items.findIndex((el) => itemKey(el) === prevKey) : -1;
+    if (keep >= 0) selIndex = keep;
+
     if (items.length) selectAt(items, selIndex < 0 ? 0 : selIndex, false);
     else selIndex = -1;
 
     wireFavicons(resultsContainer);
     resultsContainer.querySelectorAll(".search-result-item").forEach((el) => {
       el.addEventListener("click", (e) => {
+        const home = e.target.closest("[data-show-board]");
+        if (home) {
+          close();
+          ViewController.show("boards");
+          BoardRenderer.reveal(home.dataset.showBoard);
+          return;
+        }
         if (el.dataset.act === "tab" && HAS_EXT && EXT.tabs) {
           const tabId = parseInt(el.dataset.tabid),
             winId = parseInt(el.dataset.winid);
@@ -701,12 +728,7 @@ const SearchRenderer = (() => {
           const noteId = el.dataset.noteId;
           if (noteId && noteId !== NotesManager.getActiveId())
             NotesRenderer.switchTo(noteId);
-          const area = $("notesArea");
-          if (area) {
-            const idx = area.value.toLowerCase().indexOf(trimmed.toLowerCase());
-            area.focus();
-            if (idx >= 0) area.setSelectionRange(idx, idx + trimmed.length);
-          }
+          $("notesArea")?.focus();
           return;
         } else if (el.dataset.act === "board") {
           close();
@@ -722,6 +744,7 @@ const SearchRenderer = (() => {
           WidgetsRenderer.searchWeb(trimmed, e.ctrlKey || e.metaKey || e.shiftKey);
           return;
         } else {
+          LinkUsage.record(el.dataset.url);
           if (e.ctrlKey || e.metaKey || e.shiftKey)
             window.open(el.dataset.url, "_blank", "noopener");
           else window.location.assign(el.dataset.url);

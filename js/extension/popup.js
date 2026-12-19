@@ -18,23 +18,6 @@ function collectBoards(d) {
   return [];
 }
 
-const hexToRgb = (hex) => {
-  let c = String(hex || "#6366f1").replace("#", "");
-  if (c.length === 3)
-    c = c
-      .split("")
-      .map((x) => x + x)
-      .join("");
-  const n = parseInt(c.slice(0, 6), 16);
-  return isNaN(n)
-    ? { r: 99, g: 102, b: 241 }
-    : { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-};
-// The popup loads platform.js too, so it scores colour with the same APCA
-// implementation the new tab page uses rather than carrying a second copy that
-// could drift out of step.
-const contrastText = (color) => Contrast.ink(color);
-
 function applyPopupTheme(settings) {
   const s = settings || {};
   const root = document.documentElement.style;
@@ -43,21 +26,39 @@ function applyPopupTheme(settings) {
     ? raw
     : /^#[0-9a-f]{8}$/i.test(raw)
       ? raw.slice(0, 7)
-      : "#6366f1";
+      : DEFAULT_ACCENT;
+  let live = null;
+  try {
+    live = JSON.parse(localStorage.getItem("et_popup_theme") || "null");
+  } catch {}
   const light =
-    s.mode === "light" ||
-    (s.mode === "system" &&
-      !window.matchMedia("(prefers-color-scheme: dark)").matches);
+    typeof live?.light === "boolean"
+      ? live.light
+      : s.mode === "light" ||
+        (s.mode === "system" &&
+          !window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   document.documentElement.style.colorScheme = light ? "light" : "dark";
 
   root.setProperty("--accent-color", accent);
-  root.setProperty("--accent-contrast", contrastText(accent));
+  root.setProperty("--accent-contrast", Contrast.ink(accent));
   root.setProperty("--accent-fill", accent);
-  root.setProperty("--bg", light ? "#f8fafc" : "#0d1117");
-  root.setProperty("--page-bg", light ? "#f8fafc" : "#0d1117");
-  root.setProperty("--surface-base", light ? "#ffffff" : "#161b22");
-  root.setProperty("--surface-card", light ? "#ffffff" : "#161b22");
+  root.setProperty("--accent-ink", Contrast.readable(accent, light ? "#ffffff" : "#161b22"));
+  if (live?.accent) {
+    root.setProperty("--accent-color", live.accent);
+    if (live.contrast) root.setProperty("--accent-contrast", live.contrast);
+    if (live.ink) root.setProperty("--accent-ink", live.ink);
+    root.setProperty("--accent-fill", live.fill || live.accent);
+  }
+  const shape = cornerStyle(s.cornerRadius || "8px");
+  Object.entries(shape.vars).forEach(([k, v]) => root.setProperty(k, v));
+  root.setProperty("--radius", shape.vars["--r-sm"]);
+  root.setProperty("--ok", light ? "#15803d" : "#4ade80");
+  root.setProperty("--bad", light ? "#b91c1c" : "#f87171");
+  root.setProperty("--bg", light ? "#f8fafc" : "#0b0f17");
+  root.setProperty("--page-bg", light ? "#f8fafc" : "#0b0f17");
+  root.setProperty("--surface-base", light ? "#ffffff" : "#111827");
+  root.setProperty("--surface-card", light ? "#ffffff" : "#111827");
   root.setProperty("--surface-2", light ? "rgba(0,0,0,0.04)" : "rgba(255,255,255,0.06)");
   root.setProperty("--surface-3", light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.12)");
   root.setProperty("--border-soft", light ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)");
@@ -69,7 +70,7 @@ function applyPopupTheme(settings) {
   );
   root.setProperty(
     "--line",
-    light ? "rgba(13,17,23,0.12)" : "rgba(255,255,255,0.12)",
+    light ? "rgba(13,17,23,0.07)" : "rgba(255,255,255,0.07)",
   );
   root.setProperty(
     "--field",
@@ -80,12 +81,6 @@ function applyPopupTheme(settings) {
     light ? "rgba(13,17,23,0.14)" : "rgba(255,255,255,0.14)",
   );
 
-  /* The dropdown tokens. The board picker is the shared CustomSelect, whose
-     menu is painted from `--menu-bg` / `--menu-border` / `--menu-hover`. The
-     popup never set them, so they fell through to tokens.css's root values -
-     the new tab page's dark panel - in both themes. In light mode that put
-     near-black option text on a near-black menu. They follow the popup's own
-     light/dark decision now, like every other surface in it. */
   const panelRgb = light ? "255, 255, 255" : "22, 27, 34";
   const menuLine = light ? "rgba(13,17,23,0.12)" : "rgba(255,255,255,0.12)";
   root.setProperty("--panel-rgb", panelRgb);
@@ -175,11 +170,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     localSettings = null,
     localStashes = null;
   if (HAS_EXT && EXT.storage) {
-    const raw = await EXT.storage.local.get(["data", "settings", "tabStashes"]);
+    const raw = await EXT.storage.local.get(["data", "settings", "tabStashes", POPUP_QUEUE_KEY]);
     localData = raw.data;
     localSettings = raw.settings;
-    // `data.sessions` is canonical; `tabStashes` is the pre-sessions key and
-    // is merged in until the new tab page migrates it away.
+    if (localData && typeof localData === "object") applyPopupOps(localData, raw[POPUP_QUEUE_KEY]);
+
     localStashes = Array.isArray(raw.data?.sessions)
       ? raw.data.sessions
       : raw.tabStashes;
@@ -209,10 +204,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     : [{ value: "new", label: "Create Inbox Board" }];
 
   const lastBoardId = localSettings?.lastSavedBoardId;
+  const guess = activeTab ? BoardGuess.best(boards, activeTab.url, activeTab.title) : null;
+  const saved = activeTab ? BoardGuess.findUrl(boards, activeTab.url) : null;
   const defaultValue =
-    lastBoardId && options.some((o) => o.value === lastBoardId)
-      ? lastBoardId
-      : options[0].value;
+    saved && options.some((o) => o.value === saved.board.id)
+      ? saved.board.id
+      : guess && options.some((o) => o.value === guess.id)
+        ? guess.id
+        : lastBoardId && options.some((o) => o.value === lastBoardId)
+          ? lastBoardId
+          : options[0].value;
 
   if (boardSelectContainer) {
     setSafeHTML(
@@ -227,9 +228,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   const errorMsg = $("errorMsg");
+  if (saved && errorMsg) {
+    errorMsg.classList.add("qs-info");
+    errorMsg.textContent = `Already saved in ${saved.board.name}.`;
+    errorMsg.style.display = "block";
+  }
   const fail = (msg) => {
+    saving = false;
     saveBtn.disabled = false;
-    saveBtn.textContent = "Save Bookmark";
+    saveBtn.textContent = "Save";
     errorMsg.classList.remove("qs-info");
     errorMsg.textContent = msg;
     errorMsg.style.display = "block";
@@ -249,11 +256,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function renderStashes() {
     const stashes = localStashes;
+    stashList.closest(".qs-stash-section")?.toggleAttribute("hidden", !stashes.length);
     if (!stashes.length) {
-      setSafeHTML(
-        stashList,
-        '<div class="qs-stash-empty">Nothing stashed yet.</div>',
-      );
+      stashList.replaceChildren();
       return;
     }
 
@@ -288,18 +293,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
   }
 
-  async function saveStashes() {
-    localData.sessions = localStashes;
-    if (HAS_EXT && EXT.storage) {
-      // Stamped as a popup write so open new tab pages treat it as a remote
-      // change and reload rather than echoing it back.
-      await EXT.storage.local.set({
-        data: localData,
-        writer: "popup-session-" + Date.now(),
-      });
-    } else {
+  async function enqueue(op) {
+    if (!(HAS_EXT && EXT.storage)) {
+      applyPopupOps(localData, [op]);
       localStorage.setItem("markmez_data", JSON.stringify(localData));
+      return;
     }
+    const bag = await EXT.storage.local.get(POPUP_QUEUE_KEY);
+    const queue = Array.isArray(bag[POPUP_QUEUE_KEY]) ? bag[POPUP_QUEUE_KEY] : [];
+    queue.push({ ...op, ts: Date.now() });
+    await EXT.storage.local.set({ [POPUP_QUEUE_KEY]: queue.slice(-200) });
   }
 
   stashList?.addEventListener("click", async (e) => {
@@ -328,15 +331,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     } else if (e.target.closest(".qs-del-btn")) {
       localStashes = stashes.filter((s) => s.id !== id);
-      await saveStashes();
+      await enqueue({ type: "unstash", id });
       renderStashes();
     }
   });
 
-  // Read later: one click on whatever page you are looking at. This is the
-  // whole point of it living in the toolbar popup rather than the new tab
-  // page - by the time you have opened a new tab to paste a URL into, the
-  // page you wanted to save is behind you.
   const readLaterBtn = $("readLaterBtn");
   readLaterBtn?.addEventListener("click", async () => {
     const url = activeTab?.url || manualUrl.value.trim();
@@ -354,34 +353,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     readLaterBtn.disabled = true;
     readLaterBtn.textContent = "Saving…";
     try {
-      // Re-read immediately before writing rather than trusting the copy this
-      // popup loaded on open: a new tab page may have changed the queue since,
-      // and the popup must not write a stale list back over it.
-      const bag = await EXT.storage.local.get("data");
-      const data =
-        bag.data && typeof bag.data === "object" ? bag.data : { boards: [] };
-      if (!Array.isArray(data.readLater)) data.readLater = [];
-
-      const existing = data.readLater.find((i) => i && i.url === url);
-      if (existing) {
-        existing.addedAt = Date.now();
-        existing.read = false;
-        existing.title = String(title).slice(0, 300);
-      } else {
-        data.readLater.unshift({
-          id:
-            (crypto.randomUUID && crypto.randomUUID()) ||
-            String(Date.now()) + Math.random().toString(16).slice(2),
-          url: url.slice(0, 2000),
-          title: String(title).slice(0, 300),
-          addedAt: Date.now(),
-          read: false,
-        });
-        if (data.readLater.length > 200) data.readLater.length = 200;
-      }
-
-      await EXT.storage.local.set({ data });
-      readLaterBtn.textContent = existing ? "Moved to top ✓" : "Saved ✓";
+      const existing = (localData.readLater || []).some((i) => i && i.url === url);
+      await enqueue({ type: "readLater", url, title });
+      readLaterBtn.textContent = existing ? "Moved to top" : "Saved";
       setTimeout(() => window.close(), 700);
       return;
     } catch {
@@ -399,14 +373,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       fail("Tab stashing needs the installed extension.");
       return;
     }
+    let granted = false;
+    try {
+      granted = await EXT.permissions.request({ permissions: ["tabs"] });
+    } catch {}
+    if (!granted) {
+      fail("Allow tab access to stash every tab in this window.");
+      return;
+    }
     stashBtn.disabled = true;
     stashBtn.textContent = "Stashing…";
     try {
       const tabs = (await EXT.tabs.query({ currentWindow: true })).filter(
-        (t) => t.url && /^https?:\/\//i.test(t.url),
+        (t) => t.url && /^https?:\/\//i.test(t.url) && !t.pinned,
       );
       if (!tabs.length) {
-        fail("No open web pages to stash.");
+        fail("No web pages are open");
         return;
       }
 
@@ -431,7 +413,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
       localStashes.unshift(entry);
       if (localStashes.length > MAX_STASHES) localStashes.length = MAX_STASHES;
-      await saveStashes();
+      await enqueue({ type: "stash", session: entry });
       renderStashes();
 
       const ids = tabs.map((t) => t.id).filter((id) => id != null);
@@ -448,13 +430,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       fail("Could not stash tabs.");
     } finally {
       stashBtn.disabled = false;
-      stashBtn.textContent = "Stash all tabs in this window";
+      stashBtn.textContent = "Stash tabs";
     }
   });
 
   renderStashes();
 
+  let saving = false;
   saveBtn.addEventListener("click", async () => {
+    if (saving) return;
+    saving = true;
     const manual = manualFields.style.display !== "none";
     let title, url;
 
@@ -491,6 +476,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const boardSelect = $("boardSelect");
     const boardId = boardSelect ? boardSelect.value : "new";
+    const dupe = BoardGuess.findUrl(boards.filter((b) => b.id === boardId), url);
+    if (dupe) {
+      fail(`Already saved in ${dupe.board.name}.`);
+      return;
+    }
     const newBookmark = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       title,
@@ -498,79 +488,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     try {
-      let target = null;
-      if (Array.isArray(localData.boards)) {
-        target =
-          boardId === "new"
-            ? localData.boards.find((b) => b.name === "Inbox")
-            : localData.boards.find((b) => b.id === boardId);
-        if (!target) {
-          target = {
-            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-            name: "Inbox",
-            color: "#6366f1",
-            col: 0,
-            order: localData.boards.length,
-            bookmarks: [],
-          };
-          localData.boards.push(target);
-        }
-      } else if (Array.isArray(localData.pages)) {
-        for (const p of localData.pages) {
-          const f = (p.boards || []).find((b) => b.id === boardId);
-          if (f) {
-            target = f;
-            break;
-          }
-        }
-        if (!target && localData.pages[0]) {
-          target = {
-            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-            type: "links",
-            name: "Inbox",
-            color: "#6366f1",
-            bookmarks: [],
-          };
-          localData.pages[0].boards.push(target);
-        }
-      } else {
-        localData.boards = [];
-        target = {
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-          name: "Inbox",
-          color: "#6366f1",
-          col: null,
-          order: 0,
-          bookmarks: [],
-        };
-        localData.boards.push(target);
-      }
-
-      if (!target) {
-        fail("Could not find a board to save into.");
-        return;
-      }
-
-      if (!Array.isArray(target.bookmarks)) target.bookmarks = [];
-      target.bookmarks.push(newBookmark);
-
-      if (HAS_EXT && EXT.storage) {
-        const fresh =
-          (await EXT.storage.local.get("settings")).settings ||
-          localSettings ||
-          {};
-        fresh.lastSavedBoardId = target.id;
-        await EXT.storage.local.set({
-          data: localData,
-          settings: fresh,
-          writer: "popup-" + newBookmark.id,
-        });
-      } else {
-        if (!localSettings) localSettings = {};
-        localSettings.lastSavedBoardId = target.id;
-        localStorage.setItem("markmez_data", JSON.stringify(localData));
-        localStorage.setItem("markmez_settings", JSON.stringify(localSettings));
-      }
+      await enqueue({ type: "bookmark", boardId, bookmark: newBookmark });
     } catch (e) {
       fail("Could not save. Your storage may be full.");
       return;

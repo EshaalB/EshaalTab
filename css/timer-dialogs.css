@@ -1,208 +1,176 @@
 .dialog-overlay {
   position: fixed;
   inset: 0;
-  z-index: 4000;
-  background: rgba(0, 0, 0, 0.45);
+  z-index: var(--z-modal);
+  background: rgba(8, 10, 16, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--sp-4);
 }
 
-/* Dialogs ------------------------------------------------------------------
-   Sized to their content rather than to a fixed wide box. A short question in
-   a 440px card is mostly empty card, and the wider the card the further the
-   eye has to travel from the question to the buttons that answer it. */
 .et-modal-card {
-  width: min(92vw, calc(400px * var(--ui-scale)));
-  max-height: calc(100dvh - var(--sp-8));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(calc(100vw - 32px), calc(420px * var(--ui-scale)));
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  background: var(--panel);
+  padding: 20px 24px 22px;
   border: 1px solid var(--panel-border);
   border-radius: var(--r-lg);
-  padding: var(--sp-5);
-  box-shadow: var(--e3);
+  background: var(--panel-solid, var(--panel));
+  color: var(--text);
+  text-align: left;
+  animation: et-dialog-in var(--dur-spring-sm) var(--ease-spring);
 }
 
-/* A one-field prompt is narrower still - close to square once the label, the
-   input and one row of buttons are stacked in it. */
-.et-modal-card:has(.modal-body-content > .dialog-field:only-child),
-.et-modal-card:has(.dialog-stack > .dialog-field:only-child) {
-  width: min(92vw, calc(340px * var(--ui-scale)));
+@keyframes et-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
-/* The confirmation layout: icon, question, choices, straight down the middle. */
-.et-modal-card.is-centered {
-  width: min(92vw, calc(336px * var(--ui-scale)));
-  padding: var(--sp-6) var(--sp-5) var(--sp-5);
-  text-align: center;
+@media (prefers-reduced-motion: reduce) {
+  .et-modal-card {
+    animation: none;
+  }
 }
 
-.dialog-icon {
+.dialog-modal-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  margin: 0 auto var(--sp-4);
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--dialog-tone) 14%, transparent);
-  color: var(--dialog-tone);
-  --dialog-tone: var(--accent-color);
-}
-
-.dialog-icon.is-danger {
-  --dialog-tone: var(--danger);
-}
-.dialog-icon.is-warning {
-  --dialog-tone: var(--warning);
-}
-.dialog-icon.is-info {
-  --dialog-tone: var(--accent-color);
-}
-
-.dialog-icon svg {
-  width: 22px;
-  height: 22px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .dialog-modal-title {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
   color: var(--text);
-  margin-bottom: var(--sp-4);
 }
 
-.et-modal-card.is-centered .dialog-modal-title {
-  font-size: var(--fs-md);
-  margin-bottom: var(--sp-2);
+.dialog-modal-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
 }
 
-/* Both choices at equal width under the question, rather than pushed into the
-   bottom-right corner: at this width they read as a pair of answers, and the
-   destructive one is distinguished by colour rather than by position. */
-.et-modal-card.is-centered .dialog-modal-actions {
-  margin-top: var(--sp-5);
-  gap: var(--sp-2);
-}
-
-.et-modal-card.is-centered .et-modal-btn {
-  flex: 1;
-  min-width: 0;
-}
-
-.dialog-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
+.dialog-modal-close:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .dialog-field {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 6px;
 }
 
 .dialog-label {
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text-dim);
 }
 
 .dialog-input {
   width: 100%;
-  min-height: 42px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
+  min-height: 40px;
+  padding: 8px 12px;
   border: 1px solid var(--border-soft);
-  background: var(--surface-panel, rgba(255, 255, 255, 0.05));
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text);
-  font-size: var(--fs-sm);
   font-family: inherit;
-  outline: none;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
+  font-size: 14px;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.dialog-input::placeholder {
+  color: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
 .dialog-input:focus {
+  outline: none;
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 20%, transparent);
 }
 
 .dialog-modal-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-2);
-  margin-top: var(--sp-5);
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .et-modal-btn {
-  min-width: 92px;
-  min-height: 40px;
-  padding: 0 var(--sp-4);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  border-radius: var(--r-md);
+  min-width: 84px;
+  min-height: 36px;
+  padding: 0 16px;
   border: 1px solid var(--border-soft);
-  background: var(--surface-panel, rgba(255, 255, 255, 0.05));
-  color: var(--text-dim);
-  transition:
-    color var(--dur-1) var(--ease-out),
-    background var(--dur-1) var(--ease-out);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 
 .et-modal-btn:hover {
-  background: var(--surface-panel-2, rgba(255, 255, 255, 0.08));
-  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .et-modal-btn.primary {
+  border-color: transparent;
   background: var(--accent-fill);
   color: var(--accent-contrast);
-  border: none;
 }
 
 .et-modal-btn.primary:hover {
-  opacity: 0.88;
+  background: var(--accent-fill, var(--accent-color));
+  box-shadow: var(--accent-hover);
 }
 
-/* A destructive confirm is red rather than accent-coloured. The accent is the
-   colour of every ordinary action in the app, so using it here made "Delete"
-   and "Save" the same button with different words on it. */
+.et-modal-btn.primary:active {
+  box-shadow: var(--accent-press);
+}
+
 .et-modal-btn.primary.danger {
+  border-color: transparent;
   background: var(--danger);
   color: #ffffff;
 }
 
-.dialog-message {
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
+.et-modal-btn.primary.danger:hover {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
 }
 
-.modal-error-msg {
-  color: var(--danger-text, var(--danger));
-  font-size: var(--fs-xs);
-  margin-top: var(--sp-2);
+.dialog-message {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--text-dim);
+  font-size: 14px;
 }
 
 .et-pomo-overlay {
   --text: rgba(255, 255, 255, 0.95);
   --text-dim: rgba(255, 255, 255, 0.65);
   --text-faint: rgba(255, 255, 255, 0.35);
-  /* The flip clock is an object, not a themed surface: it is the same machined
-     dark face whatever the rest of the app is set to, because a countdown you
-     stare at for 25 minutes should not change colour with the wallpaper. The
-     shades are declared once here and referenced everywhere else, so the object
-     stays internally consistent. */
-  --flip-face: #111214;
+
   --flip-face-top: #151618;
-  --flip-ink: #f0f0ec;
-  --flip-edge: #292a2d;
   --flip-seam: #020203;
   --flip-well: #050506;
   --accent-color: #ffffff;
@@ -210,13 +178,15 @@
 
   position: fixed;
   inset: 0;
-  z-index: 3500;
-  background: #000000;
+  z-index: var(--z-overlay);
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--sp-5);
+  box-sizing: border-box;
+  padding: max(72px, calc(env(safe-area-inset-top) + 60px)) 16px
+    max(96px, calc(env(safe-area-inset-bottom) + 84px));
 }
 
 .et-pomo-overlay.open,
@@ -236,7 +206,7 @@
   right: 28px;
   background: none;
   border: none;
-  color: rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.6);
   font-size: 28px;
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-out);
@@ -277,13 +247,10 @@
   transform: rotate(180deg);
 }
 
-/* One segmented control rather than five separately outlined pills: the row is
-   secondary chrome and shouldn't compete with the clock. */
 .et-pomo-preset-row {
   position: absolute;
   top: 28px;
-  /* Explicitly centred. It was leaning on its static position inside the flex
-     column, which only holds while nothing else in the overlay changes width. */
+
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -330,7 +297,6 @@
   border: 1px solid transparent;
   border-left: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--r-pill);
-  outline: none;
   color-scheme: dark;
   background: transparent;
   color: rgba(255, 255, 255, 0.4);
@@ -348,8 +314,6 @@
 
 .et-pomo-custom-btn:focus-visible {
   border-color: rgba(255, 255, 255, 0.3);
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
 }
 
 .et-pomo-display-switch {
@@ -366,9 +330,9 @@
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  color: rgba(255, 255, 255, 0.42);
+  color: rgba(255, 255, 255, 0.6);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -387,7 +351,7 @@
   position: fixed;
   top: 72px;
   left: 50%;
-  z-index: 20;
+  z-index: var(--z-raised);
   width: min(300px, calc(100vw - 24px));
   overflow: hidden;
   border: 1px solid var(--flip-edge);
@@ -468,7 +432,6 @@
   scroll-snap-type: y mandatory;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  outline: none;
 }
 
 .et-pomo-wheel::-webkit-scrollbar {
@@ -495,8 +458,7 @@
 .et-pomo-wheel-selection {
   position: absolute;
   top: 72px;
-  right: 18px;
-  left: 18px;
+  inset-inline: 18px;
   height: 36px;
   z-index: 1;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
@@ -512,6 +474,7 @@
   gap: clamp(var(--sp-4), 2.5vw, var(--sp-8));
   cursor: pointer;
   user-select: none;
+  transition: transform var(--dur-4) var(--ease-out);
 }
 
 .et-flip-colon {
@@ -520,9 +483,8 @@
 
 .et-flip-card {
   position: relative;
-  width: clamp(72px, 35vw, 460px);
-  height: clamp(100px, 38vw, 500px);
-  background: var(--flip-face);
+  width: clamp(72px, min(36vw, 42vh), 480px);
+  height: clamp(100px, min(48vw, 60vh), 680px);
   border-radius: var(--r-lg);
   border: 1px solid var(--flip-edge);
   box-shadow:
@@ -542,13 +504,11 @@
 }
 
 .et-flip-top {
-  background: var(--flip-face-top);
   border-bottom: 1px solid var(--flip-seam);
   box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.7);
 }
 
 .et-flip-bottom {
-  background: var(--flip-face);
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.75);
 }
 
@@ -561,7 +521,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(48px, 25vw, 340px);
+  font-size: clamp(44px, min(25vw, 29vh), 340px);
   font-weight: 700;
   color: var(--flip-ink);
   line-height: 0.9;
@@ -587,7 +547,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(48px, 25vw, 340px);
+  font-size: clamp(44px, min(25vw, 29vh), 340px);
   font-weight: 700;
   color: var(--flip-ink);
   line-height: 0.9;
@@ -607,11 +567,9 @@
 .et-flip-seam {
   position: absolute;
   top: 50%;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   height: 3px;
   margin-top: -1px;
-  background: var(--flip-seam);
   box-shadow:
     0 -1px rgba(255, 255, 255, 0.035),
     0 1px 2px rgba(0, 0, 0, 0.95);
@@ -640,23 +598,15 @@
 
 .et-pomo-overlay.has-wide-timer-value .et-flip-top span,
 .et-pomo-overlay.has-wide-timer-value .et-flip-bottom span {
-  font-size: clamp(42px, 19vw, 250px);
+  font-size: clamp(38px, min(19vw, 22vh), 250px);
   letter-spacing: -0.055em;
 }
 
-/* The display switch and both status lines share a single bottom row, so the
-   idle screen reads as clock + one line of chrome above and below it. */
-/* The footer's whole definition, in one place. It had been spread over three
-   separate `.et-pomo-footer` blocks, two of which only set `transition` and so
-   were silently cancelled by the third. */
 .et-pomo-footer {
   position: absolute;
   bottom: 28px;
   left: 50%;
-  /* The zen offset is a variable rather than its own transform. Zen mode set
-     `transform: translateY(6px)` and, being the more specific selector, that
-     replaced this centring translate outright - so the controls slid to the
-     left edge on their way out instead of fading straight down. */
+
   --pomo-footer-shift: 0px;
   transform: translateX(-50%) translateY(var(--pomo-footer-shift));
   display: flex;
@@ -669,30 +619,54 @@
   opacity: 1;
   visibility: visible;
   transition:
-    opacity var(--dur-4, 400ms) var(--ease-out),
-    transform var(--dur-4, 400ms) var(--ease-out),
-    visibility var(--dur-4, 400ms) var(--ease-out);
+    opacity var(--dur-4) var(--ease-out),
+    transform var(--dur-4) var(--ease-out),
+    visibility var(--dur-4) var(--ease-out);
+}
+
+.et-pomo-status-badge,
+.et-pomo-sessions-badge {
+  color: rgba(255, 255, 255, 0.66);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
 .et-pomo-status-badge {
-  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.15em;
-  color: rgba(255, 255, 255, 0.25);
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
-.et-pomo-sessions-badge {
-  font-size: var(--fs-xs);
-  color: rgba(255, 255, 255, 0.18);
-  white-space: nowrap;
+.et-pomo-week {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
 }
 
-.et-pomo-sessions-badge::before {
-  content: "·";
-  margin-right: var(--sp-4);
-  color: rgba(255, 255, 255, 0.14);
+.et-pomo-week[hidden] {
+  display: none;
+}
+
+.et-pomo-day {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 14px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.et-pomo-day i {
+  width: 8px;
+  border-radius: var(--r-xs);
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.et-pomo-day.is-today {
+  color: #fff;
+}
+
+.et-pomo-day.is-today i {
+  background: #fff;
 }
 
 .whats-new-list {
@@ -710,13 +684,45 @@
   color: var(--accent-color);
 }
 
-/* Zen mode -----------------------------------------------------------------
-   Once the countdown is running and nothing has moved for a few seconds,
-the
-   controls fade out and the clock is left alone. Everything here animates
-   opacity and transform only - both compositor properties,
-so the fade costs
-   no layout and no repaint while a timer is the only thing on screen. */
+.whats-new-list:not(.is-quiet) {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.whats-new-more {
+  margin-top: var(--sp-4);
+}
+
+.whats-new-more > summary {
+  width: fit-content;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.whats-new-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.whats-new-more > summary::after {
+  content: " ▾";
+}
+
+.whats-new-more[open] > summary::after {
+  content: " ▴";
+}
+
+.whats-new-more > summary:hover {
+  color: var(--text);
+}
+
+.whats-new-list.is-quiet {
+  margin-top: var(--sp-3);
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
 .et-pomo-overlay.is-zen .et-pomo-preset-row,
 .et-pomo-overlay.is-zen .et-pomo-close-btn,
 .et-pomo-overlay.is-zen .et-pomo-reset-fab{
@@ -729,27 +735,186 @@ so the fade costs
 .et-pomo-close-btn,
 .et-pomo-reset-fab{
   transition:
-    opacity var(--dur-4, 400ms) var(--ease-out),
-    transform var(--dur-4, 400ms) var(--ease-out);
-}
-
-/* The clock takes the space the controls gave up. */
-.et-flip-container {
-  transition: transform var(--dur-4, 400ms) var(--ease-out);
+    opacity var(--dur-4) var(--ease-out),
+    transform var(--dur-4) var(--ease-out);
 }
 
 .et-pomo-overlay.is-zen .et-flip-container {
   transform: scale(1.06);
 }
 
-/* Zen mode used to lay a pulsing radial accent glow over the backdrop, on an
-   8s loop, forever. It was the one piece of motion in the app that never
-   stopped and never meant anything - decoration that draws the eye back to a
-   screen whose entire purpose is to stop doing that. The clock scaling up as
-   the controls fade is the whole effect now. */
 @media (prefers-reduced-motion: reduce) {
   .et-pomo-overlay.is-zen .et-flip-container {
     transform: none;
   }
 }
 
+@media (max-width: 600px) {
+  .et-pomo-overlay {
+    gap: var(--sp-4);
+    padding: max(128px, calc(env(safe-area-inset-top) + 116px)) 12px
+      max(150px, calc(env(safe-area-inset-bottom) + 136px));
+  }
+  .et-flip-container {
+    gap: var(--sp-3);
+  }
+  .et-pomo-footer {
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+    max-width: calc(100vw - 32px);
+    gap: var(--sp-2) var(--sp-3);
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .et-pomo-overlay {
+    padding: 56px 72px;
+  }
+}
+
+.et-pomo-overlay {
+  --flip-face: #0b0b0c;
+  --flip-edge: #1d1d20;
+  --flip-ink: #f7f7f5;
+  background: #000;
+}
+
+.et-pomo-overlay .et-flip-container {
+  gap: clamp(10px, 1.8vw, 24px);
+}
+
+.et-pomo-overlay .et-flip-card {
+  width: clamp(110px, min(34vw, 46vh), 420px);
+  height: clamp(102px, min(31vw, 42vh), 390px);
+  border-radius: clamp(8px, 1vw, 14px);
+  background: var(--flip-face);
+  border: 1px solid var(--flip-edge);
+  box-shadow: none;
+  overflow: visible;
+}
+
+.et-pomo-overlay .et-flip-top,
+.et-pomo-overlay .et-flip-bottom {
+  background: var(--flip-face);
+  box-shadow: none;
+}
+
+.et-pomo-overlay .et-flip-top {
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: none;
+}
+
+.et-pomo-overlay .et-flip-bottom {
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.et-pomo-overlay :is(.et-flip-top, .et-flip-bottom, .et-flip-flap) span {
+  font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  font-size: clamp(80px, min(25vw, 31vh), 300px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-shadow: none;
+  color: var(--flip-ink);
+}
+
+.et-pomo-overlay .et-flip-seam {
+  height: 2px;
+  margin-top: -1px;
+  background: #000;
+  box-shadow: none;
+}
+
+.et-pomo-overlay .et-flip-card::before,
+.et-pomo-overlay .et-flip-card::after {
+  display: none;
+}
+
+.et-flip-flap {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+  background: var(--flip-face);
+  backface-visibility: hidden;
+  z-index: 4;
+}
+
+.et-flip-flap span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 200%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.et-flip-flap.et-flip-top {
+  top: 0;
+  transform-origin: 50% 100%;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.et-flip-flap.et-flip-top span {
+  top: 0;
+}
+
+.et-flip-flap.et-flip-bottom {
+  bottom: 0;
+  transform-origin: 50% 0%;
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.et-flip-flap.et-flip-bottom span {
+  bottom: 0;
+}
+
+.et-pomo-overlay :is(.et-pomo-preset-row, .et-pomo-display-switch) {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  border: none;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.28),
+    inset -0.7px -0.7px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.et-pomo-overlay .et-pomo-preset-btn {
+  color: rgba(255, 255, 255, 0.6);
+  transition:
+    background var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1),
+    color var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform var(--dur-3) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.et-pomo-overlay .et-pomo-preset-btn:active {
+  transform: scale(0.96);
+}
+
+.dialog-overlay.is-closing {
+  pointer-events: none;
+}
+
+.et-sync-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.et-sync-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}

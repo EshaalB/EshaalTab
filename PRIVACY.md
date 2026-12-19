@@ -76,6 +76,12 @@ engines in the search bar may be sent to Google, DuckDuckGo or the site itself t
 retrieve an icon. Turn off "Load icons from the web" under Settings, Privacy to
 stop this; Chrome's local favicon cache or a packaged icon is then used instead.
 
+In Firefox, remote favicons and weather use Firefox's built-in data consent.
+Nothing is sent until you allow "bookmarks information" (for icons) or
+"location information" (for weather) in Firefox's own prompt, which appears
+when you turn the feature on. You can withdraw either at any time from the
+add-on's permissions page in Firefox.
+
 ### Wallpapers from a URL
 
 When you provide a wallpaper URL, the browser contacts that address. Its host

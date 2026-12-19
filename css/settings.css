@@ -1,47 +1,308 @@
 .et-set-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2500;
+  z-index: var(--z-sheet);
   background: var(--scrim);
   display: none;
   justify-content: flex-end;
-  animation: none !important;
-  transition: none !important;
+  opacity: 0;
+  animation: none;
+  transition: opacity var(--dur-2) var(--ease-out);
 }
 
 .et-set-overlay.open,
-.et-set-overlay.active {
+.et-set-overlay.active,
+.et-set-overlay.closing {
   display: flex;
 }
 
+.et-set-overlay.is-in,
+.et-set-overlay.active {
+  opacity: 1;
+}
+
+.et-set-overlay.closing {
+  pointer-events: none;
+}
+
+.et-set-overlay.is-sampling:not(.is-sampling-settings) {
+  pointer-events: none;
+}
+
+.et-set-overlay.is-sampling.is-live,
+.et-set-overlay.is-picker-preview {
+  visibility: hidden;
+}
+
+.et-set-overlay.is-picker-preview { pointer-events: none; }
+
+.st-swatch {
+  height: 32px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.st-swatch:hover {
+  border-color: var(--border-strong);
+}
+
+body.is-eyedropping,
+body.is-eyedropping * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 22 1.5-1.5h3l8-8' stroke='%23000' stroke-width='4'/%3E%3Cpath d='m2 22 1.5-1.5h3l8-8'/%3E%3Cpath d='m14.5 6.5 3.2-3.2a2.1 2.1 0 1 1 3 3L17.5 9.5l.5.5a2 2 0 0 1-2.8 2.8l-4-4A2 2 0 0 1 14 6l.5.5Z' stroke='%23000' stroke-width='4'/%3E%3Cpath d='m14.5 6.5 3.2-3.2a2.1 2.1 0 1 1 3 3L17.5 9.5l.5.5a2 2 0 0 1-2.8 2.8l-4-4A2 2 0 0 1 14 6l.5.5Z'/%3E%3C/svg%3E") 2 24, crosshair !important;
+}
+
+.st-loupe {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 1);
+  width: 42px;
+  height: 42px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.st-loupe::after {
+  content: attr(data-hex);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  border-radius: var(--r-xs);
+}
+
+.st-picker {
+  position: fixed;
+  z-index: var(--z-modal);
+  width: 236px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--r-md);
+  box-shadow: var(--e4);
+}
+
+.st-picker.is-hidden {
+  visibility: hidden;
+}
+
+.st-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: calc(var(--sp-1) * -1) calc(var(--sp-1) * -1) 0;
+  padding: var(--sp-1);
+  cursor: grab;
+  user-select: none;
+}
+
+.st-picker-head:active {
+  cursor: grabbing;
+}
+
+.st-picker-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.st-picker-close {
+  padding: 2px 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.st-picker-close:hover {
+  color: var(--text);
+  background: var(--menu-hover);
+}
+
+.st-picker-area {
+  position: relative;
+  height: 140px;
+  border-radius: var(--r-sm);
+  cursor: crosshair;
+  touch-action: none;
+  background:
+    linear-gradient(to top, #000, transparent),
+    linear-gradient(to right, #fff, var(--hue, #f00));
+}
+
+.st-picker-thumb {
+  position: absolute;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+}
+
+.st-picker-hue {
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--r-pill);
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 17%,
+    #0f0 33%,
+    #0ff 50%,
+    #00f 67%,
+    #f0f 83%,
+    #f00 100%
+  );
+}
+
+.st-picker-hue::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  background: transparent;
+  cursor: pointer;
+}
+
+.st-picker-hue::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.st-picker-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-picker-preview {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-xs);
+}
+
+.st-picker-hex {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  background: var(--surface-panel-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+}
+
+.st-picker-drop {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  background: var(--surface-panel-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.st-picker-drop.is-armed {
+  color: var(--accent-ink, var(--accent-color));
+  border-color: var(--accent-color);
+  background: var(--menu-active-bg);
+}
+
+.st-picker-drop:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.st-picker-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.st-picker-recent:empty {
+  display: none;
+}
+
+.st-picker-scope { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.st-picker-scope > span { margin-right: auto; color: var(--text-dim); }
+.st-picker-scope button, .st-picker-page-preview { padding: 6px 8px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--surface-panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.st-picker-scope button[aria-pressed="true"] { border-color: var(--accent-color); background: var(--menu-active-bg); color: var(--accent-ink, var(--text)); }
+.st-picker-page-preview:hover, .st-picker-scope button:hover { border-color: var(--border-strong); }
+.st-picker-hint { margin: 0; font-size: 11px; line-height: 1.4; color: var(--text-dim); }
+
+.st-recent-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.st-recent-swatch:hover {
+  border-color: var(--border-strong);
+  transform: scale(1.08);
+}
+
 .et-set-panel {
-  width: min(95vw, calc(700px * var(--ui-scale)));
-  max-width: 95vw;
+  max-width: 90vw;
   height: calc(100vh - 24px);
   height: calc(100dvh - 24px);
   margin: 12px 12px 12px 0;
-  border-radius: var(--r-lg, 16px);
+  border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: none;
 
   display: flex;
   flex-direction: column;
-  animation: none !important;
-  transition: none !important;
+  animation: none;
+  transform: translateX(calc(100% + var(--sp-4)));
+  transition: transform var(--dur-spring) var(--ease-spring);
+  will-change: transform;
   border: 1px solid var(--panel-border);
   overflow: hidden;
 }
 
-body.radius-sharp .et-set-panel {
-  border-radius: 0;
+.et-set-overlay.is-in .et-set-panel,
+.et-set-overlay.active .et-set-panel {
+  transform: translateX(0);
 }
 
-@keyframes slideLeft {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
+@media (prefers-reduced-motion: reduce) {
+  .et-set-overlay,
+  .et-set-panel {
+    transition: none;
   }
 }
 
@@ -49,33 +310,38 @@ body.radius-sharp .et-set-panel {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--sp-5) var(--sp-6);
   border-bottom: var(--hair);
 }
 
 .et-set-title {
-  font-size: clamp(20px, calc(20px * var(--ui-scale)), 24px);
-  font-weight: 700;
+  font-family: var(--font-display);
   color: var(--text);
 }
 
-.et-set-title .et-brand-mark {
-  width: clamp(28px, calc(30px * var(--ui-scale)), 34px);
-  height: clamp(28px, calc(30px * var(--ui-scale)), 34px);
-}
 
 .et-set-close-btn {
   position: absolute;
   right: var(--sp-5);
   top: 50%;
   transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--r-pill);
   background: none;
   border: none;
   font-size: var(--fs-xl);
   cursor: pointer;
   color: var(--text-dim);
   transition: color var(--dur-1) var(--ease-out);
+}
+
+.et-set-close-btn:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+  border-radius: var(--r-pill);
 }
 
 .et-set-close-btn:hover {
@@ -86,13 +352,55 @@ body.radius-sharp .et-set-panel {
   transform: translateY(-50%) scale(0.92) !important;
 }
 
-/* Sidebar and page share the panel's remaining height; only the page scrolls,
-   so the section list stays put while you read down a long one. */
 .et-set-main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: calc(196px * var(--ui-scale)) minmax(0, 1fr);
+  grid-template-columns: calc(172px * var(--ui-scale)) minmax(0, 1fr);
+}
+
+.et-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.et-quick-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.et-quick-card:hover {
+  border-color: var(--border-soft);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.et-quick-card:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.et-quick-card strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.et-quick-card small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .et-set-sidebar {
@@ -106,29 +414,28 @@ body.radius-sharp .et-set-panel {
 .et-set-search-wrap {
   position: relative;
   flex-shrink: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  padding: 12px 8px 8px;
 }
 
 .et-set-search-icon {
   position: absolute;
-  left: calc(var(--sp-3) + var(--sp-2));
-  top: 50%;
-  transform: translateY(-25%);
+  left: 20px;
+  top: 29px;
+  transform: translateY(-50%);
   color: var(--text-faint);
   pointer-events: none;
 }
 
 .et-set-search {
   width: 100%;
-  height: 32px;
-  padding: 0 var(--sp-2) 0 calc(var(--sp-5) + 6px);
-  border-radius: var(--r-sm);
+  height: 34px;
+  padding: 0 12px 0 34px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--border-soft);
   background: var(--surface-panel-2, rgba(255, 255, 255, 0.05));
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-xs);
-  outline: none;
+  font-size: 13px;
   transition:
     border-color var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out);
@@ -140,11 +447,8 @@ body.radius-sharp .et-set-panel {
 
 .et-set-search:focus {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 16%, transparent);
 }
 
-/* The browser's own clear button is a second, differently-shaped affordance
-   next to the one Escape already provides. */
 .et-set-search::-webkit-search-cancel-button {
   appearance: none;
 }
@@ -159,25 +463,22 @@ body.radius-sharp .et-set-panel {
 
 .et-set-nav-group + .et-set-nav-group {
   margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-soft);
 }
 
-/* The group name is a label on the list, not an item in it: smaller, quieter
-   and not clickable, so the eye separates the four headings from the fifteen
-   destinations without either competing. */
 .et-set-nav-group-title {
-  padding: var(--sp-2) var(--sp-2) 3px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  padding: 2px var(--sp-2) var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
   user-select: none;
 }
 
 .et-set-nav-item {
   display: block;
   width: 100%;
-  padding: 7px var(--sp-2);
+  padding: 7px var(--sp-2) 7px var(--sp-3);
   border: none;
   border-radius: var(--r-sm);
   background: none;
@@ -198,13 +499,16 @@ body.radius-sharp .et-set-panel {
 }
 
 .et-set-nav-item.is-active {
-  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
-  color: var(--accent-ink, var(--accent-color));
-  font-weight: var(--fw-semi);
+  background: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  color: color-mix(
+    in srgb,
+    var(--accent-ink, var(--accent-color)) 72%,
+    var(--text)
+  );
+  font-weight: 600;
 }
 
 .et-set-nav-item:focus-visible {
-  outline: 2px solid var(--accent-color);
   outline-offset: -2px;
 }
 
@@ -216,7 +520,6 @@ body.radius-sharp .et-set-panel {
 }
 
 @media (max-width: 720px) {
-  /* No room for two columns: the list goes back on top of the page it opens. */
   .et-set-main {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -225,7 +528,6 @@ body.radius-sharp .et-set-panel {
   .et-set-sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border-soft);
-    max-height: 38vh;
   }
 }
 
@@ -234,28 +536,26 @@ body.radius-sharp .et-set-panel {
   overflow-y: auto;
   overflow-x: hidden;
   padding: var(--sp-5) var(--sp-6);
-  scrollbar-width: auto;
-  scrollbar-color: color-mix(in srgb, var(--accent-color) 65%, var(--text-dim))
-    var(--surface-panel, rgba(255, 255, 255, 0.05));
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
   font-size: var(--fs-base);
 }
 
 .et-set-body::-webkit-scrollbar {
-  width: 10px;
+  width: 6px;
 }
 
 .et-set-body::-webkit-scrollbar-track {
-  background: var(--surface-panel, rgba(255, 255, 255, 0.05));
+  background: transparent;
 }
 
 .et-set-body::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent-color) 65%, var(--text-dim));
-  border: 2px solid var(--surface-panel, rgba(255, 255, 255, 0.05));
-  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: var(--r-pill);
 }
 
 .et-set-body::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-color);
+  background: color-mix(in srgb, var(--text) 36%, transparent);
 }
 
 .st-container {
@@ -265,11 +565,11 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-group-title {
-  font-size: var(--fs-lg, 18px);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
   font-weight: 600;
-  text-transform: capitalize;
   letter-spacing: -0.01em;
-  color: var(--accent-color);
+  color: var(--accent-ink, var(--accent-color));
   margin: 0;
 }
 
@@ -278,8 +578,7 @@ body.radius-sharp .et-set-panel {
   flex-direction: column;
   gap: var(--sp-2);
   background: var(--surface-panel, rgba(255, 255, 255, 0.05));
-  /* The fill already separates the card from the panel behind it; the white
-     hairline on top of it was a second, louder edge doing the same job. */
+
   border: none;
   border-radius: min(var(--r-lg), 16px);
   padding: var(--sp-3) var(--sp-4);
@@ -293,11 +592,6 @@ body.radius-sharp .et-set-panel {
 .et-set-panel *::before,
 .et-set-panel *::after {
   box-shadow: none !important;
-}
-
-.et-set-panel :focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
 }
 
 .st-subgroup {
@@ -314,10 +608,8 @@ body.radius-sharp .et-set-panel {
   border-top: none;
 }
 .st-subhead {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semi);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
   color: var(--text-dim);
   margin-bottom: var(--sp-1);
 }
@@ -336,9 +628,6 @@ body.radius-sharp .et-set-panel {
   width: 100%;
 }
 
-/* Per-surface strength: the slider keeps the full width of an ordinary slider
-   row, with the Auto escape hatch parked beside it. */
-
 .st-row {
   padding: var(--sp-1) 0;
   display: flex;
@@ -348,103 +637,53 @@ body.radius-sharp .et-set-panel {
   min-height: calc(30px * var(--ui-scale));
 }
 
+.st-row[hidden] {
+  display: none;
+}
+
 .st-label {
   font-size: var(--fs-base);
   font-weight: 500;
   color: var(--text);
 }
 
-.st-val {
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-  font-weight: 500;
-}
-
-/* A per-surface row: the slider and its Auto escape hatch on one line, so the
-   override and the way back out of it are the same object. */
-.st-surface-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.st-surface-controls .se-slider {
-  flex: 1;
-  min-width: 0;
-}
-
-.st-surface-val {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.st-surface-auto {
-  flex-shrink: 0;
-  padding: 3px 9px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--border-soft);
-  background: var(--surface-panel);
-  color: var(--text-dim);
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semi);
-  cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease-out),
-    background var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
-}
-
-.st-surface-auto:hover:not(:disabled) {
-  background: var(--surface-panel-2);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-/* Disabled means "this surface is already on Auto" - it is a state readout as
-   much as a button, so it stays legible rather than fading to nothing. */
-.st-surface-auto:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Any slider readout: percentages, px widths, the per-surface labels. Shares
-   one look so clicking any of them to type a number feels like one feature
-   rather than a handful of one-off inputs. */
 [data-slider-val],
-[data-slider-val-key] {
-  cursor: pointer;
-  border-radius: var(--r-sm);
-  padding: 1px 5px;
-  margin: -1px -5px;
+[data-slider-val-key],
+[data-slider-label] {
+  display: inline-block;
+  min-width: 3.6em;
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  cursor: text;
   transition: background var(--dur-1) var(--ease-out);
 }
 
 [data-slider-val]:hover,
-[data-slider-val-key]:hover {
-  background: var(--surface-3);
+[data-slider-val-key]:hover,
+[data-slider-label]:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
 }
 
 [data-slider-val]:focus-visible,
 [data-slider-val-key]:focus-visible {
-  outline: 2px solid var(--accent-color);
   outline-offset: 1px;
 }
 
 .st-slider-val-input {
-  width: 4.5em;
+  width: 3.6em;
   padding: 0 4px;
   border: 1px solid var(--accent-color);
   border-radius: var(--r-sm);
   background: var(--surface-3);
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 500;
   text-align: right;
-  outline: none;
-  /* Hides the spinner arrows most engines add to a bare number input - they
-     read as a second, redundant slider sitting next to the real one. */
   -moz-appearance: textfield;
   appearance: textfield;
 }
@@ -456,15 +695,11 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-hint {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--text-dim);
   line-height: 1.45;
 }
 
-/* Filled field, no resting outline. The white hairline was doing no work a
-   field's own fill does not already do, and it is the detail that made every
-   input read as a generic form control. The border stays in the box model as
-   a transparent line so focus can colour it without the field shifting. */
 .st-input {
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-sm);
@@ -473,7 +708,6 @@ body.radius-sharp .et-set-panel {
   color: var(--text);
   font-size: var(--fs-base);
   font-family: inherit;
-  outline: none;
   transition:
     border-color var(--dur-1) var(--ease-out),
     background var(--dur-1) var(--ease-out);
@@ -489,10 +723,10 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-data-stack {
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  width: 100%;
+  gap: var(--sp-3);
 }
 
 .st-btn-grid {
@@ -503,10 +737,6 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-data-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
   width: 100%;
 }
 
@@ -519,7 +749,6 @@ body.radius-sharp .et-set-panel {
 .st-data-action .st-reset-btn {
   min-width: 110px;
   width: 110px;
-  flex: 0 0 110px;
   justify-content: center;
   text-align: center;
 }
@@ -533,7 +762,7 @@ body.radius-sharp .et-set-panel {
   border: 1px solid var(--border-soft);
   background: var(--surface-3);
   color: var(--text);
-  font-size: var(--fs-sm, 14px);
+  font-size: var(--fs-xs);
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -556,14 +785,31 @@ body.radius-sharp .et-set-panel {
   border-color: var(--accent-color);
 }
 
+.st-action-btn.is-danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.st-action-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  border-color: var(--danger);
+}
+
 .st-action-btn.primary {
-  background: var(--accent-color);
+  background: var(--accent-fill, var(--accent-color));
   color: var(--accent-contrast);
   border: none;
 }
 
-.st-action-btn.primary:hover {
-  filter: brightness(1.1);
+html body .st-action-btn.primary:is(:hover, :focus-visible):not([disabled]) {
+  background: var(--accent-fill, var(--accent-color));
+  box-shadow: var(--accent-hover);
+  color: var(--accent-contrast);
+}
+
+html body .st-action-btn.primary:active:not([disabled]) {
+  box-shadow: var(--accent-press);
 }
 
 .st-action-btn[class*="st-icon-"]::before,
@@ -577,11 +823,6 @@ body.radius-sharp .et-set-panel {
   -webkit-mask: var(--st-action-icon) center / contain no-repeat;
 }
 
-.st-icon-save,
-.st-icon-check {
-  --st-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 4 4L19 6' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-
 .st-icon-reset {
   --st-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M3 3v5h5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -592,10 +833,6 @@ body.radius-sharp .et-set-panel {
 
 .st-icon-download {
   --st-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4v12m0 0 5-5m-5 5-5-5M5 20h14' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-
-.st-icon-copy {
-  --st-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='8' y='8' width='11' height='11' rx='2' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E");
 }
 
 .st-icon-link {
@@ -617,14 +854,15 @@ body.radius-sharp .et-set-panel {
   justify-content: center;
   gap: 6px;
   padding: 8px 14px;
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   font-weight: 600;
-  border-radius: var(--r-sm, 8px);
+  border-radius: var(--r-sm);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
-  /* Solid red rather than a tinted ghost: this is the only control in the app
-     that destroys everything, and it should not read as one more grey button
-     in a column of them. */
+  transition:
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+
   border: 1px solid var(--danger);
   background: var(--danger);
   color: #ffffff;
@@ -641,7 +879,13 @@ body.radius-sharp .et-set-panel {
   border-color: color-mix(in srgb, var(--danger) 74%, #000);
 }
 
-.mynt-mode-seg {
+.mynt-mode-seg .mynt-seg-btn,
+.st-corner-seg .mynt-seg-btn {
+  border-radius: max(0px, calc(var(--r-sm) - var(--sp-1)));
+}
+
+.mynt-mode-seg,
+.st-corner-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--sp-1);
@@ -665,7 +909,7 @@ body.radius-sharp .et-set-panel {
 }
 
 .mynt-seg-btn.active {
-  background: var(--accent-color);
+  background: var(--accent-fill, var(--accent-color));
   color: var(--accent-contrast);
 }
 
@@ -677,7 +921,7 @@ body.radius-sharp .et-set-panel {
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--r-sm);
   background: var(--surface-3);
-  border: 1px dashed var(--border-soft);
+  border: 1px solid var(--border-soft);
   color: var(--text);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -717,11 +961,10 @@ body.radius-sharp .et-set-panel {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  /* The knob is the ground showing through the track, so it follows the panel
-     rather than being white in a light theme where white is the page. */
+
   background: var(--knob, #ffffff);
   box-shadow: var(--e1);
-  transition: transform 0.18s var(--ease-out);
+  transition: transform var(--dur-spring-sm) var(--ease-spring);
 }
 
 .et-set-body input[type="checkbox"]:checked {
@@ -737,12 +980,11 @@ body.radius-sharp .et-set-panel {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 6px;
+  height: 24px;
   border-radius: var(--r-pill);
-  background: var(--track);
+  background: linear-gradient(var(--track), var(--track)) center / 100% 6px no-repeat;
   cursor: pointer;
-  outline: none;
-  margin: var(--sp-2) 0;
+  margin: 0;
 }
 
 .et-set-body input[type="range"]::-webkit-slider-thumb {
@@ -751,98 +993,70 @@ body.radius-sharp .et-set-panel {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: var(--accent-color);
+  background: var(--accent-fill, var(--accent-color));
   border: 2px solid var(--knob, #ffffff);
   box-shadow: var(--e1);
   cursor: pointer;
 }
 
-.help-intro {
-  font-size: var(--fs-sm);
-  line-height: 1.55;
-  color: var(--text);
-  margin-bottom: var(--sp-2);
-}
-
-/* Support tab: just the marks, centred in the panel. Muted at rest so the two
-   brand colours do not shout over a settings page, and each takes its own
-   colour only on hover. */
-.support-marks {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-6, 32px);
-  padding: var(--sp-6, 32px) 0;
-}
-
-.support-mark {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-md);
-  background: none;
-  color: var(--text);
-  opacity: 0.55;
-  cursor: pointer;
-  transition:
-    opacity var(--dur-2) var(--ease-out),
-    color var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
-}
-
-.support-mark svg {
-  width: 32px;
-  height: 32px;
-}
-
-.support-mark:hover,
-.support-mark:focus-visible {
-  opacity: 1;
-  color: var(--brand);
-}
-
-/* The mark rises, not the button, so the pointer never loses the target it
-   is resting on. */
-.support-mark svg {
-  transition: transform var(--dur-2) var(--ease-out);
-}
-
-.support-mark:hover svg,
-.support-mark:focus-visible svg {
-  transform: translateY(-2px);
-}
-
-/* No URL yet: still shown, but reads as inactive rather than as a dead link. */
-.support-mark.is-soon {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.support-mark.is-soon:hover {
-  opacity: 0.25;
-  color: var(--text);
-  transform: none;
-}
-
-/* Stands in for the links while none of them are live. */
-.support-note {
-  margin: var(--sp-5) auto 0;
-  max-width: 34ch;
-  text-align: center;
+.support-about {
+  margin: 0 0 var(--sp-5);
   font-size: var(--fs-sm);
   line-height: var(--lh-body);
   color: var(--text-dim);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .support-mark,
-  .support-mark:hover,
-  .support-mark:focus-visible {
-    transform: none;
-  }
+.support-group + .support-group {
+  margin-top: var(--sp-5);
+}
+
+.support-group-title {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.support-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.support-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.support-mark svg {
+  width: 22px;
+  height: 22px;
+}
+
+.support-mark:hover {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--border-soft));
+  color: var(--brand);
+}
+
+.support-mark.is-soon {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.support-mark.is-soon:hover {
+  background: transparent;
+  border-color: var(--border-soft);
+  color: var(--text-dim);
 }
 
 .help-card {
@@ -853,14 +1067,9 @@ body.radius-sharp .et-set-panel {
 
 .help-item {
   padding: var(--sp-2) 0;
-  border-bottom: 1px solid var(--border-soft);
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-}
-
-.help-item:last-child {
-  border-bottom: none;
 }
 
 .help-item-head {
@@ -871,7 +1080,7 @@ body.radius-sharp .et-set-panel {
 }
 
 .help-item-title {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text);
 }
@@ -896,17 +1105,6 @@ body.radius-sharp .et-set-panel {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
-}
-.preset-sub {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semi);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin: var(--sp-3) 0 var(--sp-2) 0;
-}
-.preset-sub:first-child {
-  margin-top: 0;
 }
 .preset-swatch {
   display: flex;
@@ -933,9 +1131,8 @@ body.radius-sharp .et-set-panel {
 }
 .preset-swatch.selected {
   border-color: var(--accent-color);
-  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--accent-color) 35%, transparent);
   color: var(--text);
-  font-weight: var(--fw-semi);
+  font-weight: 500;
 }
 .preset-swatch-dot {
   width: 18px;
@@ -963,11 +1160,12 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-group-note {
-  font-weight: var(--fw-medium);
   text-transform: none;
   letter-spacing: 0;
   opacity: 0.65;
   margin-left: var(--sp-2);
+  font-weight: var(--fw-medium);
+  color: var(--text-dim);
 }
 
 .st-card:has(.preset-grid) {
@@ -987,12 +1185,6 @@ body.radius-sharp .et-set-panel {
   min-width: 0;
 }
 
-.st-data-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
 .st-data-action {
   display: flex;
   align-items: center;
@@ -1001,28 +1193,14 @@ body.radius-sharp .et-set-panel {
   padding: var(--sp-2) 0;
 }
 
-.st-data-action-copy {
-  min-width: 0;
-}
-
 .st-data-action .st-action-btn,
 .st-data-action .st-reset-btn {
   flex: 0 0 auto;
 }
 
-.st-danger-card {
-  border-color: var(--danger-border);
-}
+
 
 @media (max-width: 620px) {
-  .et-set-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .et-set-tab {
-    min-height: 44px;
-  }
-
   .st-data-action {
     align-items: stretch;
     flex-direction: column;
@@ -1037,24 +1215,12 @@ body.radius-sharp .et-set-panel {
 .st-wallpaper-url-row {
   display: flex;
   align-items: center;
-  border-radius: var(--r-sm, 8px);
-  border: 1px solid var(--border-soft);
-  background: var(--surface-3);
-  padding: 3px 3px 3px var(--sp-3);
-  transition: border-color var(--dur-1) var(--ease-out);
-}
-
-.st-wallpaper-url-row:focus-within {
-  border-color: var(--accent-color);
+  gap: var(--sp-2);
 }
 
 .st-wallpaper-url-row .st-input {
   flex: 1;
   min-width: 0;
-  border: none !important;
-  background: transparent !important;
-  padding: 4px 6px !important;
-  outline: none !important;
   color: var(--text);
   font-size: var(--fs-base);
 }
@@ -1063,8 +1229,6 @@ body.radius-sharp .et-set-panel {
   position: static;
   flex: 0 0 auto;
   padding: 6px 12px;
-  border-radius: calc(var(--r-sm, 8px) - 2px);
-  margin-left: 4px;
   white-space: nowrap;
 }
 
@@ -1089,11 +1253,6 @@ body.radius-sharp .et-set-panel {
 .st-color::-webkit-color-swatch {
   border: none;
   border-radius: calc(var(--r-sm) - 2px);
-}
-
-.st-group-note {
-  font-weight: var(--fw-medium);
-  color: var(--text-dim);
 }
 
 .wp-gallery-grid {
@@ -1177,7 +1336,7 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-accordion:has(.et-custom-select.open) {
-  z-index: 1000;
+  z-index: var(--z-sticky);
 }
 
 .st-card:has(.et-custom-select.open) {
@@ -1189,6 +1348,9 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-accordion-header {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1202,8 +1364,8 @@ body.radius-sharp .et-set-panel {
 .st-accordion-chevron {
   color: var(--text-dim, rgba(255, 255, 255, 0.6));
   transition:
-    transform 0.2s ease,
-    color 0.2s ease;
+    transform var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1211,7 +1373,7 @@ body.radius-sharp .et-set-panel {
 }
 
 .st-accordion-header:hover .st-accordion-chevron {
-  color: var(--accent-color, #ffffff);
+  color: var(--accent-ink, var(--accent-color));
 }
 
 .st-accordion.is-expanded
@@ -1220,23 +1382,12 @@ body.radius-sharp .et-set-panel {
   transform: rotate(180deg);
 }
 
-/* Slides open/shut via the shared `slideHeight` helper (js/core/platform.js)
-   - the same mechanism board cards use - instead of the hard `display: none`
-   toggle this used to be. That toggle was the reason every accordion's
-   chevron glided smoothly while its content snapped instantly right next to
-   it: same click, two different speeds. */
 .st-accordion-body {
   height: 0;
   overflow: hidden;
   padding: var(--sp-1) 0;
 }
 
-/* An open section stops clipping once it has finished opening. `overflow:
-   hidden` is what lets the slide animate a height, but it also cut off any
-   dropdown opened inside the section - the menu rendered at full height and
-   then had two thirds of it clipped away by the panel it sat in, which is why
-   a select looked broken rather than merely short. The clip comes back for the
-   duration of the animation, which is the only time it is needed. */
 .st-accordion.is-expanded > .st-accordion-body {
   height: auto;
   overflow: visible;
@@ -1262,7 +1413,7 @@ body.radius-sharp .et-set-panel {
   min-height: 160px;
   padding: var(--sp-6) var(--sp-4);
   color: var(--text-dim);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   text-align: center;
 }
 
@@ -1282,13 +1433,6 @@ body.radius-sharp .et-set-panel {
   .et-set-header {
     padding: var(--sp-4);
   }
-  .et-set-tabs {
-    padding-inline: var(--sp-2);
-  }
-  .et-set-tab {
-    min-width: 0;
-    padding-inline: 4px;
-  }
   .et-set-body {
     padding: var(--sp-3);
   }
@@ -1300,21 +1444,12 @@ body.radius-sharp .et-set-panel {
   }
   .st-row > .et-custom-select {
     flex: 1 1 160px;
-    width: 100% !important;
+    width: 100%;
     max-width: 100%;
   }
 }
 
 @media (max-width: 400px) {
-  .et-set-tab span {
-    display: none;
-  }
-  .et-set-tab {
-    min-height: 40px;
-  }
-  .et-set-tabs {
-    padding-inline: var(--sp-1);
-  }
   .et-set-body {
     padding-inline: 8px;
   }
@@ -1325,25 +1460,8 @@ body.radius-sharp .et-set-panel {
   }
 
   .st-action-btn,
-  .preset-btn,
   .et-set-close-btn {
     min-height: 44px;
-  }
-
-  .st-slider {
-    width: 100%;
-  }
-}
-
-@media (min-width: 401px) and (max-width: 700px) {
-  .et-set-tab {
-    gap: 4px;
-    padding-inline: 3px;
-    font-size: 12px;
-  }
-  .et-set-tab svg {
-    width: 15px;
-    height: 15px;
   }
 }
 
@@ -1381,10 +1499,6 @@ body.radius-sharp .et-set-panel {
   }
 }
 
-/* `.et-board-card` is deliberately not in this list. The rule strips glassy
-   drop shadows in solid mode, but a board's shadow now carries its inset
-   colour ring, which is the card's only edge since the white border was
-   removed. Muting it here left a fully transparent board with no shape. */
 body.solid-mode .st-card,
 body.solid-mode .et-search-modal,
 body.solid-mode .et-pop-workspace,
@@ -1397,19 +1511,9 @@ body.solid-mode .qs-save-btn,
   box-shadow: none !important;
 }
 
-/* Settings: Search engines ---------------------------------------------- */
-.st-eng-group-title {
-  margin-bottom: 6px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
 .st-eng-grid {
   display: grid;
-  /* Wide enough for "Default (Browser)" beside a switch without truncating. */
+
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 6px;
 }
@@ -1447,10 +1551,295 @@ body.solid-mode .qs-save-btn,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
 .st-eng-row input[disabled] {
   cursor: not-allowed;
+}
+.st-font-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.st-font-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-3);
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.st-font-card:hover {
+  background: var(--surface-panel-2, var(--surface-3));
+  border-color: var(--border-strong);
+}
+.st-font-card {
+  position: relative;
+}
+.st-font-card.is-active::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 5px;
+  height: 9px;
+  margin-top: -6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.st-font-card.is-active {
+  padding-right: 28px;
+  background: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  border-color: var(--accent-ink, var(--accent-color));
+  color: var(--accent-ink, var(--accent-color));
+}
+.st-font-preview {
+  font-size: 20px;
+  font-weight: 500;
+}
+.wp-library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wp-library-card .wp-gallery-grid + h3 {
+  margin-top: 8px;
+}
+
+.et-set-nav-foot {
+  flex: none;
+  padding: var(--sp-2);
+  border-top: 1px solid var(--border-soft);
+}
+
+.et-set-arrange {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+#sidesheetPanel:has([data-dock-arrange]) .et-set-nav-foot {
+  display: none;
+}
+
+#settingsCustomizationBody .et-dk-pgrid:has([data-layout]) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  #settingsCustomizationBody .et-dk-pgrid:has([data-layout]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.wp-gallery-item:hover {
+  transform: none;
+}
+
+.wp-gallery-item.active {
+  border-color: var(--border-soft);
+}
+
+.wp-gallery-item.active::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: var(--accent-color);
+}
+
+.wp-gallery-item.active::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  right: 7px;
+  bottom: 7px;
+  width: 12px;
+  height: 12px;
+  background: var(--accent-contrast, #fff);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.et-wp-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.et-wp-slider-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.et-wp-reset {
+  padding: 2px var(--sp-2);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.et-wp-reset:hover,
+.et-wp-reset:focus-visible {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+}
+
+.st-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-label-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.st-label-stack > .st-hint {
+  font-weight: 400;
+}
+
+@media (pointer: coarse), (max-width: 820px) {
+  .et-set-body input[type="checkbox"] {
+    width: 44px;
+    height: 26px;
+  }
+
+  .et-set-body input[type="checkbox"]::after {
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+  }
+
+  .et-set-body input[type="checkbox"]:checked::after {
+    transform: translateX(18px);
+  }
+
+  .et-wp-reset,
+  .et-dk-link-inline,
+  #stAccentResetBtn {
+    min-height: 28px;
+    padding-inline: var(--sp-3);
+  }
+
+  #sidesheetPanel .et-set-nav-item {
+    min-height: 32px;
+  }
+
+  #sidesheetPanel [data-slider-val] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    min-width: 32px;
+    justify-content: flex-end;
+  }
+}
+
+.et-set-body input[type="range"]::-moz-range-track {
+  height: 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+
+.et-set-body input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent-fill, var(--accent-color));
+  border: 2px solid var(--knob, #ffffff);
+  cursor: pointer;
+}
+
+#sidesheetPanel .st-card:has(#themeWpControls) {
+  position: relative;
+}
+
+#sidesheetPanel .st-card.is-dropping {
+  outline: 2px dashed var(--accent-color);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent-color) 8%, transparent);
+}
+
+#sidesheetPanel .st-card.is-dropping::after {
+  content: "Drop to use as wallpaper";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--panel, #fff) 82%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.st-wp-drop-hint {
+  align-self: center;
+}
+
+.et-quick-mode {
+  margin-bottom: 18px;
+}
+
+.et-quick-title {
+  margin: 16px 0 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.et-tb-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 58px;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.et-tb-seg > .et-dk-chip {
+  justify-content: center;
+  min-width: 0;
+}
+
+.et-tb-seg > .et-dk-chip:disabled {
+  visibility: hidden;
+}
+
+#topbarShortcuts .et-tb-seg > :nth-child(2):last-child {
+  grid-column: span 2;
+}
+
+#topbarShortcuts .et-dk-hint {
+  margin: -4px 0 8px;
+}
+
+.et-tb-all {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }

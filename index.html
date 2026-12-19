@@ -8,9 +8,6 @@
       html {
         background: #0a0b0e;
       }
-      html.boot-has-preview body {
-        background: transparent !important;
-      }
       html.boot-pending .app {
         visibility: hidden !important;
       }
@@ -20,7 +17,7 @@
         transition: none !important;
         animation: none !important;
       }
-    </style>
+</style>
     <meta name="theme-color" content="#0a0b0e" />
     <meta name="msapplication-navbutton-color" content="#0a0b0e" />
     <meta
@@ -39,15 +36,6 @@
       href="icons/icon128.png"
     />
 
-    <!-- The default UI face, discovered only once tokens.css parses. Without the
-         preload every new tab paints in the fallback and re-flows on swap. -->
-    <link
-      rel="preload"
-      href="fonts/inter-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
 
     <script src="js/core/boot.js"></script>
     <link rel="stylesheet" href="css/tokens.css" />
@@ -55,26 +43,72 @@
     <link rel="stylesheet" href="css/search-controls.css" />
     <link rel="stylesheet" href="css/boards.css" />
     <link rel="stylesheet" href="css/popovers.css" />
+    <link rel="stylesheet" href="css/dock.css" />
+    <link rel="stylesheet" href="css/home-grid.css" />
     <link rel="stylesheet" href="css/notes-palette.css" />
-    <link rel="stylesheet" href="css/timer-dialogs.css" />
+    <link rel="stylesheet" href="css/timer-dialogs.css" media="print" data-defer />
     <link rel="stylesheet" href="css/interaction-states.css" />
-    <link rel="stylesheet" href="css/settings.css" />
+    <link rel="stylesheet" href="css/settings.css" media="print" data-defer />
     <link rel="stylesheet" href="css/overrides.css" />
   </head>
   <body>
+    <svg class="et-text-filters" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
+      <filter id="et-inset" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feOffset in="SourceAlpha" dx="0" dy="2.2" result="o" />
+        <feGaussianBlur in="o" stdDeviation="1.6" result="b" />
+        <feComposite in="SourceAlpha" in2="b" operator="out" result="edge" />
+        <feFlood flood-color="#000000" flood-opacity="0.75" />
+        <feComposite in2="edge" operator="in" result="s" />
+        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="s" /></feMerge>
+      </filter>
+      <filter id="et-inset-light" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feOffset in="SourceAlpha" dx="0" dy="-2" result="o" />
+        <feGaussianBlur in="o" stdDeviation="1.2" result="b" />
+        <feComposite in="SourceAlpha" in2="b" operator="out" result="edge" />
+        <feFlood flood-color="#ffffff" flood-opacity="0.7" />
+        <feComposite in2="edge" operator="in" result="s" />
+        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="s" /></feMerge>
+      </filter>
+      <filter id="et-bevel" x="-10%" y="-15%" width="120%" height="135%" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0.62 0 0 0 0  0 0.62 0 0 0  0 0 0.62 0 0  0 0 0 1 0" result="fill" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.6" result="down" />
+        <feComposite in="SourceAlpha" in2="down" operator="out" result="topEdge" />
+        <feGaussianBlur in="topEdge" stdDeviation="0.35" result="topSoft" />
+        <feFlood flood-color="#000000" flood-opacity="0.7" />
+        <feComposite in2="topSoft" operator="in" result="cut" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.2" result="below" />
+        <feComposite in="below" in2="SourceAlpha" operator="out" result="lip" />
+        <feFlood flood-color="#ffffff" flood-opacity="0.38" />
+        <feComposite in2="lip" operator="in" result="shine" />
+        <feMerge><feMergeNode in="shine" /><feMergeNode in="fill" /><feMergeNode in="cut" /></feMerge>
+      </filter>
+      <filter id="et-bevel-light" x="-10%" y="-15%" width="120%" height="135%" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0.78 0 0 0 0  0 0.78 0 0 0  0 0 0.78 0 0  0 0 0 1 0" result="fill" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.6" result="down" />
+        <feComposite in="SourceAlpha" in2="down" operator="out" result="topEdge" />
+        <feGaussianBlur in="topEdge" stdDeviation="0.35" result="topSoft" />
+        <feFlood flood-color="#000000" flood-opacity="0.5" />
+        <feComposite in2="topSoft" operator="in" result="cut" />
+        <feOffset in="SourceAlpha" dx="0" dy="1.2" result="below" />
+        <feComposite in="below" in2="SourceAlpha" operator="out" result="lip" />
+        <feFlood flood-color="#ffffff" flood-opacity="0.95" />
+        <feComposite in2="lip" operator="in" result="shine" />
+        <feMerge><feMergeNode in="shine" /><feMergeNode in="fill" /><feMergeNode in="cut" /></feMerge>
+      </filter>
+    </svg>
+
     <video id="video-bg" autoplay loop muted playsinline></video>
     <div id="photo-bg"></div>
     <div id="wallpaper-overlay"></div>
     <div id="wallpaper-vignette"></div>
 
     <div class="app">
+      <h1 class="et-sr-only">EshaalTab</h1>
       <div class="et-topbar">
-        <!-- Three clusters, not two: optional utilities on the left, the views
-             in the middle, the things you open on the right. The nav is
-             centred by the grid rather than by the two clusters happening to
-             weigh the same, so it stays put when a utility is switched off. -->
+
         <div class="et-top-left" id="topLeft">
-          <button class="et-topbar-btn" id="sessionsBtn" data-popover-trigger="sessions" title="Saved sessions">
+          <div class="et-board-chips" id="boardChips" role="group" aria-label="Pinned boards" hidden></div>
+          <button class="et-topbar-btn" id="sessionsBtn" data-popover-trigger="sessions" data-tooltip="Library: saved tabs and read later" title="Library" aria-label="Library: sessions, read later and workspaces">
           <svg
           width="24"
           height="24"
@@ -93,6 +127,7 @@
           <button
           class="et-topbar-btn et-pomo-toggle-btn"
           id="pomoToggleBtn"
+          data-tooltip="Focus timer"
           title="Focus timer"
           >
           <svg
@@ -105,16 +140,12 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           >
-          <!-- A stopwatch with a filled crown and stem, rather than an
-          outlined circle with hands: at 25px the old one read as a
-          plain clock, which is the icon people expect to *tell* the
-          time rather than start a session. The progress arc says
-          "this counts down", which is what the button does. -->
-          <path d="M9 2.5h6" stroke-width="2.4" />
-          <path d="M12 2.5v2.6" stroke-width="2.4" />
-          <path d="M19.1 6.9l-1.6 1.6" stroke-width="2.2" />
+
+          <path d="M9 2.5h6" />
+          <path d="M12 2.5v2.6" />
+          <path d="M19.1 6.9l-1.6 1.6" />
           <circle cx="12" cy="13.5" r="7.8" />
-          <path d="M12 13.5V9.2" stroke-width="2.4" />
+          <path d="M12 13.5V9.2" />
           </svg>
           <span
           class="pomo-toggle-count"
@@ -126,112 +157,95 @@
         </div>
 
         <nav class="et-main-tabs" id="mainTabs" aria-label="Views">
-          <button
-            class="et-main-tab et-main-tab-home"
-            data-tab="home"
-            title="Home"
-            aria-label="Home"
-          >
-            <svg
-              width="21"
-              height="21"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M2.4 11.2 12 3.2l9.6 8" />
-              <path d="M5 10.2V20a1.2 1.2 0 0 0 1.2 1.2h11.6A1.2 1.2 0 0 0 19 20v-9.8" />
-              <path d="M9.6 21.2v-6.4a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v6.4" />
-            </svg>
-          </button>
+          <button class="et-main-tab" data-tab="home">Home</button>
           <button class="et-main-tab" data-tab="boards">Boards</button>
-          <button class="et-main-tab" data-tab="notes">Notes</button>
+          <button class="et-main-tab" data-tab="notes">Notepad</button>
         </nav>
 
         <div class="et-top-right" id="topRight">
+          <a class="et-topbar-btn" id="gmailShortcut" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" title="Gmail" aria-label="Open Gmail">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          </a>
           <button
-          class="et-topbar-btn"
-          id="searchSideBtn"
-          title="Command palette"
+            class="et-topbar-btn"
+            id="workspaceBtn"
+            data-popover-trigger="workspace"
+            title="Google apps"
           >
-          <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          >
-          <!-- A search field with a caret in it, not the Mac command loop.
-               The loop is a keyboard legend: it says "there is a shortcut for
-               this", which is only meaningful if you already know what the
-               shortcut opens - and it means nothing at all on Windows or
-               Linux, where the key is Ctrl. A box with a magnifier says what
-               the button actually does. -->
-          <rect x="2.6" y="4.6" width="18.8" height="14.8" rx="3" />
-          <circle cx="10.6" cy="12" r="2.9" />
-          <path d="m12.8 14.2 2.6 2.6" />
-          </svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="6" cy="6" r="2" />
+              <circle cx="12" cy="6" r="2" />
+              <circle cx="18" cy="6" r="2" />
+              <circle cx="6" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="18" cy="12" r="2" />
+              <circle cx="6" cy="18" r="2" />
+              <circle cx="12" cy="18" r="2" />
+              <circle cx="18" cy="18" r="2" />
+            </svg>
           </button>
-          <button
-          class="et-topbar-btn"
-          id="workspaceBtn"
-          data-popover-trigger="workspace"
-          title="Google Workspace"
+
+          <div
+            class="et-dock"
+            id="controlDock"
+            role="toolbar"
+            aria-label="Home controls"
           >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="6" cy="6" r="2" />
-          <circle cx="12" cy="6" r="2" />
-          <circle cx="18" cy="6" r="2" />
-          <circle cx="6" cy="12" r="2" />
-          <circle cx="12" cy="12" r="2" />
-          <circle cx="18" cy="12" r="2" />
-          <circle cx="6" cy="18" r="2" />
-          <circle cx="12" cy="18" r="2" />
-          <circle cx="18" cy="18" r="2" />
-          </svg>
-          </button>
-          <button class="et-topbar-btn" id="topSettingsBtn" title="Settings">
-          <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          >
-          <circle cx="12" cy="12" r="3" />
-          <path
-          d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-          />
-          </svg>
-          </button>
+            <button class="et-dock-btn has-label" id="dockTidyBtn" type="button" hidden title="Fix overlaps and bring everything on screen" aria-label="Tidy layout">
+              <span class="et-dock-btn-label">Tidy</span>
+            </button>
+            <button
+              class="et-dock-btn et-dock-collapse has-label"
+              id="dockCollapseBtn"
+              type="button"
+              title="Customize Home"
+              aria-label="Customize Home"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span class="et-dock-btn-label">Customize</span>
+            </button>
+
+            <button
+              class="et-dock-btn"
+              id="searchSideBtn"
+              type="button"
+              title="Quick search (Ctrl+K)"
+              aria-label="Quick search (Ctrl+K)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.6" y="4.6" width="18.8" height="14.8" rx="3" />
+                <circle cx="10.6" cy="12" r="2.9" />
+                <path d="m12.8 14.2 2.6 2.6" />
+              </svg>
+            </button>
+
+            <button
+              class="et-dock-btn"
+              id="topSettingsBtn"
+              type="button"
+              title="Settings"
+              aria-label="Settings"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <button
+              class="et-dock-btn"
+              id="barMenuBtn"
+              type="button"
+              title="Menu"
+              aria-label="Menu: library, focus timer, apps and settings"
+              aria-haspopup="menu"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- First run: one question, over the wallpaper, before the app itself
-           is shown. Hidden by default and revealed by WelcomeScreen only when
-           there is no name stored and the screen has not been completed. -->
       <div class="et-welcome" id="welcomeScreen" hidden>
-        <div class="et-welcome-inner">
-          <img
-            class="et-welcome-mark"
-            src="icons/icon128.png"
-            alt=""
-            width="56"
-            height="56"
-          />
-          <h1 class="et-welcome-title" id="welcomeTitle">
-            Hello! What's your name?
-          </h1>
+        <h2 class="et-welcome-title" id="welcomeTitle">
+          What should EshaalTab call you?
+        </h2>
+        <div class="et-welcome-row">
           <input
             class="et-welcome-input"
             id="welcomeName"
@@ -239,59 +253,66 @@
             maxlength="40"
             autocomplete="given-name"
             spellcheck="false"
+            placeholder="Your first name"
             aria-labelledby="welcomeTitle"
-            aria-describedby="welcomeHint"
           />
-          <p class="et-welcome-hint" id="welcomeHint">
-            Please enter your first name or the name you prefer to be called.
-          </p>
           <button class="et-welcome-btn" id="welcomeContinue" type="button">
             Continue
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
           </button>
+        </div>
+        <div class="et-welcome-start" id="welcomeStart" role="group" aria-labelledby="welcomeStartLabel" hidden>
+          <span class="et-welcome-label" id="welcomeStartLabel">Start me off with</span>
+          <div class="et-welcome-picks" id="welcomePicks"></div>
+          <span class="et-welcome-note">You can change all of this later.</span>
+        </div>
+        <label class="et-welcome-consent" id="welcomeIconsRow" hidden>
+          <input type="checkbox" id="welcomeIcons" />
+          <span>Show website icons. Firefox will ask first, because link addresses are sent to Google or DuckDuckGo to fetch them.</span>
+        </label>
+      </div>
+
+      <div class="et-arrange-hint" id="arrangeHint" role="note" aria-label="Arranging tips">
+        <p class="et-arrange-hint-lead">Drag a widget to move it. Drag an edge or corner to resize it. Click one to select it, then use the keys below.</p>
+        <button type="button" class="et-arrange-hint-toggle" id="arrangeHintToggle" aria-expanded="true">Hide tips</button>
+        <div class="et-arrange-hint-keys">
+        <span><kbd>Drag</kbd> move</span>
+        <span><kbd>←↑→↓</kbd> nudge</span>
+        <span><kbd>Shift</kbd>+<kbd>←↑→↓</kbd> resize</span>
+        <span><kbd>Tab</kbd> next</span>
+        <span><kbd>R</kbd> rotate</span>
+        <span><kbd>S</kbd> scale</span>
+        <span><kbd>Del</kbd> remove</span>
+        <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</span>
+        <span><kbd>Enter</kbd> done</span>
         </div>
       </div>
 
+      <main id="etMain">
       <section class="et-view et-view-home" id="homeView">
         <div class="et-home-center">
           <div class="et-home-widgets" id="homeWidgets">
-            <!-- One block, read top to bottom: the day and the weather, then
-                 the time, then the greeting. Small, large, small - the number
-                 you actually came for sits in the middle at the largest size,
-                 with a line of context above it and a line of warmth below.
-                 The date and weather used to be pinned to opposite page
-                 corners, which made three separate things to find instead of
-                 one to scan. -->
+
             <div class="et-home-clock" id="clockWidget">
               <div class="et-home-meta" id="clockMeta">
                 <span class="et-home-corner et-home-corner-left" id="homeCornerLeft">
                   <span class="et-home-date" id="clockDate"></span>
                 </span>
-                <span class="et-home-corner et-home-corner-right" id="homeCornerRight">
-                  <span
-                    class="et-weather-inline"
-                    id="weatherWidget"
-                    style="display: none"
-                    title="Click to set city"
-                  ></span>
-                </span>
               </div>
               <div class="et-home-time" id="clockTime"></div>
-              <div class="et-home-greeting" id="clockGreeting"></div>
+            </div>
+            <div class="et-home-greeting" id="greetingWidget">
+              <div id="clockGreeting"></div>
             </div>
           </div>
+          <div class="et-home-weather" id="homeWeather">
+            <span
+              class="et-weather-inline"
+              id="weatherWidget"
+              style="display: none"
+              title="Click to set city"
+            ></span>
+          </div>
+          <div class="et-home-date-host" id="homeDate"></div>
           <div id="navSearchBar"></div>
           <div class="et-home-pinned" id="homePinned"></div>
           <div class="et-home-todos" id="homeTodos"></div>
@@ -302,76 +323,17 @@
       </section>
 
       <section class="et-view et-view-notes" id="notesView">
-        <div class="et-notes-grid">
-          <div class="et-notes-notepad-col">
-            <div class="et-notes-binder-strip">
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
-              <span class="et-notes-binder-hole"></span>
+        <div class="et-notes-shell">
+          <aside class="et-notes-side" aria-label="Notes, tasks and snippets">
+            <div class="et-notes-seg et-side-tabs" role="tablist" aria-label="Show">
+              <button type="button" role="tab" class="et-notes-seg-btn is-active" data-side="notes" aria-selected="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Notes</button>
+              <button type="button" role="tab" class="et-notes-seg-btn" data-side="tasks" aria-selected="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Tasks</button>
+              <button type="button" role="tab" class="et-notes-seg-btn" data-side="clips" aria-selected="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Snippets</button>
             </div>
-            <div class="et-notes-header">
-              <div
-                class="et-notes-tabs"
-                id="notesTabs"
-                role="tablist"
-                aria-label="Saved notes"
-              ></div>
-              <div class="et-notes-header-actions">
-                <button
-                  class="et-notes-save-btn"
-                  id="notesSaveBtn"
-                  title="Save notes now"
-                  data-no-tooltip
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"
-                    />
-                    <polyline points="17 21 17 13 7 13 7 21" />
-                    <polyline points="7 3 7 8 15 8" />
-                  </svg>
-                  Save
-                </button>
-                <button
-                  class="et-notes-export-btn"
-                  id="notesExportBtn"
-                  title="Export notes as a .txt file"
-                  data-no-tooltip
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  Export .txt
-                </button>
-              </div>
-            </div>
+            <div class="et-notes-side-list" id="notesSideList" role="listbox" tabindex="0" aria-label="Notes"></div>
+            <div class="et-notes-side-foot" id="notesSideFoot"></div>
+          </aside>
+          <div class="et-notes-main et-notes-notepad-col">
             <div
               class="et-notes-toolbar"
               id="notesToolbar"
@@ -379,51 +341,44 @@
               aria-label="Note actions"
             >
               <div class="et-notes-tool-group" role="group" aria-label="Text style">
-                <span class="et-notes-tool-caption" aria-hidden="true">Text</span>
                 <div class="et-notes-tool-row">
                   <button type="button" class="et-notes-tool" data-note-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold" aria-pressed="false" data-no-tooltip><b>B</b></button>
                   <button type="button" class="et-notes-tool" data-note-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic" aria-pressed="false" data-no-tooltip><i>I</i></button>
                   <button type="button" class="et-notes-tool" data-note-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline" aria-pressed="false" data-no-tooltip><u>U</u></button>
                   <button type="button" class="et-notes-tool" data-note-cmd="heading" title="Heading" aria-label="Heading" aria-pressed="false" data-no-tooltip>H</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="clearFormat" title="Clear formatting" aria-label="Clear formatting" data-no-tooltip>&#10005;</button>
+                  <button type="button" class="et-notes-tool" data-note-cmd="clearFormat" title="Clear formatting" aria-label="Clear formatting" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M5 20h6"/><path d="M13 4 8 20"/><path d="m15 15 5 5"/><path d="m20 15-5 5"/></svg></button>
                 </div>
               </div>
 
               <div class="et-notes-tool-group" role="group" aria-label="Colour">
-                <span class="et-notes-tool-caption" aria-hidden="true">Colour</span>
                 <div class="et-notes-tool-row">
                   <button type="button" class="et-notes-tool et-note-swatch-btn" data-note-cmd="textColor" id="notesTextColorBtn" title="Text colour" aria-label="Text colour" aria-haspopup="true" aria-expanded="false" data-no-tooltip>
                     <span class="et-note-swatch-glyph" aria-hidden="true">A</span>
                     <span class="et-note-swatch-bar" id="notesTextColorBar" aria-hidden="true"></span>
                   </button>
                   <button type="button" class="et-notes-tool et-note-swatch-btn" data-note-cmd="highlight" id="notesHighlightBtn" title="Highlight" aria-label="Highlight" aria-haspopup="true" aria-expanded="false" data-no-tooltip>
-                    <span class="et-note-swatch-glyph et-note-swatch-glyph-hl" aria-hidden="true">A</span>
+                    <span class="et-note-swatch-glyph et-note-swatch-glyph-hl" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></span>
                     <span class="et-note-swatch-bar" id="notesHighlightBar" aria-hidden="true"></span>
                   </button>
                 </div>
               </div>
 
               <div class="et-notes-tool-group" role="group" aria-label="Lists">
-                <span class="et-notes-tool-caption" aria-hidden="true">Lists</span>
                 <div class="et-notes-tool-row">
-                  <button type="button" class="et-notes-tool" data-note-cmd="bullet" title="Bullet list" aria-label="Bullet list" aria-pressed="false" data-no-tooltip>&bull;</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="numbered" title="Numbered list" aria-label="Numbered list" aria-pressed="false" data-no-tooltip>1.</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="checklist" title="Checklist" aria-label="Checklist" aria-pressed="false" data-no-tooltip>&#9744;</button>
+                  <button type="button" class="et-notes-tool" data-note-cmd="bullet" title="Bullet list" aria-label="Bullet list" aria-pressed="false" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg></button>
+                  <button type="button" class="et-notes-tool" data-note-cmd="numbered" title="Numbered list" aria-label="Numbered list" aria-pressed="false" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="6" x2="20" y2="6"/><line x1="10" y1="12" x2="20" y2="12"/><line x1="10" y1="18" x2="20" y2="18"/><path d="M4 5.5 5.5 4.5V10"/><path d="M4 10h3"/><path d="M4 15.2c0-.9 2.8-.9 2.8.4S4 17.6 4 19.5h3"/></svg></button>
+                  <button type="button" class="et-notes-tool" data-note-cmd="checklist" title="Checklist" aria-label="Checklist" aria-pressed="false" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="m4.5 7 1 1 2-2"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><line x1="13" y1="7" x2="21" y2="7"/><line x1="13" y1="17" x2="21" y2="17"/></svg></button>
                 </div>
               </div>
 
-              <div class="et-notes-tool-group" role="group" aria-label="Clipboard">
-                <span class="et-notes-tool-caption" aria-hidden="true">Clipboard</span>
+              <div class="et-notes-tool-group et-notes-tool-group-end" role="group" aria-label="File">
                 <div class="et-notes-tool-row">
-                  <button type="button" class="et-notes-tool" data-note-cmd="cut" title="Cut selection" aria-label="Cut" data-no-tooltip>Cut</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="copy" title="Copy selection, or the whole note when nothing is selected" aria-label="Copy" data-no-tooltip>Copy</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="paste" title="Paste from clipboard" aria-label="Paste" data-no-tooltip>Paste</button>
-                  <button type="button" class="et-notes-tool" data-note-cmd="selectAll" title="Select all (Ctrl+A)" aria-label="Select all" data-no-tooltip>All</button>
+                  <button type="button" class="et-notes-tool et-notes-tool-label et-notes-save-btn" id="notesSaveBtn" title="Save now (Ctrl+S)" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save</span></button>
+                  <button type="button" class="et-notes-tool et-notes-tool-label et-notes-export-btn" id="notesExportBtn" title="Export notes" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Export</span></button>
                 </div>
               </div>
 
-              <div class="et-notes-tool-group et-notes-tool-group-end" role="group" aria-label="View">
-                <span class="et-notes-tool-caption" aria-hidden="true">View</span>
+              <div class="et-notes-tool-group et-notes-more-group" role="group" aria-label="More">
                 <div class="et-notes-tool-row">
                 <button
                   type="button"
@@ -435,7 +390,7 @@
                   aria-expanded="false"
                   data-no-tooltip
                 >
-                  &#8943;
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
                 </button>
                 <div class="et-notes-more-menu" id="notesMoreMenu" role="menu" hidden>
                   <div class="et-notes-more-row">
@@ -446,8 +401,13 @@
                       <button type="button" class="et-notes-tool" data-note-cmd="fontUp" title="Larger text" aria-label="Larger text" data-no-tooltip>A+</button>
                     </div>
                   </div>
+                  <div class="et-notes-more-sep" role="separator"></div>
+                  <button type="button" class="et-notes-menu-item" role="menuitem" data-note-cmd="cut" data-no-tooltip>Cut<kbd>Ctrl+X</kbd></button>
+                  <button type="button" class="et-notes-menu-item" role="menuitem" data-note-cmd="copy" data-no-tooltip>Copy<kbd>Ctrl+C</kbd></button>
+                  <button type="button" class="et-notes-menu-item" role="menuitem" data-note-cmd="paste" data-no-tooltip>Paste<kbd>Ctrl+V</kbd></button>
+                  <button type="button" class="et-notes-menu-item" role="menuitem" data-note-cmd="selectAll" data-no-tooltip>Select all<kbd>Ctrl+A</kbd></button>
+                  <div class="et-notes-more-sep" role="separator"></div>
                   <div class="et-notes-more-row">
-                    <span class="et-notes-more-label"></span>
                     <span class="et-notes-stats" id="notesStatsBadge">0 words</span>
                   </div>
                 </div>
@@ -455,6 +415,7 @@
               </div>
             </div>
             <div class="et-note-color-menu" id="notesColorMenu" role="menu" hidden></div>
+            <p class="et-notes-date" id="notesDate"></p>
             <div
               class="et-notes-area"
               id="notesArea"
@@ -462,56 +423,32 @@
               role="textbox"
               aria-multiline="true"
               aria-label="Note"
-              data-placeholder="Write something…"
+              data-placeholder="Start typing. The first line becomes the title."
               spellcheck="true"
             ></div>
           </div>
-
-          <div class="et-notes-clipboard-col">
-            <div class="et-clip-header">
-              <div class="clip-title-wrap">
-                <span class="et-clip-title">Clipboard</span>
-                <span class="et-clip-count" id="clipCountBadge">0 saved</span>
+          <div class="et-notes-pane et-notes-tasks-pane" id="notesTasksPane" hidden></div>
+          <div class="et-notes-pane et-notes-clip-pane" id="notesClipPane" hidden>
+            <div class="et-notes-toolbar" role="toolbar" aria-label="Snippet actions">
+              <div class="et-notes-tool-group" role="group" aria-label="Snippet">
+                <div class="et-notes-tool-row">
+                  <button type="button" class="et-notes-tool et-notes-tool-label" id="clipCopyBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>
+                  <button type="button" class="et-notes-tool et-notes-tool-label" id="clipPasteBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><span>Paste</span></button>
+                  <button type="button" class="et-notes-tool et-notes-tool-label" id="clipDeleteBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Delete</span></button>
+                </div>
               </div>
             </div>
-            <div
-              class="et-clip-add-wrap"
-              style="display: flex; flex-direction: column; gap: 6px"
-            >
-              <input
-                type="text"
-                class="et-clip-input"
-                id="clipTitleInput"
-                placeholder="Title (optional)"
-                style="width: 100%"
-              />
-              <div style="display: flex; gap: 6px">
-                <input
-                  type="text"
-                  class="et-clip-input"
-                  id="clipTextInput"
-                  placeholder="Paste…"
-                  style="flex: 1"
-                />
-                <button
-                  class="et-clip-add-btn"
-                  id="clipAddBtn"
-                  title="Save snippet"
-                  data-no-tooltip
-                >
-                  + Add
-                </button>
-              </div>
-            </div>
-            <div class="et-clip-list" id="clipList"></div>
+            <p class="et-notes-date" id="clipDate"></p>
+            <textarea class="et-clip-editor" id="clipEditor" placeholder="Paste or type anything. It stays here until you delete it." aria-label="Snippet" spellcheck="false"></textarea>
           </div>
         </div>
       </section>
+      </main>
     </div>
 
     <div class="et-pop-sessions" id="sessionsPopover">
       <div class="et-pop-header">
-        <div class="et-pop-tabs" role="tablist" aria-label="Saved tabs">
+        <div class="et-pop-tabs" role="tablist" aria-label="Library">
           <button
             type="button"
             class="et-pop-tab is-active"
@@ -522,7 +459,7 @@
             data-pane="sessions"
           >
             Sessions
-            <span class="et-pop-badge" id="sessionsPopBadge">0</span>
+            <span class="et-pop-badge" id="sessionsPopBadge"></span>
           </button>
           <button
             type="button"
@@ -534,7 +471,7 @@
             data-pane="readLater"
           >
             Read later
-            <span class="et-pop-badge" id="readLaterBadge">0</span>
+            <span class="et-pop-badge" id="readLaterBadge"></span>
           </button>
           <button
             type="button"
@@ -547,22 +484,22 @@
             tabindex="-1"
           >
             Workspaces
-            <span class="et-pop-badge" id="workspacesBadge">0</span>
+            <span class="et-pop-badge" id="workspacesBadge"></span>
           </button>
         </div>
       </div>
 
       <div class="et-pop-pane" id="sessionsPane" role="tabpanel" aria-labelledby="sessionsPaneTab">
+        <div class="et-readlater-tools">
+          <button type="button" class="et-readlater-tool" id="sessionsStash">Save and close tabs</button>
+        </div>
         <div class="et-pop-list" id="sessionsPopList"></div>
       </div>
 
       <div class="et-pop-pane" id="readLaterPane" role="tabpanel" aria-labelledby="readLaterPaneTab" hidden>
-        <div class="et-readlater-hint">
-          Save the page you are on with the EshaalTab button in your toolbar.
-        </div>
         <div class="et-readlater-tools">
           <button type="button" class="et-readlater-tool" id="readLaterToBoard">
-            Save unread to a board
+            Save unread as board
           </button>
           <button type="button" class="et-readlater-tool" id="readLaterClearRead">
             Clear read
@@ -571,26 +508,25 @@
         <div class="et-pop-list" id="readLaterList"></div>
       </div>
 
-      <!-- A workspace is a moment of work: the tabs you have open right now,
-           under a name, optionally tied to a board. Unlike a session it does
-           not close anything, and it can be updated in place. -->
       <div class="et-pop-pane" id="workspacesPane" role="tabpanel" aria-labelledby="workspacesPaneTab" hidden>
+        <div class="et-readlater-tools">
+          <button type="button" class="et-readlater-tool et-ws-secondary" id="workspaceToBoard">
+            Save open tabs as board
+          </button>
+        </div>
         <form class="et-ws-form" id="workspaceForm">
-          <input
-            type="text"
-            class="et-ws-name"
-            id="workspaceName"
-            maxlength="60"
-            placeholder="Name this workspace, e.g. BSCS Assignment"
-            aria-label="Workspace name"
-            autocomplete="off"
-          />
           <div class="et-ws-form-row">
+            <input
+              type="text"
+              class="et-ws-name"
+              id="workspaceName"
+              maxlength="60"
+              placeholder="Name a workspace, e.g. Thesis"
+              aria-label="Workspace name"
+              autocomplete="off"
+            />
             <button type="submit" class="et-ws-save" id="workspaceSave">
-              Snapshot open tabs
-            </button>
-            <button type="button" class="et-ws-secondary" id="workspaceToBoard">
-              Save as new board
+              Save tabs
             </button>
           </div>
         </form>
@@ -600,11 +536,9 @@
 
     <div class="et-pb-panel" id="pinnedBoardsPanel" role="dialog" aria-label="Pinned boards"></div>
 
+
     <div class="et-pop-workspace" id="workspacePopover">
       <div class="et-workspace-top">
-        <div class="et-workspace-header">
-          <span class="et-workspace-title">Apps</span>
-        </div>
         <div class="et-workspace-search">
           <svg
             width="14"
@@ -622,7 +556,8 @@
           <input
             type="text"
             id="workspaceSearchInput"
-            placeholder="Search Google Apps…"
+            aria-label="Search Google apps"
+            placeholder="Search Google apps"
             autocomplete="off"
             spellcheck="false"
           />
@@ -647,7 +582,7 @@
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="2.2"
+            stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
           >
@@ -657,7 +592,8 @@
           <input
             type="text"
             id="searchInput"
-            placeholder="Search bookmarks, history, and shortcuts"
+            aria-label="Search tabs, links, notes and history"
+            placeholder="Search tabs, links, notes and history"
             autocomplete="off"
             spellcheck="false"
           />
@@ -666,6 +602,7 @@
         <div class="et-search-results" id="searchResults"></div>
       </div>
     </div>
+
 
     <div
       class="et-set-overlay"
@@ -677,29 +614,17 @@
       <div class="et-set-panel" id="sidesheetPanel">
         <div class="et-set-header">
           <span class="et-set-title" id="sidesheetTitle"
-            ><img
-              class="et-brand-mark"
-              src="icons/icon128.png"
-              alt=""
-              width="22"
-              height="22"
-            />
-            <span>Settings</span></span
+            ><span>Settings</span></span
           >
           <button
             class="et-set-close-btn"
             id="sidesheetCloseBtn"
             aria-label="Close settings"
           >
-            ×
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <!-- Sidebar and page, side by side. The five tabs used to be a strip
-             of one-word buttons across the top, which meant every section was
-             two guesses away: which word hides it, then where in that page it
-             sits. The sidebar names every section outright and groups the ones
-             that belong together, so the answer is on screen instead of behind
-             a tab. -->
+
         <div class="et-set-main">
           <div class="et-set-sidebar">
             <div class="et-set-search-wrap">
@@ -717,13 +642,16 @@
               />
             </div>
             <nav class="et-set-nav" id="settingsNav" aria-label="Settings sections"></nav>
+            <div class="et-set-nav-foot">
+              <button type="button" class="st-action-btn et-set-arrange" id="settingsArrangeBtn" data-no-tooltip><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>Arrange Home</button>
+            </div>
           </div>
           <div class="et-set-body" id="sidesheetBody"></div>
         </div>
         <input
           type="file"
           id="fileInput"
-          accept="image/*,video/mp4"
+          accept="image/*,video/*,.heic,.heif,.avif,.mkv,.mov,.m4v,.webm"
           aria-label="Wallpaper image or video file"
           style="display: none"
         />
@@ -851,8 +779,9 @@
           >Press space to start</span
         >
         <span class="et-pomo-sessions-badge" id="pomoSessionsCount"
-          >No sessions yet today</span
-        >
+          hidden
+        ></span>
+        <span class="et-pomo-week" id="pomoWeek" role="img" hidden></span>
       </div>
     </div>
 
@@ -860,6 +789,7 @@
 
     <script src="js/core/platform.js" defer></script>
     <script src="js/core/storage.js" defer></script>
+    <script src="js/core/sync.js" defer></script>
     <script src="js/core/data.js" defer></script>
     <script src="js/ui/render.js" defer></script>
     <script src="js/ui/timer-notifications.js" defer></script>
@@ -872,7 +802,9 @@
     <script src="js/core/browserext.js" defer></script>
     <script src="js/ui/search.js" defer></script>
     <script src="js/ui/settings-core.js" defer></script>
-    <script src="js/ui/whats-new.js" defer></script>
+    <script src="js/ui/dock.js" defer></script>
+    <script src="js/ui/home-grid.js" defer></script>
+    <script src="js/ui/tour.js" defer></script>
     <script src="js/main.js" defer></script>
   </body>
 </html>

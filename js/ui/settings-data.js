@@ -156,7 +156,7 @@
       }
       if (count === -1) {
         ToastSystem.error(
-          'No "url" column found. Export from Raindrop as CSV.',
+          'No "url" column found. The CSV needs a url column.',
         );
         return;
       }
@@ -168,7 +168,7 @@
       BoardRenderer.renderBoards();
       HomeRenderer.renderPinned();
       ToastSystem.success(
-        `Imported ${count} bookmark${count === 1 ? "" : "s"} from Raindrop!`,
+        `Imported ${count} bookmark${count === 1 ? "" : "s"} `,
       );
     };
     reader.readAsText(file);
@@ -221,20 +221,91 @@
       },
     );
 
+  function syncStatusText() {
+    if (!DataSync.available()) return "Needs the installed extension with browser sync turned on.";
+    const st = DataSync.state();
+    const on = StorageManager.getSettings().syncData === true;
+    if (!on) return "Boards, notes, tasks and your library, through your Chrome or Firefox account. Free, with no new account. Wallpapers stay on each computer.";
+    if (st.status === "full") return `Too much to sync (${Math.round(st.size / 1024)} KB of ${Math.round(DataSync.LIMIT / 1024)} KB). Trim old notes or sessions, then switch it off and on.`;
+    if (st.status === "error") return "Could not reach browser sync. It will try again.";
+    if (!st.at) return "On. Waiting for the first sync.";
+    const mins = Math.round((Date.now() - st.at) / 60000);
+    const when = mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : new Date(st.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    return `On. Last synced ${when}, ${Math.max(1, Math.round(st.size / 1024))} KB of ${Math.round(DataSync.LIMIT / 1024)} KB used.`;
+  }
+
+  function paintSyncStatus() {
+    const el = $("stSyncStatus");
+    if (el) el.textContent = syncStatusText();
+    const box = $("stSyncData");
+    if (box) box.checked = StorageManager.getSettings().syncData === true;
+  }
+  DataSync.onChange(paintSyncStatus);
+
+  async function startSync(box) {
+    box.disabled = true;
+    try {
+      const result = await DataSync.enable();
+      if (result === "ask") {
+        box.checked = false;
+        showCustomModal(
+          "Your other computer has synced data",
+          `<p class="dialog-message">Pick which boards, notes and tasks to keep. The other set is saved, and you can bring it back with Undo.</p>
+           <div class="et-sync-choice" role="radiogroup" aria-label="Data to keep">
+             <label><input type="radio" name="syncTake" value="theirs" checked /> Use the other computer's</label>
+             <label><input type="radio" name="syncTake" value="mine" /> Keep this computer's</label>
+           </div>`,
+          () => {
+            const take = document.querySelector('input[name="syncTake"]:checked')?.value !== "mine";
+            DataSync.enable({ take }).then(() => {
+              paintSyncStatus();
+              ToastSystem.action(take ? "Brought in your other computer's data" : "This computer's data is now synced", "Undo", () => DataSync.undo().then(paintSyncStatus), "success");
+            });
+            return true;
+          },
+          "Turn on sync",
+          false,
+        );
+      } else if (result === "full") ToastSystem.warning("Too much to sync", 0, "Your boards and notes are larger than browser sync allows.");
+      else if (result === "sent") ToastSystem.success("Sync is on");
+    } finally {
+      box.disabled = !DataSync.available();
+      paintSyncStatus();
+    }
+  }
+
   function bindDataEvents() {
     const settings = liveSettings();
 
-    $("btnImportBrowser")?.addEventListener("click", () => {
-      if (!(HAS_EXT && EXT.bookmarks)) {
+    $("stSyncData")?.addEventListener("change", (e) => {
+      if (e.target.checked) startSync(e.target);
+      else {
+        DataSync.disable();
+        paintSyncStatus();
+        ToastSystem.info("Sync is off on this computer");
+      }
+    });
+
+    $("btnImportBrowser")?.addEventListener("click", async () => {
+      if (!(HAS_EXT && EXT.permissions)) {
         ToastSystem.error(
           "Bookmark import only works in the installed extension.",
         );
         return;
       }
+      let granted = false;
+      try {
+        granted = await EXT.permissions.request({ permissions: ["bookmarks"] });
+      } catch {}
+      if (!granted || !EXT.bookmarks) {
+        ToastSystem.info("Allow bookmark access to import");
+        return;
+      }
       showConfirm(
-        "Import browser bookmarks",
-        "This adds a board for each bookmark folder. Links you already have are skipped. Continue?",
+        "Import bookmarks?",
+        "Each bookmark folder becomes a board. Links you already have are skipped.",
         () => {
+          if (DataConsent.gated && !DataConsent.has("bookmarksInfo")) enableWebIcons();
           Promise.resolve(EXT.bookmarks.getTree())
             .then((tree) => {
               if (!tree || !tree.length) return;
@@ -294,7 +365,7 @@
             })
             .catch(() =>
               ToastSystem.error(
-                "Could not read browser bookmarks. Check the extension has bookmark access.",
+                "Could not read bookmarks. Check bookmark access.",
               ),
             );
         },
@@ -317,7 +388,7 @@
       const before = JSON.parse(JSON.stringify(BoardManager.getAll()));
       const removed = removeDuplicateBookmarks();
       if (!removed) {
-        ToastSystem.info("No duplicate bookmarks found.");
+        ToastSystem.info("No duplicates found");
         return;
       }
       BoardRenderer.renderBoards();
@@ -335,10 +406,13 @@
       );
     });
 
-    $("stRemoteFavicons")?.addEventListener("change", (e) => {
+    $("stRemoteFavicons")?.addEventListener("change", async (e) => {
+      if (e.target.checked && !(await DataConsent.ask("bookmarksInfo"))) {
+        e.target.checked = false;
+        return;
+      }
       settings.remoteFavicons = e.target.checked;
-      // Marks this as a deliberate choice, so a future change to the default
-      // never quietly reverses it.
+
       settings.remoteFaviconsChoice = e.target.checked;
       StorageManager.saveSettings();
       BoardRenderer.renderBoards();
@@ -352,10 +426,19 @@
       );
     });
 
+    const setBackup = (key, value) => {
+      StorageManager.getSettings()[key] = value;
+      BackupReminder.reschedule();
+      renderSideSheetContent();
+    };
+    $("stBackupFreq")?.addEventListener("change", (e) => setBackup("backupFreq", e.target.dataset.value ?? e.target.value));
+    $("stBackupDay")?.addEventListener("change", (e) => setBackup("backupDay", Number(e.target.dataset.value ?? e.target.value)));
+    $("stBackupDate")?.addEventListener("change", (e) => setBackup("backupDate", Number(e.target.dataset.value ?? e.target.value)));
+
     $("stExportBtn")?.addEventListener("click", async () => {
       try {
         await StorageManager.exportJSON();
-        ToastSystem.success("Full backup exported, including wallpapers");
+        ToastSystem.success("Backup exported with wallpapers");
       } catch (err) {
         ToastSystem.error(err?.message || "Could not export the backup");
       }
@@ -366,8 +449,8 @@
       e.target.value = "";
       if (!file) return;
       showConfirm(
-        "Restore backup",
-        `This replaces all current boards, notes and settings with the contents of "${file.name}". Your current data will be exported first as a safety copy. Continue?`,
+        "Restore this backup?",
+        `Your boards, notes and settings are replaced with "${file.name}". A copy of what you have now downloads first.`,
         () => {
           StorageManager.exportJSON()
             .then(() =>
@@ -391,8 +474,8 @@
 
     $("stClearBoardsBtn")?.addEventListener("click", () => {
       showConfirm(
-        "Clear All Boards & Bookmarks?",
-        "Are you sure you want to remove all bookmark boards and links? Your settings, notes, and wallpapers will stay intact.",
+        "Delete all boards?",
+        "Every board and link goes. Notes, settings and wallpapers stay.",
         () => {
           const before = JSON.parse(JSON.stringify(BoardManager.getAll()));
           StorageManager.getData().boards = [];
@@ -409,7 +492,7 @@
             ToastSystem.info("Boards restored");
           });
         },
-        { confirmLabel: "Clear boards" },
+        { confirmLabel: "Delete boards" },
       );
     });
 
@@ -442,46 +525,92 @@
 
     $("stResetAllBtn")?.addEventListener("click", () => {
       showConfirm(
-        "Reset Entire Extension?",
-        "Are you sure? This will completely wipe all boards, bookmarks, notes, focus timers, wallpapers, and reset all settings to defaults. This action cannot be undone.",
+        "Reset EshaalTab?",
+        "Boards, notes, timers and wallpapers are deleted and settings go back to defaults. A copy of what you have now downloads first, so you can restore it later.",
         () => {
-          StorageManager.resetAll();
-          window.location.reload();
+          const wipe = () => {
+            StorageManager.resetAll();
+            window.location.reload();
+          };
+          StorageManager.exportJSON().then(
+            () => setTimeout(wipe, 800),
+            () =>
+              showConfirm(
+                "Reset without a copy?",
+                "The safety copy could not be saved, so nothing has been deleted yet. Resetting now cannot be undone.",
+                wipe,
+                { confirmLabel: "Reset anyway" },
+              ),
+          );
         },
-        { confirmLabel: "Reset everything" },
+        { confirmLabel: "Reset" },
       );
     });
+  }
+
+  function backupReminderHtml(settings) {
+    const r = BackupReminder.schedule(settings);
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const last = settings.lastBackupAt
+      ? `Last backup ${new Date(settings.lastBackupAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}.`
+      : "No backup exported yet.";
+    const select = (id, value, options) => CustomSelect.render({ id, value, options, style: "width:170px;" });
+    return `
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Reminder</div><div class="st-hint">Reminds you on your new tab. ${last}</div></div>${select("stBackupFreq", r.freq, [
+                  { value: "off", label: "Never" },
+                  { value: "daily", label: "Every day" },
+                  { value: "weekly", label: "Every week" },
+                  { value: "monthly", label: "Every month" },
+                ])}</div>
+                <div class="st-data-action"${r.freq === "weekly" ? "" : " hidden"}><div class="st-data-action-copy"><div class="st-label">Day</div></div>${select("stBackupDay", r.day, DAYS.map((label, value) => ({ value, label })))}</div>
+                <div class="st-data-action"${r.freq === "monthly" ? "" : " hidden"}><div class="st-data-action-copy"><div class="st-label">Day of month</div></div>${select("stBackupDate", r.date, Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: i + 1 === 31 ? "31 (or last day)" : String(i + 1) })))}</div>`;
   }
 
   function render(settings, data) {
     return `
         <div class="st-container">
-          <div class="st-accordion is-expanded" data-page="backup" data-accordion-key="data management">
+          <div class="st-accordion is-expanded" data-page="data" data-accordion-key="sync">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Backup and import</span>
+              <span class="st-group-title">Sync</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
               <div class="st-card st-data-stack">
-              <div class="st-subhead">Backup</div>
-              <div class="st-btn-grid">
-                <button id="stExportBtn" class="st-action-btn primary st-icon-download">Export full backup</button>
-                <label class="st-action-btn st-icon-upload" for="btnImportJsonFile">Restore backup</label>
-              </div>
-              <input type="file" id="btnImportJsonFile" accept=".json" aria-label="Restore from a JSON backup" style="display:none;" />
-              <div class="st-subgroup st-data-stack">
-                <div class="st-subhead">Import bookmarks</div>
-                <div class="st-btn-grid">
-                  <button id="btnImportBrowser" class="st-action-btn st-icon-upload">Import Chrome</button>
-                  <button id="btnRaindropTrigger" class="st-action-btn st-icon-upload">Import Raindrop.io</button>
-                </div>
-                <input type="file" id="btnImportRaindropFile" accept=".csv,.json" style="display:none;" />
-              </div>
+                <div class="st-data-action"><div class="st-data-action-copy"><label class="st-label" for="stSyncData">Sync across computers</label><div class="st-hint" id="stSyncStatus">${escapeHtml(syncStatusText())}</div></div><input type="checkbox" id="stSyncData" ${settings.syncData ? "checked" : ""} ${DataSync.available() ? "" : "disabled"} /></div>
               </div>
             </div>
           </div>
 
-          <div class="st-accordion is-expanded" data-page="maintenance">
+          <div class="st-accordion is-expanded" data-page="data" data-accordion-key="data management">
+            <button class="st-accordion-header" type="button">
+              <span class="st-group-title">Backup</span>
+              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="st-accordion-body">
+              <div class="st-card st-data-stack">
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Save to a file</div><div class="st-hint">Boards, notes, settings and wallpapers together.</div></div><button id="stExportBtn" class="st-action-btn primary st-icon-download">Export</button></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Restore from a file</div><div class="st-hint">Replaces everything here.</div></div><label class="st-action-btn st-icon-upload" for="btnImportJsonFile">Restore</label></div>
+                <input type="file" id="btnImportJsonFile" accept=".json" aria-label="Restore from a JSON backup" style="display:none;" />
+                ${backupReminderHtml(settings)}
+              </div>
+            </div>
+          </div>
+
+          <div class="st-accordion is-expanded" data-page="data">
+            <button class="st-accordion-header" type="button">
+              <span class="st-group-title">Import bookmarks</span>
+              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="st-accordion-body">
+              <div class="st-card st-data-stack">
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">From this browser</div><div class="st-hint">Turns your browser bookmarks into boards.</div></div><button id="btnImportBrowser" class="st-action-btn st-icon-upload">Import</button></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">From a file</div><div class="st-hint">A CSV or JSON export, for example from Raindrop.</div></div><button id="btnRaindropTrigger" class="st-action-btn st-icon-upload">Choose file</button></div>
+                <input type="file" id="btnImportRaindropFile" accept=".csv,.json" style="display:none;" />
+              </div>
+            </div>
+          </div>
+
+          <div class="st-accordion is-expanded" data-page="data">
             <button class="st-accordion-header" type="button">
               <span class="st-group-title">Maintenance</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
@@ -494,33 +623,41 @@
             </div>
           </div>
 
-          <div class="st-accordion is-expanded" data-page="reset">
+          <div class="st-accordion is-expanded" data-page="data">
             <button class="st-accordion-header" type="button">
               <span class="st-group-title">Danger zone</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
               <div class="st-card st-data-stack st-danger-card">
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Remove all boards</div><div class="st-hint">Keeps settings, notes and wallpapers.</div></div><button id="stClearBoardsBtn" class="st-action-btn st-icon-trash" style="color:#ef4444; border-color:rgba(239, 68, 68, 0.4);">Remove</button></div>
-                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Factory reset</div><div class="st-hint">Deletes all extension data.</div></div><button id="stResetAllBtn" class="st-reset-btn st-icon-reset">Reset</button></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Remove all boards</div><div class="st-hint">Keeps settings, notes and wallpapers.</div></div><button id="stClearBoardsBtn" class="st-action-btn st-icon-trash is-danger">Remove</button></div>
+                <div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Factory reset</div><div class="st-hint">Erases everything and starts fresh.</div></div><button id="stResetAllBtn" class="st-action-btn st-icon-reset is-danger">Reset</button></div>
               </div>
             </div>
           </div>
 
           <div class="st-accordion is-expanded" data-page="privacy">
             <button class="st-accordion-header" type="button">
-              <span class="st-group-title">Privacy</span>
+              <span class="st-group-title">Your data</span>
+              <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="st-accordion-body">
+              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Sync uses your browser account</div><div class="st-hint">If browser sync is on, your settings travel with your Chrome or Firefox account. Boards, notes and tasks join them only if you turn on Sync in Data &amp; backup. Wallpapers never leave this computer.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
+            </div>
+          </div>
+
+          <div class="st-accordion is-expanded" data-page="privacy">
+            <button class="st-accordion-header" type="button">
+              <span class="st-group-title">Website icons</span>
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
               <div class="st-card" style="display:flex; flex-direction:column; gap:14px;">
-                <div>
-                  <div class="st-row">
-                    <label class="st-label" for="stRemoteFavicons">Load icons from the web</label>
-                    <input type="checkbox" id="stRemoteFavicons" ${settings.remoteFavicons ? "checked" : ""} />
-                  </div>
-                  <div class="st-hint">Shows real website icons. Only the site's name (like github.com) is sent to DuckDuckGo or Google. Turn off to keep everything on your device.</div>
+                <div class="st-row">
+                  <label class="st-label" for="stRemoteFavicons">Load icons from the web</label>
+                  <input type="checkbox" id="stRemoteFavicons" ${remoteFaviconsAllowed() ? "checked" : ""} />
                 </div>
+                <div class="st-hint">Sends only the site's address (like github.com) to Google or DuckDuckGo.</div>
               </div>
             </div>
           </div>

@@ -4,10 +4,8 @@ const NotesRenderer = (() => {
   let bound = false;
   let tabsBound = false;
 
-  // True once the user has actually edited the textarea in this page. Until
-  // then the textarea's value is not authoritative and must never be written
-  // back over stored notes (see the sync guard in js/main.js).
   let dirty = false;
+  let lastEditAt = 0;
 
   let sessionStart = null;
 
@@ -27,17 +25,55 @@ const NotesRenderer = (() => {
     if (!area || !bound || !dirty) return;
     const html = readEditor();
     if (html !== NotesManager.get()) NotesManager.set(html);
+    dirty = false;
     commitSessionToHistory();
   }
 
-  // The textarea only holds real content once it has been rendered *and*
-  // edited. Anything else is an empty placeholder that must not be persisted.
-  function hasLiveEdits() {
-    return bound && dirty;
+  function caretOffset(area) {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !area.contains(sel.anchorNode)) return null;
+    const probe = document.createRange();
+    probe.selectNodeContents(area);
+    probe.setEnd(sel.anchorNode, sel.anchorOffset);
+    return probe.toString().length;
   }
 
-  // Rate-limited: `input` fires per keystroke, and once someone is sitting at
-  // the cap every further character would otherwise raise its own toast.
+  function restoreCaret(area, offset) {
+    const range = document.createRange();
+    const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    let node;
+    let placed = false;
+    while ((node = walker.nextNode())) {
+      if (left <= node.length) {
+        range.setStart(node, left);
+        placed = true;
+        break;
+      }
+      left -= node.length;
+    }
+    if (!placed) range.selectNodeContents(area);
+    range.collapse(placed);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function syncFromStore() {
+    const area = $("notesArea");
+    if (!area || !bound) return;
+    renderTabs();
+    const stored = NotesManager.get();
+    if (readEditor() === stored) return;
+    const caret = document.activeElement === area ? caretOffset(area) : null;
+    writeEditor(stored);
+    updateStats(stored);
+    markSaved(true);
+    dirty = false;
+    historyIndex = -1;
+    if (caret !== null) restoreCaret(area, caret);
+  }
+
   let truncWarnedAt = 0;
   function warnTruncated() {
     if (Date.now() - truncWarnedAt < 10000) return;
@@ -47,7 +83,6 @@ const NotesRenderer = (() => {
     );
   }
 
-  // Counts the words a reader would see, not the markup around them.
   function updateStats(stored) {
     const badge = $("notesStatsBadge");
     if (!badge) return;
@@ -59,8 +94,6 @@ const NotesRenderer = (() => {
   function markSaved(saved) {
     $("notesSaveBtn")?.classList.toggle("is-saved", saved);
   }
-
-  // ------------------------------------------------------------- font size
 
   const FONT_MIN = 11;
   const FONT_MAX = 28;
@@ -87,25 +120,76 @@ const NotesRenderer = (() => {
     applyFontSize();
   }
 
-  // -------------------------------------------------------- editing helpers
-
-  /** The editor's content, sanitised, as it should be stored. */
   function readEditor() {
     const area = $("notesArea");
     return area ? NoteHTML.clean(area.innerHTML) : "";
   }
 
-  /** Paints stored content into the editor, converting legacy plain text. */
   function writeEditor(stored) {
     const area = $("notesArea");
     if (!area) return;
     setSafeHTML(area, NoteHTML.toEditor(stored));
+    repairHeadings(area);
+    linkify(area);
     refreshEmpty();
   }
 
-  // contenteditable has no `:placeholder-shown`, and an "empty" editor is
-  // rarely an empty string - browsers leave a stray <br> or <div> behind. So
-  // emptiness is decided by the text, and CSS keys off the class.
+  const URL_SRC = String.raw`\b(?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)\]}'’]`;
+
+  function linkify(root, keepCaret = false) {
+    const sel = keepCaret ? getSelection() : null;
+    const caretNode = sel?.rangeCount ? sel.focusNode : null;
+    const caretOffset = sel?.rangeCount ? sel.focusOffset : 0;
+    const probe = new RegExp(URL_SRC, "i");
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) =>
+        n.parentElement?.closest("a, code, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    const nodes = [];
+    while (walker.nextNode()) if (probe.test(walker.currentNode.data)) nodes.push(walker.currentNode);
+    let changed = false;
+    for (const node of nodes) {
+      const text = node.data;
+      const pieces = [];
+      let last = 0;
+      for (const m of text.matchAll(new RegExp(URL_SRC, "gi"))) {
+        const end = m.index + m[0].length;
+        if (node === caretNode && caretOffset === end) continue;
+        if (m.index > last) pieces.push([document.createTextNode(text.slice(last, m.index)), last]);
+        const a = document.createElement("a");
+        a.href = /^www\./i.test(m[0]) ? `https://${m[0]}` : m[0];
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = m[0];
+        pieces.push([a, m.index]);
+        last = end;
+      }
+      if (!pieces.length) continue;
+      pieces.push([document.createTextNode(text.slice(last)), last]);
+      changed = true;
+      let restore = null;
+      if (node === caretNode) {
+        const [el, start] = pieces.filter(([, st]) => st <= caretOffset).pop();
+        const target = el.nodeType === 3 ? el : el.firstChild;
+        restore = [target, Math.min(caretOffset - start, target.length)];
+      }
+      node.replaceWith(...pieces.map(([el]) => el));
+      if (restore) {
+        const r = document.createRange();
+        r.setStart(restore[0], restore[1]);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    }
+    return changed;
+  }
+
+  function openNoteLink(a) {
+    const href = a?.getAttribute("href");
+    if (href && /^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+  }
+
   function refreshEmpty() {
     const area = $("notesArea");
     if (!area) return;
@@ -113,15 +197,13 @@ const NotesRenderer = (() => {
     area.classList.toggle("is-empty", blank);
   }
 
-  /**
-   * Records an edit: word count, save badge, and the store. Called from the
-   * `input` event, so it covers typing, formatting commands, paste and the
-   * browser's own undo alike.
-   */
-  function commitEdit() {
+  let todoRefresh = null;
+
+  function commitEdit(fromTyping = false) {
     const area = $("notesArea");
     if (!area) return;
     dirty = true;
+    lastEditAt = Date.now();
     historyIndex = -1;
     refreshEmpty();
 
@@ -135,17 +217,9 @@ const NotesRenderer = (() => {
       updateStats(NotesManager.get());
       warnTruncated();
     }
-  }
-
-  /** True when the caret sits at the very first position in the editor. */
-  function caretAtStart() {
-    const area = $("notesArea");
-    const sel = window.getSelection();
-    if (!area || !sel || !sel.isCollapsed || !sel.rangeCount) return false;
-    const probe = document.createRange();
-    probe.selectNodeContents(area);
-    probe.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
-    return probe.toString().length === 0;
+    clearTimeout(todoRefresh);
+    if (fromTyping) todoRefresh = setTimeout(() => HomeRenderer.renderTodos(), 400);
+    else HomeRenderer.renderTodos();
   }
 
   function placeCaret(atEnd) {
@@ -159,51 +233,39 @@ const NotesRenderer = (() => {
     sel.addRange(range);
   }
 
-  /**
-   * Runs a formatting command against the selection.
-   *
-   * `document.execCommand` is formally deprecated and still the only API that
-   * applies rich formatting to a contenteditable selection while keeping the
-   * browser's native undo stack intact. Every shipping browser implements it;
-   * the replacement everyone points to does not exist yet. Reimplementing bold
-   * over arbitrary DOM ranges is exactly the wrong place to be clever, so it
-   * is used deliberately and kept in this one function.
-   */
   function exec(command, value = null) {
     const area = $("notesArea");
     if (!area) return;
     area.focus();
     try {
+      const sel = getSelection();
+      const fromHeading = /^insert(Un)?orderedList$/.test(command) && selectionElement()?.closest("h1, h2, h3");
+      let chars = -1;
+      if (fromHeading && sel.isCollapsed) {
+        const r = document.createRange();
+        r.setStart(fromHeading, 0);
+        r.setEnd(sel.focusNode, sel.focusOffset);
+        chars = r.toString().length;
+      }
+      if (fromHeading) document.execCommand("formatBlock", false, "<div>");
       document.execCommand(command, false, value);
+      const li = chars >= 0 && selectionElement()?.closest("li");
+      if (li) {
+        const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const n = walker.currentNode;
+          if (chars <= n.length) {
+            sel.collapse(n, chars);
+            break;
+          }
+          chars -= n.length;
+        }
+      }
     } catch {}
+    repairHeadings(area);
     commitEdit();
   }
 
-  /* ------------------------------------------------------------ note colour
-
-     Colour and highlight are applied with `execCommand` and then immediately
-     rewritten into class names.
-
-     Doing it in two steps looks redundant and is not. Applying a colour to a
-     selection means splitting the text nodes at both ends, walking every
-     element the range crosses, merging with any run that already carries the
-     same formatting, and leaving the caret where the user left it. That is
-     precisely what `execCommand` is good at and precisely the thing not to
-     hand-write over arbitrary DOM ranges - the same reasoning `exec` above
-     already spells out for bold.
-
-     What `execCommand` produces is an inline `style`, which is the one thing
-     notes must not store (see `notes-html.js`). So it is handed a fixed
-     sentinel colour per token, and the moment the command returns, every
-     element wearing that sentinel is converted to the matching class and the
-     inline style is dropped. The sentinels are constants rather than the real
-     palette values so the mapping cannot be confused by a colour that merely
-     happens to look similar, and so it stays correct in either theme.
-
-     The conversion pass also cleans: any inline colour it does *not*
-     recognise - from a paste, or a note written before the sanitiser - is
-     stripped rather than left to be removed later. That is what stops a
-     stray colour appearing to be the note's own default. */
   const COLOR_TOKENS = ["red", "orange", "yellow", "green", "blue", "purple", "grey"];
 
   const SENTINELS = {
@@ -222,7 +284,6 @@ const NotesRenderer = (() => {
     return "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("");
   };
 
-  /** Which token, if any, a computed colour string names. */
   function tokenForColor(value) {
     if (!value) return null;
     const v = String(value).trim().replace(/\s+/g, " ");
@@ -234,7 +295,6 @@ const NotesRenderer = (() => {
 
   const groupClass = (group, token) => `et-note-${group}-${token}`;
 
-  /** Strips every class this group owns, leaving other formatting alone. */
   function clearGroupClasses(el, group) {
     if (!el.classList.length) return;
     [...el.classList]
@@ -243,12 +303,6 @@ const NotesRenderer = (() => {
     if (!el.classList.length) el.removeAttribute("class");
   }
 
-  /**
-   * Rewrites the inline colours `execCommand` just wrote into class names, and
-   * drops any it does not recognise.
-   *
-   * @param {"fg"|"bg"} group Which of the two properties was being set.
-   */
   function absorbInlineColors(group) {
     const area = $("notesArea");
     if (!area) return;
@@ -264,9 +318,6 @@ const NotesRenderer = (() => {
         el.classList.add(groupClass(group, token));
       }
 
-      // Whatever it was, the inline declaration does not survive: either it
-      // has just become a class, or it is a colour from outside this palette
-      // that the note has no business carrying.
       if (el.style) {
         el.style.removeProperty("color");
         el.style.removeProperty("background-color");
@@ -274,25 +325,16 @@ const NotesRenderer = (() => {
       }
       el.removeAttribute("color");
 
-      // `<font>` is not in the sanitiser's allowlist, so it would be unwrapped
-      // on the next save and take the class with it. Promoted now, while the
-      // class is still attached to the run it belongs to.
       if (el.tagName === "FONT") {
         const span = document.createElement("span");
         if (el.getAttribute("class")) span.className = el.getAttribute("class");
         span.append(...el.childNodes);
-        el.replaceWith(span.className ? span : document.createRange().createContextualFragment(span.innerHTML));
+        if (span.className) el.replaceWith(span);
+        else el.replaceWith(...span.childNodes);
       }
     }
   }
 
-  /**
-   * Applies a colour token to the selection, or clears it when `token` is
-   * "none".
-   *
-   * @param {"fg"|"bg"} group
-   * @param {string} token One of COLOR_TOKENS, or "none".
-   */
   function applyNoteColor(group, token) {
     const area = $("notesArea");
     if (!area) return;
@@ -302,25 +344,16 @@ const NotesRenderer = (() => {
 
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed) {
-      ToastSystem.info("Select some text first.");
+      ToastSystem.info("Select text first");
       return;
     }
 
-    /* `styleWithCSS` is a document-wide sticky flag, not a per-command option.
-
-       It is turned on so `foreColor` emits a span carrying an inline colour -
-       which `absorbInlineColors` can read - instead of a `<font>` element. But
-       leaving it on changes what *every* later command produces: bold stopped
-       being `<b>` and became `<span style="font-weight: bold">`, and since the
-       sanitiser strips `style` from spans, bolding text and reloading silently
-       lost the bold. It is put back the moment the colour command returns. */
     const value = sentinelHex(token);
     try {
       document.execCommand("styleWithCSS", false, true);
       if (group === "fg") {
         document.execCommand("foreColor", false, value);
       } else if (!document.execCommand("hiliteColor", false, value)) {
-        // Firefox has historically only answered to `backColor` here.
         document.execCommand("backColor", false, value);
       }
     } catch {
@@ -332,23 +365,11 @@ const NotesRenderer = (() => {
 
     absorbInlineColors(group);
     tidyRedundantNone(group);
+    window.getSelection()?.collapseToEnd();
     commitEdit();
     updateSwatches();
   }
 
-  /**
-   * Drops "no colour" markers that are not overriding anything.
-   *
-   * `none` only has to exist where it sits inside a coloured run, because that
-   * is the only case where simply removing the class would let the enclosing
-   * colour show through again. Everywhere else it is a span that says the text
-   * is the colour it was already going to be - invisible, but stored, synced
-   * and re-parsed forever after. Clearing a colour you had just applied is the
-   * common case, and it should leave the note exactly as it started.
-   *
-   * The class is removed rather than the element: a span with no attributes
-   * left is unwrapped by the sanitiser on the way to storage.
-   */
   function tidyRedundantNone(group) {
     const area = $("notesArea");
     if (!area) return;
@@ -373,16 +394,57 @@ const NotesRenderer = (() => {
     }
   }
 
-  /**
-   * Drops both colour groups from every element the selection touches.
-   *
-   * `removeFormat` is the browser's own "make this plain again", and it has no
-   * idea these classes exist - so clearing formatting used to strip the bold
-   * and italic and leave the text still bright red. Whole elements are cleared
-   * rather than the exact range: a class always spans a whole run, and a run
-   * the selection reaches into is a run the user is asking to reset. Spans
-   * left holding nothing are unwrapped by the sanitiser on the way out.
-   */
+  function clearFormatting() {
+    const area = $("notesArea");
+    if (!area) return;
+    area.focus();
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || !area.contains(sel.anchorNode)) return;
+    const inArea = (n) => n && n !== area && area.contains(n);
+    const el = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+    const run = (cmd, val = null) => {
+      try {
+        document.execCommand(cmd, false, val);
+      } catch {}
+    };
+
+    if (sel.isCollapsed) {
+      let at = sel.anchorNode;
+      if (at.nodeType === 1 && sel.anchorOffset > 0) {
+        at = at.childNodes[sel.anchorOffset - 1];
+        while (at?.lastChild) at = at.lastChild;
+      }
+      let outer = null;
+      for (let n = el(at); inArea(n) && /^(B|STRONG|I|EM|U|S|SPAN|FONT|MARK|CODE)$/.test(n.tagName); n = n.parentElement) outer = n;
+      if (outer) {
+        const r = sel.getRangeAt(0).cloneRange();
+        if (!outer.contains(r.startContainer)) r.setStartAfter(outer);
+        r.setEndAfter(outer);
+        const rest = r.extractContents();
+        const gap = document.createTextNode("​");
+        outer.after(gap);
+        if (rest.textContent) gap.after(rest);
+        const caret = document.createRange();
+        caret.setStart(gap, 1);
+        caret.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(caret);
+      }
+    } else {
+      run("removeFormat");
+      run("unlink");
+      clearColorClassesInSelection();
+    }
+
+    const block = el(sel.anchorNode)?.closest("h1, h2, h3, h4, h5, h6, blockquote, pre");
+    if (inArea(block)) run("formatBlock", "div");
+    const list = el(sel.anchorNode)?.closest("ul, ol");
+    if (inArea(list) && !list.classList.contains("et-note-checklist")) run(list.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
+
+    commitEdit();
+    updateSwatches();
+  }
+
   function clearColorClassesInSelection() {
     const area = $("notesArea");
     const sel = window.getSelection();
@@ -398,7 +460,6 @@ const NotesRenderer = (() => {
     }
   }
 
-  /** The token in force at the caret, for the toolbar swatch bars. */
   function activeColorToken(group) {
     const area = $("notesArea");
     const sel = window.getSelection();
@@ -418,7 +479,6 @@ const NotesRenderer = (() => {
     return null;
   }
 
-  /** Paints the current colour onto the two toolbar buttons. */
   function updateSwatches() {
     const fg = activeColorToken("fg");
     const bg = activeColorToken("bg");
@@ -436,13 +496,6 @@ const NotesRenderer = (() => {
       );
   }
 
-  /* The selection has to survive the picker.
-
-     Clicking a swatch moves focus out of the editor, and a contenteditable
-     drops its selection when it loses focus. `mousedown` is prevented on the
-     picker for the same reason it is on the toolbar, but that alone is not
-     enough on every engine, so the range is also captured when the picker
-     opens and put back before the command runs. */
   let savedRange = null;
 
   function saveRange() {
@@ -467,20 +520,12 @@ const NotesRenderer = (() => {
     ["notesTextColorBtn", "notesHighlightBtn"].forEach((id) =>
       $(id)?.setAttribute("aria-expanded", "false"),
     );
-    // Only when the menu was dismissed from the keyboard. Sending focus back
-    // after a click would drag it away from wherever the pointer went next.
+
     if (returnFocus) {
       $(group === "bg" ? "notesHighlightBtn" : "notesTextColorBtn")?.focus();
     }
   }
 
-  /**
-   * Arrow-key movement inside the picker.
-   *
-   * The swatches are laid out in a four-column grid, so Up and Down move by a
-   * row rather than doing nothing - matching what the eye expects from the
-   * shape on screen. Movement wraps, and lands on a real swatch at both ends.
-   */
   function bindColorMenuKeys() {
     const menu = $("notesColorMenu");
     if (!menu) return;
@@ -519,7 +564,7 @@ const NotesRenderer = (() => {
           closeColorMenu(true);
           return;
         case "Tab":
-          // A menu is one stop in the tab order; leaving it closes it.
+
           closeColorMenu(false);
           return;
       }
@@ -576,22 +621,6 @@ const NotesRenderer = (() => {
         ? `${r.bottom + 6}px`
         : `${Math.max(8, r.top - m.height - 6)}px`;
 
-    /* `role="menu"` is a promise about keyboard behaviour, not just a label: a
-       menu is one tab stop that you then move around inside with the arrow
-       keys. Declaring the role and leaving eight separate tab stops - with
-       focus still back in the editor - would be worse than not declaring it,
-       because a screen reader announces a menu and then nothing behaves like
-       one.
-
-       Only for keyboard opens. A mouse user still has their caret and their
-       selection where they left them, and pulling focus out of the editor
-       under the pointer would take the selection highlight with it for no
-       reason. `detail === 0` is how a button click raised by Enter or Space
-       differs from one raised by a pointer.
-
-       Focus lands on the swatch already in force, or the first one - and
-       after positioning, so it cannot scroll anything toward a menu that is
-       still at its previous coordinates. */
     if (!viaKeyboard) return;
 
     const swatchEls = [...menu.querySelectorAll(".et-note-color-swatch")];
@@ -605,7 +634,6 @@ const NotesRenderer = (() => {
     swatchEls[startAt]?.focus({ preventScroll: true });
   }
 
-  /** The block element the caret is currently inside. */
   function currentBlock() {
     const area = $("notesArea");
     const sel = window.getSelection();
@@ -617,49 +645,201 @@ const NotesRenderer = (() => {
     return node === area ? null : node;
   }
 
-  /**
-   * Checklists.
-   *
-   * There is no `execCommand` for these, so one is built on top of the plain
-   * bullet list: the same `<ul><li>` structure, marked with a class, with the
-   * box drawn by CSS from `data-checked`. That keeps it a real list - Enter
-   * makes a new item, Backspace at the start unwraps it, and the browser
-   * handles all of that - instead of a stack of divs pretending to be one.
-   */
+  function selectionElement() {
+    const area = $("notesArea");
+    const sel = window.getSelection();
+    if (!area || !sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    let node = range.startContainer;
+    if (node === area) {
+      node = area.childNodes[range.startOffset] || area.childNodes[range.startOffset - 1] || null;
+    }
+    if (node && node.nodeType !== Node.ELEMENT_NODE) node = node.parentElement;
+    return node && node !== area && area.contains(node) ? node : null;
+  }
+
+  const currentList = (tag = "ul") => selectionElement()?.closest(`${tag}`) || null;
+
+  function clearChecklist(list) {
+    list.classList.remove("et-note-checklist");
+    if (!list.classList.length) list.removeAttribute("class");
+    list.querySelectorAll("li").forEach((li) => li.removeAttribute("data-checked"));
+  }
+
+  function stripExecStyles() {
+    const area = $("notesArea");
+    if (!area) return;
+    area.querySelectorAll("li [style], li[style]").forEach((el) => {
+      el.style.removeProperty("color");
+      el.style.removeProperty("font-family");
+      if (!el.getAttribute("style")?.trim()) el.removeAttribute("style");
+      if (el.tagName === "SPAN" && !el.attributes.length) el.replaceWith(...el.childNodes);
+    });
+  }
+
+  function selectedLines(area) {
+    const sel = getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed) return [];
+    const range = sel.getRangeAt(0);
+    return [...area.querySelectorAll("li, p, div, h1, h2, h3, blockquote")].filter((el) => {
+      if (!range.intersectsNode(el)) return false;
+      if (el.tagName === "LI") return true;
+      if (el.closest("li")) return false;
+      return !el.querySelector("li, p, div, h1, h2, h3, blockquote");
+    });
+  }
+
+  function splitListAround(list, items) {
+    const all = [...list.children].filter((c) => c.tagName === "LI");
+    const first = all.indexOf(items[0]);
+    const last = all.indexOf(items[items.length - 1]);
+    const make = (lis) => {
+      const l = document.createElement(list.tagName.toLowerCase());
+      if (list.className) l.className = list.className;
+      l.append(...lis);
+      return l;
+    };
+    const before = all.slice(0, first);
+    const middle = all.slice(first, last + 1);
+    const after = all.slice(last + 1);
+    const mid = make(middle);
+    const parts = [before.length ? make(before) : null, mid, after.length ? make(after) : null].filter(Boolean);
+    list.replaceWith(...parts);
+    return mid;
+  }
+
+  function mergeChecklists(area) {
+    area.querySelectorAll("ul.et-note-checklist").forEach((ul) => {
+      let next = ul.nextElementSibling;
+      while (next && next.matches("ul.et-note-checklist")) {
+        ul.append(...next.children);
+        next.remove();
+        next = ul.nextElementSibling;
+      }
+    });
+  }
+
+  function convertLinesToChecklist(area, lines) {
+    const off = lines.every((el) => el.tagName === "LI" && el.closest("ul.et-note-checklist"));
+    const lists = new Map();
+    const loose = [];
+    lines.forEach((el) => {
+      if (el.tagName === "LI") {
+        const list = el.parentElement;
+        if (!lists.has(list)) lists.set(list, []);
+        lists.get(list).push(el);
+      } else loose.push(el);
+    });
+    lists.forEach((items, list) => {
+      const mid = splitListAround(list, items);
+      if (off) {
+        clearChecklist(mid);
+        return;
+      }
+      let target = mid;
+      if (mid.tagName === "OL") {
+        target = document.createElement("ul");
+        target.append(...mid.children);
+        mid.replaceWith(target);
+      }
+      target.classList.add("et-note-checklist");
+      target.querySelectorAll(":scope > li").forEach((li) => {
+        if (!li.hasAttribute("data-checked")) li.setAttribute("data-checked", "false");
+      });
+    });
+    if (!off)
+      loose.forEach((el) => {
+        if (!el.textContent.trim() && !el.querySelector("img")) return;
+        const ul = document.createElement("ul");
+        ul.className = "et-note-checklist";
+        const li = document.createElement("li");
+        li.setAttribute("data-checked", "false");
+        li.append(...el.childNodes);
+        ul.append(li);
+        el.replaceWith(ul);
+      });
+    mergeChecklists(area);
+  }
+
   function toggleChecklist() {
     const area = $("notesArea");
     if (!area) return;
-    const block = currentBlock();
-    const list = block?.closest("ul");
+    area.focus();
+    const lines = selectedLines(area);
+    if (lines.length > 1) {
+      const tail = lines[lines.length - 1];
+      const marker = document.createTextNode("");
+      tail.append(marker);
+      convertLinesToChecklist(area, lines);
+      if (marker.isConnected) {
+        const r = document.createRange();
+        r.setStartAfter(marker);
+        r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        marker.remove();
+      }
+      stripExecStyles();
+      commitEdit();
+      updateToolbarState();
+      return;
+    }
+    const list = currentList("ul");
 
     if (list && list.classList.contains("et-note-checklist")) {
-      // Already a checklist: turn it back into an ordinary list.
-      list.classList.remove("et-note-checklist");
-      list.querySelectorAll("li").forEach((li) =>
-        li.removeAttribute("data-checked"),
-      );
+      clearChecklist(list);
       commitEdit();
+      updateToolbarState();
       return;
     }
 
+    const numbered = !list && currentList("ol");
+    if (numbered) {
+      convertLinesToChecklist(area, [...numbered.querySelectorAll(":scope > li")]);
+      stripExecStyles();
+      commitEdit();
+      updateToolbarState();
+      return;
+    }
     if (!list) exec("insertUnorderedList");
-    const made = currentBlock()?.closest("ul");
+    const made = currentList("ul");
     if (!made) return;
     made.classList.add("et-note-checklist");
     made.querySelectorAll("li").forEach((li) => {
       if (!li.hasAttribute("data-checked")) li.setAttribute("data-checked", "false");
     });
+    stripExecStyles();
     commitEdit();
+    updateToolbarState();
   }
 
-  /** Ticks a checklist item when its box is clicked. */
+  function toggleList(kind) {
+    const area = $("notesArea");
+    if (!area) return;
+    area.focus();
+    const checklist = currentList("ul");
+    if (checklist?.classList.contains("et-note-checklist")) {
+      clearChecklist(checklist);
+      if (kind === "numbered") exec("insertOrderedList");
+      stripExecStyles();
+      commitEdit();
+      updateToolbarState();
+      return;
+    }
+    exec(kind === "numbered" ? "insertOrderedList" : "insertUnorderedList");
+    stripExecStyles();
+    commitEdit();
+    updateToolbarState();
+  }
+
   function bindChecklistClicks() {
     const area = $("notesArea");
     if (!area) return;
     area.addEventListener("click", (e) => {
       const li = e.target.closest("li[data-checked]");
       if (!li) return;
-      // Only the box itself toggles; the rest of the row is editable text.
+
       const box = li.getBoundingClientRect();
       if (e.clientX - box.left > 22) return;
       e.preventDefault();
@@ -671,61 +851,86 @@ const NotesRenderer = (() => {
     });
   }
 
-  /**
-   * Toggles a heading. `formatBlock` sets one but will not clear it, so an
-   * already-heading block is walked back to a plain paragraph.
-   */
-  function toggleHeading() {
-    const block = currentBlock();
-    exec("formatBlock", /^H[123]$/.test(block?.tagName || "") ? "<p>" : "<h3>");
+  function repairHeadings(root) {
+    if (!root) return;
+    const sel = getSelection();
+    const caret = sel?.rangeCount && root.contains(sel.focusNode) ? [sel.focusNode, sel.focusOffset] : null;
+    root.querySelectorAll("h1, h2, h3").forEach((h) => {
+      if (!h.isConnected) return;
+      if (h.querySelector("h1, h2, h3, ul, ol, li, p, div")) h.replaceWith(...h.childNodes);
+    });
+    root.querySelectorAll("p").forEach((p) => {
+      if (p.querySelector("ul, ol, h1, h2, h3")) p.replaceWith(...p.childNodes);
+    });
+    root.querySelectorAll('span[style*="font-family: inherit"]').forEach((span) => {
+      span.style.removeProperty("font-family");
+      if (/rgba?\(0, 0, 0, 0\.88\)|rgba?\(241, 245, 249/.test(span.style.color)) span.style.removeProperty("color");
+      if (!span.getAttribute("style")?.trim()) span.replaceWith(...span.childNodes);
+    });
+    root.querySelectorAll("ul.et-note-checklist ul:not(.et-note-checklist)").forEach((ul) => {
+      ul.classList.add("et-note-checklist");
+      ul.querySelectorAll(":scope > li:not([data-checked])").forEach((li) => li.setAttribute("data-checked", "false"));
+    });
+    if (caret && caret[0].isConnected && (sel.focusNode !== caret[0] || sel.focusOffset !== caret[1])) {
+      try {
+        sel.collapse(caret[0], caret[1]);
+      } catch {}
+    }
   }
 
-  // ----------------------------------------------------------- note actions
+  function toggleHeading() {
+    const area = $("notesArea");
+    const node = window.getSelection()?.anchorNode;
+    const el = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    if (!area || !el || !area.contains(el)) return;
+    const heading = el.closest("h1, h2, h3");
+    if (heading && area.contains(heading)) {
+      exec("formatBlock", "<p>");
+      repairHeadings(area);
+      return;
+    }
+    const li = el.closest("li");
+    if (li && area.contains(li)) {
+      const list = li.closest("ul, ol");
+      exec(list?.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
+    }
+    exec("formatBlock", "<h3>");
+    repairHeadings(area);
+  }
 
-  /** Deletes a note, asking first when it holds anything worth losing. */
   function deleteNote(id) {
     const note = NotesManager.list().find((n) => n.id === id);
     if (!note) return;
 
-    if (NotesManager.list().length < 2) {
-      ToastSystem.info("The notepad always keeps at least one note.");
+    const regular = NotesManager.list().filter((n) => !n.tasks);
+    if (NotesManager.list().length < 2 || (!note.tasks && regular.length < 2)) {
+      ToastSystem.info("You need at least one note. Add another note before deleting this one.");
       return;
     }
 
-    const doDelete = () => {
-      const wasActive = id === NotesManager.getActiveId();
-      if (wasActive) commitSessionToHistory();
-      if (!NotesManager.remove(id)) return;
+    const wasActive = id === NotesManager.getActiveId();
+    if (wasActive) commitCurrent();
+    const index = NotesManager.list().findIndex((n) => n.id === id);
+    const removed = NotesManager.remove(id);
+    if (!removed) return;
+    const showActive = () => {
       const area = $("notesArea");
-      if (wasActive && area) {
+      if (area) {
         writeEditor(NotesManager.get());
         updateStats(NotesManager.get());
         markSaved(true);
         sessionStart = null;
       }
       renderTabs();
-      ToastSystem.info("Note deleted");
+      HomeRenderer.renderTodos();
     };
-
-    if (note.text.trim()) {
-      showCustomModal(
-        "Delete note?",
-        `<p class="dialog-message">“${escapeHtml(note.title)}” has content. This cannot be undone.</p>`,
-        () => {
-          doDelete();
-          return true;
-        },
-        "Delete",
-      );
-    } else {
-      doDelete();
-    }
+    showActive();
+    ToastSystem.action(`“${NotesManager.titleOf(removed)}” deleted`, "Undo", () => {
+      if (NotesManager.restore(removed, index)) showActive();
+    });
   }
 
-  /** Creates a note and moves the editor into it. */
   function createNote() {
-    // Must commit *before* adding: `add` makes the new note active, so
-    // committing afterwards would write the old note's text into it.
     commitCurrent();
     if (!NotesManager.add()) {
       ToastSystem.info(`Notepad holds ${NotesManager.MAX_TABS} notes.`);
@@ -742,14 +947,6 @@ const NotesRenderer = (() => {
     renderTabs();
   }
 
-  // ---------------------------------------------------------------- toolbar
-
-  /**
-   * @param {string} cmd
-   * @param {boolean} viaKeyboard Whether the control was activated from the
-   *   keyboard. Only the colour pickers care - it decides whether focus is
-   *   pulled into the menu that opens.
-   */
   async function runCommand(cmd, viaKeyboard = false) {
     const area = $("notesArea");
     if (!area) return;
@@ -764,27 +961,19 @@ const NotesRenderer = (() => {
       case "heading":
         return toggleHeading();
       case "bullet":
-        return exec("insertUnorderedList");
+        return toggleList("bullet");
       case "numbered":
-        return exec("insertOrderedList");
+        return toggleList("numbered");
       case "checklist":
         return toggleChecklist();
       case "clearFormat":
-        exec("removeFormat");
-        // `removeFormat` does not know about the colour classes, so it would
-        // strip bold and italic and leave a coloured run coloured.
-        clearColorClassesInSelection();
-        commitEdit();
-        updateSwatches();
+        clearFormatting();
         return;
       case "textColor":
         return openColorMenu("fg", viaKeyboard);
       case "highlight":
         return openColorMenu("bg", viaKeyboard);
       case "selectAll": {
-        // `area` is a contenteditable div, not a form control - it has no
-        // `.select()` method, so this used to throw and silently select
-        // nothing. A Range over the whole editor is the actual equivalent.
         area.focus();
         const range = document.createRange();
         range.selectNodeContents(area);
@@ -804,7 +993,6 @@ const NotesRenderer = (() => {
     const selection = sel && !sel.isCollapsed ? sel.toString() : "";
 
     if (cmd === "copy") {
-      // Copying with nothing selected almost always means "copy this note".
       const text =
         selection || NoteHTML.toText(NoteHTML.toEditor(readEditor()));
       if (!text.trim()) return;
@@ -819,7 +1007,7 @@ const NotesRenderer = (() => {
 
     if (cmd === "cut") {
       if (!selection) {
-        ToastSystem.info("Select some text to cut.");
+        ToastSystem.info("Select text first");
         return;
       }
       try {
@@ -828,8 +1016,7 @@ const NotesRenderer = (() => {
         ToastSystem.error("Clipboard access was blocked.");
         return;
       }
-      // `delete` rather than splicing strings: it removes exactly the selected
-      // range across whatever elements it spans, and stays undoable.
+
       exec("delete");
       return;
     }
@@ -839,30 +1026,17 @@ const NotesRenderer = (() => {
       try {
         text = await navigator.clipboard.readText();
       } catch {
-        // Reading the clipboard needs a permission the user may have refused.
-        // Ctrl+V never does, so point at it rather than failing silently.
-        ToastSystem.info("Clipboard read was blocked. Press Ctrl+V instead.");
+        ToastSystem.info("Paste blocked. Press Ctrl+V instead.");
         return;
       }
       if (!text) return;
-      exec("insertHTML", NoteHTML.toEditor(text));
+      exec("insertText", text.replace(/\r\n?/g, "\n"));
     }
   }
 
-  // Commands whose current on/off state can be read straight from the
-  // selection, the same way Word or Google Docs presses a button in while the
-  // caret sits inside bold text. `document.queryCommandState` covers the
-  // native ones; heading and checklist have no such query, since neither is a
-  // real execCommand, so they are read off the block the caret is in instead.
   const TOGGLE_COMMANDS = ["bold", "italic", "underline"];
   const LIST_COMMANDS = { bullet: "insertUnorderedList", numbered: "insertOrderedList" };
 
-  /**
-   * Reflects the caret's current formatting onto the toolbar, exactly once
-   * per selection change - the thing a plain execCommand toolbar never did
-   * here, so bold looked like a one-shot action instead of a state you could
-   * see yourself sitting inside of.
-   */
   function updateToolbarState() {
     const area = $("notesArea");
     const bar = $("notesToolbar");
@@ -887,18 +1061,14 @@ const NotesRenderer = (() => {
       setActive(cmd, on);
     });
     const block = currentBlock();
-    const isChecklist = !!block
-      ?.closest("ul")
-      ?.classList.contains("et-note-checklist");
+    const isChecklist = !!currentList("ul")?.classList.contains("et-note-checklist");
 
     Object.entries(LIST_COMMANDS).forEach(([cmd, native]) => {
       let on = false;
       try {
         on = document.queryCommandState(native);
       } catch {}
-      // A checklist is a <ul>, so the browser reports it as a bullet list too.
-      // Lighting both up at once reads as two active modes when there is only
-      // one, so the more specific of the two wins.
+
       if (cmd === "bullet" && isChecklist) on = false;
       setActive(cmd, on);
     });
@@ -907,7 +1077,6 @@ const NotesRenderer = (() => {
     setActive("checklist", isChecklist);
   }
 
-  /** Every toggle button off, for when the caret is not usefully anywhere. */
   function clearToolbarState() {
     $("notesToolbar")
       ?.querySelectorAll("[data-note-cmd].is-active")
@@ -917,7 +1086,6 @@ const NotesRenderer = (() => {
       });
   }
 
-  /** Opens or closes the toolbar's overflow menu. */
   function setMoreMenu(open) {
     const btn = $("notesMoreBtn");
     const menu = $("notesMoreMenu");
@@ -939,27 +1107,18 @@ const NotesRenderer = (() => {
       const btn = e.target.closest("[data-note-cmd]");
       if (!btn) return;
       e.preventDefault();
-      // `detail` is 0 for a click raised by Enter or Space on a focused
-      // button, and 1+ for one raised by a pointer.
+      if (btn.classList.contains("et-notes-menu-item")) setMoreMenu(false);
+
       runCommand(btn.dataset.noteCmd, e.detail === 0);
       updateToolbarState();
       updateSwatches();
     });
 
-    // The picker steals focus the same way the toolbar buttons do, and for
-    // the same reason must not be allowed to collapse the selection it is
-    // about to colour. Pointer only - a keyboard user needs focus to actually
-    // move into the menu, which is what `bindColorMenuKeys` then drives.
     $("notesColorMenu")?.addEventListener("mousedown", (e) =>
       e.preventDefault(),
     );
     bindColorMenuKeys();
 
-    // Anywhere else closes it, including the Escape ladder.
-    //
-    // `closest` only exists on Elements: a pointerdown whose target is the
-    // document or a text node threw here, and a listener that throws stops
-    // running, so the menu could be left open with no way to dismiss it.
     document.addEventListener("pointerdown", (e) => {
       const el = e.target instanceof Element ? e.target : null;
       if (el && el.closest("#notesMoreMenu, #notesMoreBtn")) return;
@@ -981,7 +1140,7 @@ const NotesRenderer = (() => {
     );
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      // The colour picker sits above the overflow menu, so it comes off first.
+
       if ($("notesColorMenu")?.hidden === false) {
         e.stopPropagation();
         closeColorMenu(true);
@@ -992,29 +1151,17 @@ const NotesRenderer = (() => {
         setMoreMenu(false);
       }
     });
-    /* Fixed-position and anchored to a button, so it has to go when the thing
-       it is anchored to moves.
 
-       `capture` because the thing that scrolls is an inner element - the notes
-       body or the toolbar - and a scroll event does not bubble to the window.
-       `passive` because a capture-phase scroll listener sees *every* scroll in
-       the document, and one that has not promised to skip `preventDefault`
-       forces the browser to wait for it before each frame. This one only reads
-       and hides a menu; saying so keeps scrolling off the main thread. */
     window.addEventListener("resize", closeColorMenu, { passive: true });
     window.addEventListener("scroll", closeColorMenu, {
       capture: true,
       passive: true,
     });
 
-    // Buttons steal focus from the textarea on mousedown, which collapses the
-    // very selection the command is about to act on.
     bar.addEventListener("mousedown", (e) => {
       if (e.target.closest("[data-note-cmd]")) e.preventDefault();
     });
-    // Caret movement by keyboard or mouse, not just typing, changes what
-    // "currently active" means - arrowing out of bold text should turn Bold
-    // back off without needing an edit to trigger it.
+
     const syncToolbar = () => {
       updateToolbarState();
       updateSwatches();
@@ -1027,8 +1174,6 @@ const NotesRenderer = (() => {
     });
   }
 
-  // Commits whatever is in the textarea to the *current* note before the
-  // active note changes underneath it, so switching tabs can't lose edits.
   function commitCurrent() {
     const area = $("notesArea");
     if (!area || !bound) return;
@@ -1046,8 +1191,7 @@ const NotesRenderer = (() => {
       writeEditor(NotesManager.get());
       updateStats(NotesManager.get());
       markSaved(true);
-      // The new note's caret is not sitting inside whatever the previous
-      // note's toolbar last lit up, so that state has to go with it.
+
       clearToolbarState();
     }
     historyIndex = -1;
@@ -1055,70 +1199,733 @@ const NotesRenderer = (() => {
     renderTabs();
   }
 
-  function renderTabs() {
-    const strip = $("notesTabs");
-    if (!strip) return;
-    const notes = NotesManager.list();
-    const activeId = NotesManager.getActiveId();
-    const atLimit = notes.length >= NotesManager.MAX_TABS;
+  let sideMode = "notes";
+  let clipSelected = "";
+  let calCursor = new Date();
+  let calSelected = "";
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const parseDay = (key) => {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const fmt = (d, opts) => new Intl.DateTimeFormat(undefined, opts).format(d);
+  const timeOf = (due) => (due.length > 10 ? due.slice(11) : "");
+
+  const shortDate = (ts) => {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const now = new Date();
+    if (dayKey(d) === dayKey(now)) return fmt(d, { hour: "2-digit", minute: "2-digit" });
+    return fmt(d, d.getFullYear() === now.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  };
+  const longDate = (ts) =>
+    ts ? fmt(new Date(ts), { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+  const clipTitle = (c) => c.title || c.text.trim().split("\n")[0].slice(0, 60) || "Empty snippet";
+
+  const settings = () => StorageManager.getSettings();
+  const tasksView = () => (settings().tasksView === "calendar" ? "calendar" : "list");
+  const calView = () => (["week", "day"].includes(settings().tasksCal) ? settings().tasksCal : "month");
+  const setPref = (key, value) => {
+    settings()[key] = value;
+    StorageManager.saveSettings();
+  };
+
+  function setSideMode(mode) {
+    if (!["notes", "tasks", "clips"].includes(mode)) mode = "notes";
+    if (sideMode === "notes" && mode !== "notes") commitCurrent();
+    sideMode = mode;
+    setPref("notesSide", mode);
+    renderTabs();
+  }
+
+  function renderHead() {
+    const active = NotesManager.list().find((n) => n.id === NotesManager.getActiveId());
+    const date = $("notesDate");
+    if (date) date.textContent = longDate(active?.updatedAt);
+  }
+
+  function refreshActiveRow() {
+    if (sideMode !== "notes") return;
+    const row = $("notesSideList")?.querySelector(".et-side-item.is-active");
+    const note = NotesManager.list().find((n) => n.id === NotesManager.getActiveId());
+    if (!row || !note) return;
+    const first = ($("notesArea")?.innerText || "").split(String.fromCharCode(10)).map((l) => l.trim()).find(Boolean);
+    const title = note.tasks ? "Tasks" : first ? first.slice(0, 40) : "Untitled note";
+    const t = row.querySelector(".et-side-title");
+    if (t && t.textContent !== title) t.textContent = title;
+  }
+
+  function dueText(due) {
+    const d = parseDay(due.slice(0, 10));
+    const days = Math.round((d - parseDay(todayKey())) / 86400000);
+    const day =
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : fmt(d, days > 1 && days < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+    return timeOf(due) ? `${day}, ${timeOf(due)}` : day;
+  }
+
+  function isOverdue(due) {
+    const at = due.length > 10 ? new Date(due) : new Date(parseDay(due).getTime() + 86400000 - 1);
+    return at < new Date();
+  }
+
+  function tasksOn(key) {
+    return HomeRenderer.collectTodos()
+      .filter((t) => t.due && t.due.slice(0, 10) === key)
+      .sort((a, b) => timeOf(a.due).localeCompare(timeOf(b.due)));
+  }
+
+  function taskRow(t, cls = "et-side-item et-side-task") {
+    return `<div class="${cls}" role="option" data-key="${escapeHtml(t.key)}" tabindex="-1">
+      <button type="button" class="et-side-check" data-done="${escapeHtml(t.key)}" aria-label="Done: ${escapeHtml(t.text)}" data-no-tooltip></button>
+      <span class="et-side-title">${t.due && timeOf(t.due) ? `<b class="et-task-time">${escapeHtml(timeOf(t.due))}</b> ` : ""}${escapeHtml(t.text)}</span>
+    </div>`;
+  }
+
+  function addTask(text, due = "") {
+    const clean = String(text || "").trim();
+    if (!clean) return false;
+    commitCurrent();
+    if (!NotesManager.addChecklistItem(clean, NotesManager.tasksNoteId(), due)) {
+      ToastSystem.info("The Tasks note is full. Finish a few tasks first.");
+      return false;
+    }
+    syncFromStore();
+    HomeRenderer.renderTodos?.();
+    renderTabs();
+    return true;
+  }
+
+  function openAddTask(dateKey = tasksView() === "calendar" ? calSelected || todayKey() : "") {
+    $("taskDialog")?.remove();
+    const returnTo = document.activeElement;
+    const now = new Date();
+    let picked = dateKey ? parseDay(dateKey) : null;
+    let dateTouched = false;
+    let typedDue = "";
+    const base = picked || now;
+    let shown = new Date(base.getFullYear(), base.getMonth(), 1);
+    const overlay = document.createElement("div");
+    overlay.id = "taskDialog";
+    overlay.className = "dialog-overlay et-task-dialog";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "taskDialogTitle");
+    const opt = (v, label, sel) => `<option value="${v}"${sel ? " selected" : ""}>${label}</option>`;
+    const months = Array.from({ length: 12 }, (_, m) => fmt(new Date(2000, m, 1), { month: "long" }));
+    const years = Array.from({ length: 7 }, (_, i) => now.getFullYear() - 1 + i);
+    setSafeHTML(
+      overlay,
+      `<div class="et-task-card">
+        <div class="et-task-card-head">
+          <h3 id="taskDialogTitle">New task</h3>
+          <button type="button" class="dialog-modal-close" data-task-close aria-label="Close" data-no-tooltip><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <input type="text" class="et-task-title" id="taskTitleInp" maxlength="500" placeholder="Pay rent Friday at 3pm" aria-label="Title" autocomplete="off" required />
+        <div class="et-task-label-row">
+          <span>Date <span class="et-task-optional">(optional)</span></span>
+          <button type="button" class="et-task-clear" id="taskClearDate" data-no-tooltip>No date</button>
+        </div>
+        <div class="et-task-cal">
+        <div class="et-task-pick-head">
+          <select class="et-task-select" id="taskMonthSel" aria-label="Month">${months.map((m, i) => opt(i, m, false)).join("")}</select>
+          <select class="et-task-select" id="taskYearSel" aria-label="Year">${years.map((y) => opt(y, y, false)).join("")}</select>
+        </div>
+        <div class="et-task-days" id="taskDays" role="grid" aria-label="Date"></div>
+        </div>
+        <div class="et-task-time-row">
+          <span>Time <span class="et-task-optional">(optional)</span></span>
+          <span class="et-task-time-pick">
+            <select class="et-task-select" id="taskHourSel" aria-label="Hour">${opt("", "--", true)}${Array.from({ length: 24 }, (_, h) => opt(h, pad2(h), false)).join("")}</select>
+            <span aria-hidden="true">:</span>
+            <select class="et-task-select" id="taskMinSel" aria-label="Minute" disabled>${Array.from({ length: 12 }, (_, i) => opt(i * 5, pad2(i * 5), i === 0)).join("")}</select>
+          </span>
+        </div>
+        <div class="dialog-modal-actions">
+          <button type="button" class="et-modal-btn" data-task-close>Cancel</button>
+          <button type="button" class="et-modal-btn primary" id="taskSaveBtn">Add task</button>
+        </div>
+      </div>`,
+    );
+    document.body.appendChild(overlay);
+
+    const paintDays = () => {
+      $("taskMonthSel").value = String(shown.getMonth());
+      $("taskYearSel").value = String(shown.getFullYear());
+      const lead = (shown.getDay() + 6) % 7;
+      const count = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+      const today = todayKey();
+      const sel = picked ? dayKey(picked) : "";
+      const focusKey = sel || dayKey(new Date(shown.getFullYear(), shown.getMonth(), Math.min(now.getDate(), count)));
+      const heads = Array.from({ length: 7 }, (_, i) => `<span class="et-task-dow">${escapeHtml(fmt(new Date(2024, 0, 1 + i), { weekday: "short" }).slice(0, 2).toUpperCase())}</span>`).join("");
+      const blanks = '<span class="et-task-blank"></span>'.repeat(lead);
+      const days = Array.from({ length: count }, (_, i) => {
+        const k = dayKey(new Date(shown.getFullYear(), shown.getMonth(), i + 1));
+        return `<button type="button" class="et-task-day${k === sel ? " is-picked" : ""}${k === today ? " is-today" : ""}" data-pick="${k}" tabindex="${k === focusKey ? 0 : -1}" aria-pressed="${k === sel}" data-no-tooltip>${i + 1}</button>`;
+      }).join("");
+      setSafeHTML($("taskDays"), heads + blanks + days);
+      $("taskClearDate").hidden = !picked;
+      $("taskHourSel").disabled = !picked;
+      $("taskMinSel").disabled = !picked || $("taskHourSel").value === "";
+    };
+    paintDays();
+
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      shieldNextClick();
+      overlay.remove();
+      if (returnTo && document.contains(returnTo)) returnTo.focus();
+    };
+    const save = () => {
+      if (closed) return;
+      const input = $("taskTitleInp");
+      const text = input.value.trim();
+      if (!text) {
+        input.setCustomValidity("Add a title first.");
+        input.reportValidity();
+        input.focus();
+        return;
+      }
+      if (!picked) {
+        if (addTask(text)) close();
+        return;
+      }
+      const key = dayKey(picked);
+      const hour = $("taskHourSel").value;
+      calSelected = key;
+      calCursor = new Date(picked);
+      if (addTask(text, hour === "" ? key : `${key}T${pad2(hour)}:${pad2($("taskMinSel").value)}`)) close();
+    };
+    const pick = (d, focus) => {
+      dateTouched = true;
+      picked = d && picked && dayKey(d) === dayKey(picked) && !focus ? null : d;
+      if (d.getMonth() !== shown.getMonth() || d.getFullYear() !== shown.getFullYear()) shown = new Date(d.getFullYear(), d.getMonth(), 1);
+      paintDays();
+      if (focus) overlay.querySelector(`[data-pick="${dayKey(d)}"]`)?.focus();
+      else if (d) overlay.querySelector(`[data-pick="${dayKey(d)}"]`)?.focus();
+    };
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay || e.target.closest("[data-task-close]")) return close();
+      const day = e.target.closest("[data-pick]");
+      if (day) pick(parseDay(day.dataset.pick));
+      if (e.target.closest("#taskClearDate")) {
+        dateTouched = true;
+        picked = null;
+        paintDays();
+      }
+      if (e.target.closest("#taskSaveBtn")) save();
+    });
+    overlay.addEventListener("change", (e) => {
+      if (e.target.closest("select")) dateTouched = true;
+      if (e.target.id === "taskHourSel") $("taskMinSel").disabled = e.target.value === "";
+      if (e.target.id === "taskMonthSel" || e.target.id === "taskYearSel") {
+        shown = new Date(+$("taskYearSel").value, +$("taskMonthSel").value, 1);
+        const last = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+        if (picked) picked = new Date(shown.getFullYear(), shown.getMonth(), Math.min(picked.getDate(), last));
+        paintDays();
+      }
+    });
+    overlay.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        return close();
+      }
+      if (e.key === "Tab") return trapFocus(e, overlay);
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey || e.target.id === "taskTitleInp")) {
+        e.preventDefault();
+        return save();
+      }
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (step && e.target.closest("[data-pick]")) {
+        e.preventDefault();
+        const d = parseDay(e.target.closest("[data-pick]").dataset.pick);
+        d.setDate(d.getDate() + step);
+        pick(d, true);
+      }
+    });
+    $("taskTitleInp").addEventListener("input", (e) => {
+      e.target.setCustomValidity("");
+      if (dateTouched) return;
+      const due = HomeRenderer.dueFromText(e.target.value);
+      if (due === typedDue) return;
+      typedDue = due;
+      const key = due.slice(0, 10) || dateKey;
+      picked = key ? parseDay(key) : null;
+      const at = picked || now;
+      shown = new Date(at.getFullYear(), at.getMonth(), 1);
+      const time = timeOf(due);
+      $("taskHourSel").value = time ? String(Number(time.slice(0, 2))) : "";
+      $("taskMinSel").value = time ? String(Math.floor(Number(time.slice(3)) / 5) * 5) : "0";
+      paintDays();
+    });
+    $("taskTitleInp").focus();
+  }
+
+  function viewTabs() {
+    const v = tasksView();
+    return `<div class="et-notes-seg et-side-tabs et-tasks-views" role="tablist" aria-label="Tasks view">
+      ${[["list", "List"], ["calendar", "Calendar"]]
+        .map(([k, label]) => `<button type="button" role="tab" class="et-notes-seg-btn${k === v ? " is-active" : ""}" data-tasks-view="${k}" aria-selected="${k === v}">${label}</button>`)
+        .join("")}
+    </div>`;
+  }
+
+  function renderTasksPane() {
+    const pane = $("notesTasksPane");
+    if (!pane) return;
+    const todos = HomeRenderer.collectTodos();
+    if (tasksView() === "list") {
+      const keep = $("tasksAddInput")?.value || "";
+      const hadFocus = document.activeElement?.id === "tasksAddInput";
+      setSafeHTML(
+        pane,
+        `${viewTabs()}<div class="et-tasks-head"><h2 class="et-tasks-title">Tasks</h2><span class="et-tasks-count">${todos.length ? `${todos.length} open` : ""}</span></div>
+        <div class="et-tasks-list" role="list">
+          ${
+            todos.length
+              ? todos
+                  .map(
+                    (t) => `<div class="et-tasks-row" role="listitem" data-key="${escapeHtml(t.key)}">
+              <button type="button" class="et-side-check" data-done="${escapeHtml(t.key)}" aria-label="Done: ${escapeHtml(t.text)}" data-no-tooltip></button>
+              <span class="et-tasks-text">${escapeHtml(t.text)}</span>
+              ${t.due ? `<span class="et-tasks-due${isOverdue(t.due) ? " is-overdue" : ""}">${escapeHtml(dueText(t.due))}</span>` : ""}
+              ${t.noteTitle !== "Tasks" ? `<button type="button" class="et-tasks-src" data-open-note="${escapeHtml(t.noteId)}" data-no-tooltip>${escapeHtml(t.noteTitle)}</button>` : ""}
+            </div>`,
+                  )
+                  .join("")
+              : ""
+          }
+        <form class="et-tasks-add et-tasks-row" id="tasksAddForm">
+          <input type="text" id="tasksAddInput" placeholder="Add a task, like Pay rent Friday" aria-label="New task; press Enter to save" maxlength="500" autocomplete="off" />
+        </form>
+        </div>`,
+      );
+      const input = $("tasksAddInput");
+      input.value = keep;
+      if (hadFocus) input.focus();
+      return;
+    }
+
+    const view = calView();
+    if (!calSelected) calSelected = todayKey();
+    const cur = new Date(calCursor.getFullYear(), calCursor.getMonth(), calCursor.getDate());
+    const mondayOf = (d) => {
+      const m = new Date(d);
+      m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+      return m;
+    };
+    let days = [];
+    let title = "";
+    if (view === "month") {
+      const start = mondayOf(new Date(cur.getFullYear(), cur.getMonth(), 1));
+      for (let i = 0; i < 42; i++) days.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+      title = fmt(cur, { month: "long", year: "numeric" });
+    } else if (view === "week") {
+      const start = mondayOf(cur);
+      for (let i = 0; i < 7; i++) days.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+      title = `${fmt(days[0], { day: "numeric", month: "short" })} – ${fmt(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
+    } else {
+      days = [cur];
+      title = fmt(cur, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+
+    const byDay = new Map();
+    todos.forEach((t) => {
+      if (!t.due) return;
+      const k = t.due.slice(0, 10);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(t);
+    });
+    byDay.forEach((list) => list.sort((a, b) => timeOf(a.due).localeCompare(timeOf(b.due))));
+
+    const today = todayKey();
+    const limit = view === "month" ? 3 : 50;
+    const cells = days
+      .map((d) => {
+        const k = dayKey(d);
+        const list = byDay.get(k) || [];
+        const cls = [
+          "et-cal-cell",
+          view === "month" && d.getMonth() !== cur.getMonth() ? "is-other" : "",
+          k === today ? "is-today" : "",
+          k === calSelected ? "is-selected" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const label = fmt(d, { weekday: "long", day: "numeric", month: "long" });
+        return `<div class="${cls}" role="gridcell" data-day="${k}" tabindex="${k === calSelected ? 0 : -1}" aria-selected="${k === calSelected}" aria-label="${escapeHtml(`${label}, ${list.length} task${list.length === 1 ? "" : "s"}`)}">
+          ${k === calSelected ? `<button type="button" class="et-cal-add" data-cal-add="${k}" aria-label="New task on ${escapeHtml(label)}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ""}
+          ${view === "month" ? `<span class="et-cal-num">${d.getDate()}</span>` : ""}
+          ${list
+            .slice(0, limit)
+            .map((t) => `<span class="et-cal-chip">${timeOf(t.due) ? `<b>${escapeHtml(timeOf(t.due))}</b> ` : ""}${escapeHtml(t.text)}</span>`)
+            .join("")}
+          ${list.length > limit ? `<span class="et-cal-more">+${list.length - limit} more</span>` : ""}
+          ${view === "day" && !list.length ? `<span class="et-side-empty">Nothing planned. Double-click to add a task.</span>` : ""}
+        </div>`;
+      })
+      .join("");
+    const heads =
+      view === "day"
+        ? ""
+        : days
+            .slice(0, 7)
+            .map((d) => `<span class="et-cal-dow">${escapeHtml(fmt(d, { weekday: "short" }))}${view === "week" ? ` ${d.getDate()}` : ""}</span>`)
+            .join("");
 
     setSafeHTML(
-      strip,
-      notes
-        .map(
-          (n) => `
-        <button
-          type="button"
-          class="et-notes-tab ${n.id === activeId ? "is-active" : ""}"
-          role="tab"
-          aria-selected="${n.id === activeId}"
-          data-id="${escapeHtml(n.id)}"
-          title="${escapeHtml(n.title)} (double-click to rename)"
-        >
-          <span class="et-notes-tab-label">${escapeHtml(n.title)}</span>
-          ${notes.length > 1 ? `<span class="et-notes-tab-close" role="button" aria-label="Delete ${escapeHtml(n.title)}">&times;</span>` : ""}
-        </button>`,
-        )
-        .join("") +
-        `<button type="button" class="et-notes-tab-add" id="notesTabAdd" ${atLimit ? "disabled" : ""} title="${atLimit ? `Limit is ${NotesManager.MAX_TABS} notes` : "New note"}">+</button>`,
+      pane,
+      `${viewTabs()}<div class="et-cal-bar">
+        <div class="et-cal-nav">
+          <button type="button" class="et-notes-tool" data-cal="prev" aria-label="Previous" data-no-tooltip>&#8249;</button>
+          <button type="button" class="et-notes-tool" data-cal="next" aria-label="Next" data-no-tooltip>&#8250;</button>
+          <button type="button" class="et-notes-tool et-notes-tool-label" data-cal="today" data-no-tooltip><span>Today</span></button>
+        </div>
+        <h2 class="et-cal-title">${escapeHtml(title)}</h2>
+        <div class="et-notes-seg et-side-tabs et-cal-views" role="tablist" aria-label="Calendar view">
+          ${["month", "week", "day"]
+            .map((v) => `<button type="button" role="tab" class="et-notes-seg-btn${v === view ? " is-active" : ""}" data-cal-view="${v}" aria-selected="${v === view}">${v[0].toUpperCase() + v.slice(1)}</button>`)
+            .join("")}
+        </div>
+      </div>
+      <div class="et-cal-grid is-${view}" role="grid" aria-label="${escapeHtml(title)}">${heads}${cells}</div>`,
     );
+  }
 
-    if (!tabsBound) {
-      tabsBound = true;
+  function moveCal(step) {
+    const view = calView();
+    const d = new Date(calCursor);
+    if (view === "month") d.setMonth(d.getMonth() + step, 1);
+    else d.setDate(d.getDate() + step * (view === "week" ? 7 : 1));
+    calCursor = d;
+    if (view !== "month") calSelected = dayKey(d);
+    renderTabs();
+  }
 
-      strip.addEventListener("click", (e) => {
-        if (e.target.closest("#notesTabAdd")) {
-          createNote();
-          return;
-        }
+  function selectDay(key, focus = false) {
+    calSelected = key;
+    const d = parseDay(key);
+    const cur = calCursor;
+    if (calView() !== "month" || d.getMonth() !== cur.getMonth() || d.getFullYear() !== cur.getFullYear()) calCursor = d;
+    renderTabs();
+    if (focus) $("notesTasksPane")?.querySelector(`[data-day="${key}"]`)?.focus();
+  }
 
-        const tab = e.target.closest(".et-notes-tab");
-        if (!tab) return;
-        const id = tab.dataset.id;
+  function renderClipPane() {
+    const editor = $("clipEditor");
+    if (!editor) return;
+    const item = ClipboardManager.getAll().find((c) => c.id === clipSelected);
+    const value = item ? item.text : "";
+    if (document.activeElement !== editor || editor.dataset.id !== (item?.id || "")) editor.value = value;
+    editor.dataset.id = item?.id || "";
+    const date = $("clipDate");
+    if (date) date.textContent = item ? longDate(item.timestamp) : "";
+    $("clipDeleteBtn")?.toggleAttribute("disabled", !item);
+  }
 
-        if (e.target.closest(".et-notes-tab-close")) {
-          e.stopPropagation();
-          // Committing first means the confirmation prompt cannot strand the
-          // edits that are still only in the textarea.
-          if (id === NotesManager.getActiveId()) commitCurrent();
-          deleteNote(id);
-          return;
-        }
+  function renderTabs() {
+    const list = $("notesSideList");
+    const foot = $("notesSideFoot");
+    if (!list || !foot) return;
+    if (!tabsBound) sideMode = settings().notesSide || "notes";
+    document.querySelectorAll(".et-notes-side .et-notes-seg-btn").forEach((b) => {
+      const on = b.dataset.side === sideMode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    const shell = list.closest(".et-notes-shell");
+    shell?.classList.toggle("is-clips", sideMode === "clips");
+    shell?.classList.toggle("is-tasks", sideMode === "tasks");
+    $("notesClipPane")?.toggleAttribute("hidden", sideMode !== "clips");
+    $("notesTasksPane")?.toggleAttribute("hidden", sideMode !== "tasks");
+    renderHead();
 
-        switchTo(id);
-      });
-
-      strip.addEventListener("dblclick", (e) => {
-        const tab = e.target.closest(".et-notes-tab");
-        if (!tab) return;
-        const id = tab.dataset.id;
-        const note = NotesManager.list().find((n) => n.id === id);
-        if (!note) return;
-        showPrompt("Rename note", "Note name:", note.title, (val) => {
-          if (val && val.trim() && NotesManager.rename(id, val)) renderTabs();
-        });
-      });
+    if (sideMode === "notes") {
+      const notes = [...NotesManager.list()].filter((n) => !n.tasks || n.id === NotesManager.getActiveId()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const activeId = NotesManager.getActiveId();
+      list.setAttribute("aria-label", "Notes");
+      setSafeHTML(
+        list,
+        notes
+          .map((n) => {
+            const title = NotesManager.titleOf(n);
+            return `<div class="et-side-item${n.id === activeId ? " is-active" : ""}" role="option" aria-selected="${n.id === activeId}" data-id="${escapeHtml(n.id)}" tabindex="-1">
+          <span class="et-side-title">${escapeHtml(title)}</span>
+          <span class="et-side-meta"><span>${escapeHtml(shortDate(n.updatedAt))}</span></span>
+          <button type="button" class="et-side-del et-side-del-note" data-del="${escapeHtml(n.id)}" aria-label="Delete ${escapeHtml(title)}" data-no-tooltip>&times;</button>
+        </div>`;
+          })
+          .join(""),
+      );
+      const full = notes.length >= NotesManager.MAX_TABS;
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="notesTabAdd"${full ? " disabled" : ""}>New note</button>`);
+    } else if (sideMode === "tasks") {
+      const key = calSelected || todayKey();
+      const dayTasks = tasksOn(key);
+      list.setAttribute("aria-label", "Tasks for the selected day");
+      setSafeHTML(
+        list,
+        tasksView() === "list"
+          ? ""
+          : `<h3 class="et-side-day">${escapeHtml(fmt(parseDay(key), { day: "numeric", month: "long", year: "numeric" }))}</h3>
+        ${dayTasks.length ? dayTasks.map((t) => taskRow(t)).join("") : `<p class="et-side-empty">Nothing planned for this day.</p>`}`,
+      );
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="tasksAddBtn">New task</button>`);
+      renderTasksPane();
+    } else {
+      const snippets = ClipboardManager.getAll();
+      if (!snippets.some((c) => c.id === clipSelected)) clipSelected = "";
+      list.setAttribute("aria-label", "Snippets");
+      setSafeHTML(
+        list,
+        snippets.length
+          ? snippets
+              .map(
+                (c) => `<div class="et-side-item${c.id === clipSelected ? " is-active" : ""}" role="option" aria-selected="${c.id === clipSelected}" data-clip="${escapeHtml(c.id)}" tabindex="-1">
+          <span class="et-side-title">${escapeHtml(clipTitle(c))}</span>
+          <span class="et-side-meta"><span>${escapeHtml(shortDate(c.timestamp))}</span></span>
+          <span class="et-side-actions">
+            <button type="button" class="et-side-del et-side-copy" data-copy="${escapeHtml(c.id)}" aria-label="Copy ${escapeHtml(clipTitle(c))}" data-no-tooltip><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            <button type="button" class="et-side-del et-side-del-note" data-clip-del="${escapeHtml(c.id)}" aria-label="Delete ${escapeHtml(clipTitle(c))}" data-no-tooltip>&times;</button>
+          </span>
+        </div>`,
+              )
+              .join("")
+          : `<p class="et-side-empty">No snippets yet</p>`,
+      );
+      setSafeHTML(foot, `<button type="button" class="st-action-btn primary et-side-add" id="clipNewBtn">New snippet</button>`);
+      renderClipPane();
     }
+
+    if (tabsBound) return;
+    tabsBound = true;
+    bindSide(list, foot);
+  }
+
+  function deleteSnippet(id) {
+    if (id === clipSelected) clearTimeout(clipTimer);
+    ClipboardManager.remove(id);
+    StorageManager.saveImmediate();
+    if (id === clipSelected) clipSelected = "";
+    renderTabs();
+    ToastSystem.info("Snippet deleted");
+  }
+
+  function copyText(text) {
+    ClipboardManager.copy(text).then((ok) => (ok ? ToastSystem.success("Copied") : ToastSystem.error("Could not copy")));
+  }
+
+  function finishTask(key, row) {
+    const item = HomeRenderer.collectTodos().find((t) => t.key === key);
+    HomeRenderer.completeTodo(item, row, () => {
+      syncFromStore();
+      renderTabs();
+    });
+  }
+
+  function bindSide(list, foot) {
+    const seg = document.querySelector(".et-notes-side .et-notes-seg");
+    seg?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-side]");
+      if (b) setSideMode(b.dataset.side);
+    });
+    seg?.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const order = ["notes", "tasks", "clips"];
+      const next = order[(order.indexOf(sideMode) + (e.key === "ArrowRight" ? 1 : 2)) % 3];
+      setSideMode(next);
+      document.querySelector(`.et-notes-seg-btn[data-side="${next}"]`)?.focus();
+    });
+    list.addEventListener("click", (e) => {
+      const clipDel = e.target.closest("[data-clip-del]");
+      if (clipDel) {
+        e.stopPropagation();
+        deleteSnippet(clipDel.dataset.clipDel);
+        return;
+      }
+      const del = e.target.closest("[data-del]");
+      if (del) {
+        e.stopPropagation();
+        if (del.dataset.del === NotesManager.getActiveId()) commitCurrent();
+        deleteNote(del.dataset.del);
+        return;
+      }
+      const copy = e.target.closest("[data-copy]");
+      if (copy) {
+        e.stopPropagation();
+        const item = ClipboardManager.getAll().find((c) => c.id === copy.dataset.copy);
+        if (item) copyText(item.text);
+        return;
+      }
+      const done = e.target.closest("[data-done]");
+      if (done) {
+        finishTask(done.dataset.done, done.closest(".et-side-item"));
+        return;
+      }
+      const row = e.target.closest(".et-side-item");
+      if (!row) return;
+      if (row.dataset.clip) {
+        clipSelected = row.dataset.clip;
+        renderTabs();
+      } else if (row.dataset.id) switchTo(row.dataset.id);
+    });
+    list.addEventListener("keydown", (e) => {
+      const rows = [...list.querySelectorAll(".et-side-item")];
+      if (!rows.length) return;
+      const at = rows.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        (rows[Math.max(0, Math.min(rows.length - 1, at + step))] || rows[0]).focus();
+      } else if (e.key === "Enter" && at >= 0) {
+        e.preventDefault();
+        const keep = rows[at].dataset.clip;
+        rows[at].click();
+        if (keep) list.querySelector(`[data-clip="${keep}"]`)?.focus();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && at >= 0 && rows[at].dataset.id) {
+        e.preventDefault();
+        deleteNote(rows[at].dataset.id);
+      }
+    });
+    foot.addEventListener("click", (e) => {
+      if (e.target.closest("#notesTabAdd")) createNote();
+      if (e.target.closest("#tasksAddBtn")) openAddTask();
+      if (e.target.closest("#clipNewBtn")) {
+        clipSelected = "";
+        renderTabs();
+        $("clipEditor")?.focus();
+      }
+    });
+
+    const pane = $("notesTasksPane");
+    pane?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = $("tasksAddInput");
+      if (!input) return;
+      const text = input.value;
+      input.value = "";
+      if (!addTask(text, HomeRenderer.dueFromText(text))) input.value = text;
+      $("tasksAddInput")?.focus();
+    });
+    pane?.addEventListener("click", (e) => {
+      const done = e.target.closest("[data-done]");
+      if (done) return finishTask(done.dataset.done, done.closest(".et-tasks-row"));
+      const src = e.target.closest("[data-open-note]");
+      if (src) {
+        setSideMode("notes");
+        switchTo(src.dataset.openNote);
+        $("notesArea")?.focus();
+        return;
+      }
+      const nav = e.target.closest("[data-cal]");
+      if (nav) {
+        if (nav.dataset.cal === "today") {
+          calCursor = new Date();
+          calSelected = todayKey();
+          renderTabs();
+        } else moveCal(nav.dataset.cal === "next" ? 1 : -1);
+        return;
+      }
+      const tv = e.target.closest("[data-tasks-view]");
+      if (tv) {
+        setPref("tasksView", tv.dataset.tasksView);
+        renderTabs();
+        return;
+      }
+      const v = e.target.closest("[data-cal-view]");
+      if (v) {
+        setPref("tasksCal", v.dataset.calView);
+        calCursor = parseDay(calSelected || todayKey());
+        renderTabs();
+        return;
+      }
+      const plus = e.target.closest("[data-cal-add]");
+      if (plus) return openAddTask(plus.dataset.calAdd);
+      const cell = e.target.closest("[data-day]");
+      if (cell && cell.dataset.day !== calSelected) selectDay(cell.dataset.day);
+    });
+    pane?.addEventListener("dblclick", (e) => {
+      const cell = e.target.closest("[data-day]");
+      if (cell) openAddTask(cell.dataset.day);
+    });
+    pane?.addEventListener("keydown", (e) => {
+      const cell = e.target.closest?.("[data-day]");
+      if (!cell) return;
+      const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: calView() === "month" ? -7 : 0, ArrowDown: calView() === "month" ? 7 : 0 };
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openAddTask(cell.dataset.day);
+      } else if (steps[e.key]) {
+        e.preventDefault();
+        const d = parseDay(cell.dataset.day);
+        d.setDate(d.getDate() + steps[e.key]);
+        selectDay(dayKey(d), true);
+      }
+    });
+
+    const editor = $("clipEditor");
+    let clipTimer = null;
+    editor?.addEventListener("input", () => {
+      const text = editor.value;
+      if (!clipSelected) {
+        if (!text.trim()) return;
+        const item = ClipboardManager.add(text);
+        if (!item) return;
+        item.text = text;
+        clipSelected = item.id;
+        renderTabs();
+        return;
+      }
+      clearTimeout(clipTimer);
+      clipTimer = setTimeout(() => {
+        ClipboardManager.update(clipSelected, editor.value);
+        const row = list.querySelector(".et-side-item.is-active .et-side-title");
+        const item = ClipboardManager.getAll().find((c) => c.id === clipSelected);
+        if (row && item) row.textContent = clipTitle(item);
+      }, 250);
+    });
+    editor?.addEventListener("blur", () => {
+      clearTimeout(clipTimer);
+      if (!clipSelected) return;
+      if (editor.value.trim()) ClipboardManager.update(clipSelected, editor.value);
+      else {
+        ClipboardManager.remove(clipSelected);
+        clipSelected = "";
+      }
+      StorageManager.saveImmediate();
+      if (sideMode === "clips") renderTabs();
+    });
+    $("clipCopyBtn")?.addEventListener("click", () => {
+      if (editor?.value.trim()) copyText(editor.value);
+      else ToastSystem.info("Nothing to copy yet");
+    });
+    $("clipPasteBtn")?.addEventListener("click", async () => {
+      let text = "";
+      try {
+        text = await navigator.clipboard.readText();
+      } catch {}
+      if (!text) {
+        editor?.focus();
+        ToastSystem.info(`Press ${/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}+V to paste`);
+        return;
+      }
+      editor.focus();
+      editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, "end");
+      editor.dispatchEvent(new Event("input"));
+    });
+    $("clipDeleteBtn")?.addEventListener("click", () => {
+      if (clipSelected) deleteSnippet(clipSelected);
+    });
+  }
+
+  function runExport(format, message) {
+    NotesManager.exportTxt(format);
+    ToastSystem.success(message);
   }
 
   function render() {
@@ -1131,7 +1938,6 @@ const NotesRenderer = (() => {
     }
     renderTabs();
     applyFontSize();
-    ClipboardRenderer.render();
     if (!bound) {
       bound = true;
       bindToolbar();
@@ -1141,41 +1947,84 @@ const NotesRenderer = (() => {
         if (sessionStart === null) sessionStart = readEditor();
       });
 
-      area.addEventListener("input", () => {
-        commitEdit();
-        updateToolbarState();
+      let editTimer = null;
+      area.addEventListener("input", (e) => {
+        if (e.inputType === "insertParagraph") {
+          const node = getSelection()?.anchorNode;
+          const li = (node?.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest?.("li[data-checked]");
+          if (li && area.contains(li) && !li.textContent.trim()) li.setAttribute("data-checked", "false");
+        }
+        if (e.inputType.startsWith("delete")) repairHeadings(area);
+        if (e.inputType === "insertText" && /\s/.test(e.data || "") || e.inputType === "insertParagraph") linkify(area, true);
+        dirty = true;
+        lastEditAt = Date.now();
+        refreshEmpty();
+        clearTimeout(editTimer);
+        editTimer = setTimeout(() => {
+          commitEdit(true);
+          refreshActiveRow();
+        }, 150);
       });
+
+      area.addEventListener("click", (e) => {
+        const a = e.target.closest("a[href]");
+        if (!a) return;
+        e.preventDefault();
+        if (getSelection()?.isCollapsed !== false) openNoteLink(a);
+      });
+
+      area.addEventListener("auxclick", (e) => {
+        const a = e.target.closest("a[href]");
+        if (!a || e.button !== 1) return;
+        e.preventDefault();
+        openNoteLink(a);
+      });
+
+
 
       area.addEventListener("blur", () => {
-        // Write through immediately rather than via the debounce, so the
-        // "saved" badge is truthful and a fast tab-close cannot drop it.
-        NotesManager.setImmediate(readEditor());
+        const html = readEditor();
+        if (html !== NotesManager.get()) NotesManager.setImmediate(html);
+        dirty = false;
         markSaved(true);
         commitSessionToHistory();
+        renderTabs();
       });
 
-      // Paste arrives as whatever the source page was marked up as - fonts,
-      // colours, tracking pixels. It is put through the same allowlist as
-      // stored content, so the note keeps the words and the structure and
-      // nothing else.
       area.addEventListener("paste", (e) => {
         const dt = e.clipboardData;
         if (!dt) return;
         e.preventDefault();
         const html = dt.getData("text/html");
-        const text = dt.getData("text/plain");
-        const safe = html
-          ? NoteHTML.clean(html)
-          : NoteHTML.toEditor(text || "");
-        document.execCommand("insertHTML", false, safe);
+        const text = (dt.getData("text/plain") || "").replace(/\r\n?/g, "\n");
+        const structured =
+          html && /<(p|div|li|ul|ol|h[1-6]|table|blockquote|pre)\b/i.test(html);
+        if (structured) {
+          document.execCommand("insertHTML", false, NoteHTML.clean(html));
+        } else if (text) {
+          document.execCommand("insertText", false, text);
+        }
+        linkify(area, true);
         commitEdit();
       });
 
       area.addEventListener("keydown", (e) => {
-        // The toolbar's formatting commands on the shortcuts people already
-        // have in their fingers. Ctrl+A/C/X/V are the browser's own.
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          const node = getSelection()?.focusNode;
+          const a = (node?.nodeType === 3 ? node.parentElement : node)?.closest?.("a[href]");
+          if (a && area.contains(a)) {
+            e.preventDefault();
+            openNoteLink(a);
+            return;
+          }
+        }
         if ((e.ctrlKey || e.metaKey) && !e.altKey) {
           const key = e.key.toLowerCase();
+          if (key === "s") {
+            e.preventDefault();
+            $("notesSaveBtn")?.click();
+            return;
+          }
           if (key === "b" || key === "i" || key === "u") {
             e.preventDefault();
             runCommand(
@@ -1186,8 +2035,6 @@ const NotesRenderer = (() => {
         }
 
         if (e.key === "Tab") {
-          // Inside a list, Tab is what nests an item - that is what everyone
-          // expects there, and indenting with spaces instead would be wrong.
           e.preventDefault();
           const inList = !!currentBlock()?.closest("li");
           if (inList) exec(e.shiftKey ? "outdent" : "indent");
@@ -1195,7 +2042,8 @@ const NotesRenderer = (() => {
           return;
         }
 
-        if (e.key === "ArrowUp" && caretAtStart()) {
+        const historyKey = e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey;
+        if (historyKey && e.key === "ArrowUp") {
           const hist = NotesManager.getHistory();
           if (!hist.length) return;
           e.preventDefault();
@@ -1206,7 +2054,7 @@ const NotesRenderer = (() => {
           dirty = true;
           updateStats(readEditor());
           markSaved(false);
-        } else if (e.key === "ArrowDown" && historyIndex !== -1) {
+        } else if (historyKey && e.key === "ArrowDown" && historyIndex !== -1) {
           e.preventDefault();
           historyIndex--;
           writeEditor(
@@ -1225,146 +2073,53 @@ const NotesRenderer = (() => {
         NotesManager.setImmediate(readEditor());
         commitSessionToHistory();
         markSaved(true);
-        ToastSystem.success("Notes saved");
+        ToastSystem.success("Saved");
       });
 
-      // A note that was typed here stays authoritative for the life of the
-      // page, so `dirty` is deliberately never reset - clearing it would
-      // reopen the window where a remote sync overwrites local edits.
-
-      $("notesExportBtn")?.addEventListener("click", () => {
+      $("notesExportBtn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
         NotesManager.set(readEditor());
-        NotesManager.exportTxt();
-        ToastSystem.success("Notes exported");
+        const btn = e.currentTarget;
+        const r = btn.getBoundingClientRect();
+        ContextMenu.openList(r.right, r.bottom + 6, [
+          {
+            label: "Plain text (.txt)",
+            onClick: () => runExport("txt", "Notes exported as text"),
+          },
+          {
+            label: "Markdown (.md)",
+            onClick: () => runExport("md", "Notes exported as Markdown"),
+          },
+          {
+            label: "Formatted page (.html)",
+            onClick: () => runExport("html", "Notes exported as a web page"),
+          },
+        ], { alignEnd: true });
       });
     }
   }
   return {
     render,
     flushPending,
-    hasLiveEdits,
+    syncFromStore,
+    lastEditAt: () => lastEditAt,
     switchTo,
     applyFontSize,
     readEditor,
+    renderSide: () => renderTabs(),
   };
 })();
 
-const ClipboardRenderer = (() => {
-  let bound = false;
-
-  function render() {
-    const listEl = $("clipList");
-    const badgeEl = $("clipCountBadge");
-    if (!listEl) return;
-
-    const snippets = ClipboardManager.getAll();
-    if (badgeEl) badgeEl.textContent = `${snippets.length} saved`;
-
-    if (snippets.length === 0) {
-      setSafeHTML(
-        listEl,
-        `
-        <div class="et-clip-empty">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-          <span>No snippets saved yet. Paste a command or link above to save!</span>
-        </div>`,
-      );
-    } else {
-      setSafeHTML(
-        listEl,
-        snippets
-          .map(
-            (item) => `
-        <div class="et-clip-item" data-id="${item.id}">
-          <div class="et-clip-item-main" style="display:flex; flex-direction:column; gap:2px; flex:1; overflow:hidden;">
-            ${item.title ? `<span class="et-clip-item-title" style="font-weight:600; color:var(--text); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</span>` : ""}
-            <span class="et-clip-item-text" style="font-size:12px; color:var(--text-dim); font-family:monospace; word-break:break-all;">${escapeHtml(item.text)}</span>
-          </div>
-          <div class="et-clip-item-actions">
-            <button class="et-clip-copy-btn" data-no-tooltip aria-label="Copy snippet ${escapeHtml(item.title || item.label || item.text)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="16" height="16" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              <span>Copy</span>
-            </button>
-            <button class="et-clip-del-btn" title="Delete snippet" aria-label="Delete snippet ${escapeHtml(item.title || item.label || item.text)}">&times;</button>
-          </div>
-        </div>
-      `,
-          )
-          .join(""),
-      );
-    }
-
-    if (!bound) {
-      bound = true;
-      const titleInp = $("clipTitleInput");
-      const textInp = $("clipTextInput");
-      const addBtn = $("clipAddBtn");
-
-      function handleAdd() {
-        if (!textInp) return;
-        const text = textInp.value.trim();
-        const title = titleInp ? titleInp.value.trim() : "";
-        if (text) {
-          ClipboardManager.add(text, title, title);
-          StorageManager.saveImmediate();
-          textInp.value = "";
-          if (titleInp) titleInp.value = "";
-          render();
-          ToastSystem.success("Snippet added");
-        }
-      }
-
-      addBtn?.addEventListener("click", handleAdd);
-      textInp?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") handleAdd();
-      });
-      titleInp?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") textInp?.focus();
-      });
-
-      listEl.addEventListener("click", (e) => {
-        const copyBtn = e.target.closest(".et-clip-copy-btn");
-        if (copyBtn) {
-          const itemEl = copyBtn.closest(".et-clip-item");
-          const snippets = ClipboardManager.getAll();
-          const found = snippets.find((s) => s.id === itemEl.dataset.id);
-          if (found) {
-            ClipboardManager.copy(found.text);
-            copyBtn.classList.add("copied");
-            const txt = copyBtn.querySelector("span");
-            if (txt) txt.textContent = "Copied!";
-            setTimeout(() => {
-              copyBtn.classList.remove("copied");
-              if (txt) txt.textContent = "Copy";
-            }, 1500);
-            ToastSystem.success("Copied to clipboard");
-          }
-          return;
-        }
-
-        const delBtn = e.target.closest(".et-clip-del-btn");
-        if (delBtn) {
-          const itemEl = delBtn.closest(".et-clip-item");
-          ClipboardManager.remove(itemEl.dataset.id);
-          render();
-          ToastSystem.info("Snippet deleted");
-        }
-      });
-    }
-  }
-
-  return { render };
-})();
+const ClipboardRenderer = { render: () => NotesRenderer.renderSide() };
 
 const HomeRenderer = (() => {
-  // Three open tasks on Home by default, five if chosen in Settings - but never
-  // more than three when the window is short enough that five would push the
-  // centre column up into the toolbar.
   const TODO_LIMIT_SHORT = 3;
   const shortWindow = window.matchMedia("(max-height: 760px)");
   const visibleTodoLimit = () => {
-    const chosen = StorageManager.getSettings().homeTaskCount === 5 ? 5 : 3;
-    return shortWindow.matches ? Math.min(chosen, TODO_LIMIT_SHORT) : chosen;
+    const want = [3, 5, 7].includes(Number(StorageManager.getSettings().homeTaskCount))
+      ? Number(StorageManager.getSettings().homeTaskCount)
+      : 3;
+    return shortWindow.matches ? Math.min(want, Math.max(3, TODO_LIMIT_SHORT)) : want;
   };
   const MAX_TODO_ORDER = 500;
 
@@ -1381,9 +2136,6 @@ const HomeRenderer = (() => {
     if (typeof PinnedBoards !== "undefined") PinnedBoards.render();
   }
 
-  /* A narrower window means a narrower column, which changes which lines
-     overflow. Re-measuring is cheap - at most three rows - so it is done on
-     resize rather than tracked with an observer per row. */
   let clipTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(clipTimer);
@@ -1417,16 +2169,9 @@ const HomeRenderer = (() => {
     "dec",
   ];
 
-  /**
-   * Reads a date out of a to-do's own words.
-   *
-   * Derived from the text every time it is rendered rather than stored: a
-   * checklist item is a line of HTML with no id of its own, so there is
-   * nowhere to keep a parsed date that would survive the line being edited.
-   * Re-reading is also self-correcting - fix the wording and the date follows.
-   *
-   * @returns {{date: Date, label: string, matched: string}|null}
-   */
+  const MONTH_WORDS =
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+
   function parseDueDate(text) {
     const raw = String(text || "");
     const s = raw.toLowerCase();
@@ -1453,7 +2198,6 @@ const HomeRenderer = (() => {
             : shift(0);
     }
 
-    // "friday", "next friday" - the coming one, or the week after for "next".
     if (!date) {
       const wd = s.match(
         new RegExp(`\\b(next\\s+)?(${WEEKDAYS.join("|")})\\b`),
@@ -1468,22 +2212,20 @@ const HomeRenderer = (() => {
       }
     }
 
-    // "12 sep" / "sep 12" / "september 12th"
     if (!date) {
       const md = s.match(
         new RegExp(
-          `\\b(?:(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s+(${MONTHS.join("|")})|(${MONTHS.join("|")})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`,
+          `\\b(?:(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s+(${MONTH_WORDS})|(${MONTH_WORDS})\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`,
         ),
       );
       if (md) {
         matched = md[0];
         const day = Number(md[1] || md[4]);
-        const mon = MONTHS.indexOf(md[2] || md[3]);
+        const mon = MONTHS.indexOf((md[2] || md[3]).slice(0, 3));
         if (day >= 1 && day <= 31 && mon >= 0) {
           let year = now.getFullYear();
           let candidate = new Date(year, mon, day);
-          // A bare month and day that has already gone by almost always means
-          // next year rather than a date in the past.
+
           if (candidate < startOfDay(now)) candidate = new Date(++year, mon, day);
           date = candidate;
         }
@@ -1508,6 +2250,30 @@ const HomeRenderer = (() => {
     return { date, label, matched, overdue: days < 0 };
   }
 
+  function scheduledDue(due) {
+    const date = new Date(due.length > 10 ? due : `${due}T23:59`);
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const now = new Date();
+    const days = Math.round((day - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    const dayLabel =
+      days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : new Intl.DateTimeFormat(undefined, days > 1 && days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" }).format(day);
+    const label = due.length > 10 ? `${dayLabel}, ${due.slice(11)}` : dayLabel;
+    return { date: day, label, matched: label, overdue: date < now };
+  }
+
+  const dueOf = (item) => (item.due ? scheduledDue(item.due) : parseDueDate(item.text));
+
+  function dueFromText(text) {
+    const hit = parseDueDate(text);
+    if (!hit || hit.overdue) return "";
+    const two = (n) => String(n).padStart(2, "0");
+    const day = `${hit.date.getFullYear()}-${two(hit.date.getMonth() + 1)}-${two(hit.date.getDate())}`;
+    const t = String(text).toLowerCase().match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+    if (!t) return day;
+    const hour = t[3] ? (Number(t[1]) % 12) + (t[3] === "pm" ? 12 : 0) : Number(t[4]);
+    return `${day}T${two(hour)}:${t[2] || t[5] || "00"}`;
+  }
+
   const todoOrderKey = (noteId, text) =>
     `${noteId}::${String(text).trim().toLowerCase()}`;
 
@@ -1523,19 +2289,9 @@ const HomeRenderer = (() => {
     StorageManager.save();
   }
 
-  /**
-   * Every open checklist item across all notes, in the order Home shows them.
-   *
-   * Items the user has placed in the Tasks dialog come first, in that order.
-   * Everything else follows, most recently edited note first, so without an
-   * order of its own Home still leads with what was being worked on last.
-   *
-   * An item is known by its note and its words rather than by its line number,
-   * which moves whenever a line is added above it. Two identical lines in one
-   * note are told apart by a counter.
-   */
   function collectTodos() {
-    const notes = [...NotesManager.list()].sort(
+    const tasksId = NotesManager.list().find((n) => n.tasks)?.id || "-";
+    const notes = [...NotesManager.list()].filter((n) => !tasksId || n.id === tasksId).sort(
       (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
     );
     const items = [];
@@ -1547,10 +2303,10 @@ const HomeRenderer = (() => {
         seen.set(base, n + 1);
         items.push({
           noteId: note.id,
-          noteTitle: note.title,
+          noteTitle: NotesManager.titleOf(note),
           text: entry.text,
-          // Position within the note, so ticking from Home writes back to the
-          // line the user actually clicked.
+          due: entry.due,
+
           index: entry.index,
           key: n ? `${base}#${n}` : base,
         });
@@ -1567,7 +2323,6 @@ const HomeRenderer = (() => {
       .map((x) => x.item);
   }
 
-  /** Moves one task to `toIndex` and saves the whole order. */
   function reorderTodos(key, toIndex) {
     const keys = collectTodos().map((t) => t.key);
     const from = keys.indexOf(key);
@@ -1581,53 +2336,89 @@ const HomeRenderer = (() => {
     return true;
   }
 
-  /**
-   * Lists the first few open tasks on Home, with a way to the rest.
-   */
+  let todoDraft = "";
+  let todosCleared = false;
+
+  function createTodoComposer() {
+    const form = document.createElement("form");
+    form.className = "et-home-todo-compose";
+    setSafeHTML(form, `
+      <div class="et-home-todo-entry">
+        <input id="homeTodoInput" type="text" placeholder="Add a task" maxlength="500" aria-label="Add a task; press Enter to save" autocomplete="off" required />
+      </div>`);
+    const input = form.querySelector("input");
+    input.value = todoDraft;
+    input.addEventListener("input", () => { todoDraft = input.value; input.setCustomValidity(""); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) { input.setCustomValidity("Enter a to-do first."); input.reportValidity(); return; }
+      NotesRenderer.flushPending();
+      const previous = new Set(collectTodos().map((t) => t.key));
+      const note = NotesManager.addChecklistItem(input.value, NotesManager.tasksNoteId(), dueFromText(input.value));
+      if (!note) { ToastSystem.info("The Tasks list is full. Finish a few tasks first."); return; }
+      const todos = collectTodos();
+      const added = todos.find((t) => t.noteId === note.id && !previous.has(t.key));
+      if (added) saveTodoOrder([added.key, ...todos.filter((t) => t.key !== added.key).map((t) => t.key)]);
+      todoDraft = "";
+      input.value = "";
+      NotesRenderer.syncFromStore();
+      renderTodos();
+      HomeGrid.onWidgetsChanged();
+      input.focus({ preventScroll: true });
+    });
+    return form;
+  }
+
   function renderTodos() {
     const wrap = $("homeTodos");
     if (!wrap) return;
 
-    // Switched off in Settings > Home page. Checked before any of the work of
-    // scanning every note for checklist lines, not after.
     if (StorageManager.getSettings().widgets?.notesTodos === false) {
       wrap.style.display = "none";
       wrap.replaceChildren();
       return;
     }
 
+    let content = wrap.querySelector(":scope > .et-home-todos-content");
+    if (!content) {
+      content = document.createElement("div");
+      content.className = "et-home-todos-content";
+      wrap.replaceChildren(content, createTodoComposer());
+    }
     const all = collectTodos();
     if (!all.length) {
-      wrap.style.display = "none";
-      wrap.replaceChildren();
+      wrap.style.display = "flex";
+      const label = document.createElement("div");
+      label.className = "et-home-todos-label";
+      label.textContent = "Tasks";
+      content.replaceChildren(label);
+      if (todosCleared) {
+        const name = String(StorageManager.getSettings().displayName || "").trim();
+        const clear = document.createElement("p");
+        clear.className = "et-home-todos-clear";
+        clear.textContent = name ? `All done, ${name}.` : "All done.";
+        content.append(clear);
+      }
       return;
     }
+    todosCleared = false;
 
     const items = all.slice(0, visibleTodoLimit());
     wrap.style.display = "flex";
     const frag = document.createDocumentFragment();
 
-    // A heading, so the list is announced as "what is open today" rather than
-    // appearing as unexplained lines under the clock.
     const label = document.createElement("div");
     label.className = "et-home-todos-label";
-    label.textContent = "Today";
+    label.textContent = "Tasks";
     frag.appendChild(label);
 
-    // One column for the boxes. Each row used to be centred on its own width,
-    // so a short task's box sat further right than a long one's and the ticks
-    // zig-zagged down the page. The list is centred as a block instead, and
-    // its rows share a left edge.
     const list = document.createElement("div");
     list.className = "et-home-todo-list";
     list.setAttribute("role", "list");
 
     items.forEach((item) => {
-      const due = parseDueDate(item.text);
+      const due = dueOf(item);
 
-      // A row of two controls rather than one button wrapping everything: the
-      // box completes the item and the text opens the note it lives in, and a
-      // button cannot legally contain another button.
       const row = document.createElement("div");
       row.className = `et-home-todo${pendingTodoDeletes.has(item.key) ? " is-striking" : ""}`;
       row.setAttribute("role", "listitem");
@@ -1635,15 +2426,12 @@ const HomeRenderer = (() => {
       const box = document.createElement("button");
       box.type = "button";
       box.className = "et-home-todo-box";
-      box.setAttribute("aria-label", `Done: delete "${item.text}"`);
+      box.setAttribute("aria-label", `Mark "${item.text}" as done`);
       box.title = "Done";
 
       const open = document.createElement("button");
       open.type = "button";
       open.className = "et-home-todo-open";
-      open.title = due
-        ? `From "${item.noteTitle}" — read "${due.matched}" as ${due.label} (click to open)`
-        : `From "${item.noteTitle}" (click to open)`;
       setSafeHTML(
         open,
         `
@@ -1667,10 +2455,7 @@ const HomeRenderer = (() => {
     });
     frag.appendChild(list);
 
-    // "+3 more" when tasks are left off; otherwise a quiet "Reorder" that
-    // shows on hover or focus, so setting priorities is always possible
-    // without adding a permanent control under a short list.
-    if (all.length > 1) {
+    if (all.length > items.length) {
       const hidden = all.length - items.length;
       const more = document.createElement("button");
       more.type = "button";
@@ -1684,32 +2469,25 @@ const HomeRenderer = (() => {
       frag.appendChild(more);
     }
 
-    wrap.replaceChildren(frag);
+    content.replaceChildren(frag);
     markClippedTodos(wrap);
   }
 
   const GRIP_SVG =
     '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>';
   const chevronSvg = (up) =>
-    `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="${up ? "18 15 12 9 6 15" : "6 9 12 15 18 9"}"/></svg>`;
+    `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="${up ? "18 15 12 9 6 15" : "6 9 12 15 18 9"}"/></svg>`;
 
-  /**
-   * Every open task, and the order Home shows them in.
-   *
-   * Three ways to move one, so none of them is the only way: drag a row, use
-   * its arrow buttons, or focus it and press Alt+Up / Alt+Down. Up and Down on
-   * their own move between rows.
-   */
   function openTodoModal() {
     showCustomModal(
       "Tasks",
       `
-      <p class="et-todo-modal-hint">The first ${visibleTodoLimit()} show on Home. Drag a task, or focus it and press Alt+Up or Alt+Down, to change the order.</p>
+      <p class="et-todo-modal-hint">The first ${visibleTodoLimit()} show on Home. Drag to reorder, or use Alt+Up/Down.</p>
       <div class="et-todo-modal-list" id="todoModalList" role="list" aria-label="Open tasks"></div>`,
       () => true,
       "Done",
     );
-    // A list you edit in place has nothing to cancel.
+
     $("modalCancelBtn")?.remove();
     paintTodoModal();
     $("todoModalList")?.querySelector(".et-todo-m-row")?.focus();
@@ -1726,13 +2504,13 @@ const HomeRenderer = (() => {
       all.length
         ? all
             .map((it, i) => {
-              const note = escapeHtml(it.noteTitle || "Untitled note");
+              const due = dueOf(it);
               return `
         ${i === limit ? `<div class="et-todo-m-divider" role="presentation">Not on Home</div>` : ""}
         <div class="et-todo-m-row${pendingTodoDeletes.has(it.key) ? " is-striking" : ""}" role="listitem" tabindex="0" draggable="true" data-key="${escapeHtml(it.key)}" aria-label="${escapeHtml(it.text)}. ${i + 1} of ${all.length}.">
           <span class="et-todo-m-grip" aria-hidden="true">${GRIP_SVG}</span>
-          <button type="button" class="et-home-todo-box et-todo-m-box" data-act="done" aria-label="Done: delete &quot;${escapeHtml(it.text)}&quot;" title="Done"></button>
-          <span class="et-todo-m-text">${escapeHtml(it.text)}<span class="et-todo-m-note">${note}</span></span>
+          <button type="button" class="et-home-todo-box et-todo-m-box" data-act="done" aria-label="Mark &quot;${escapeHtml(it.text)}&quot; as done" title="Done"></button>
+          <span class="et-todo-m-text">${escapeHtml(it.text)}${due ? `<span class="et-todo-m-note">${escapeHtml(due.label)}</span>` : ""}</span>
           <button type="button" class="et-todo-m-move" data-act="up" aria-label="Move up" title="Move up (Alt+Up)" ${i === 0 ? "disabled" : ""}>${chevronSvg(true)}</button>
           <button type="button" class="et-todo-m-move" data-act="down" aria-label="Move down" title="Move down (Alt+Down)" ${i === all.length - 1 ? "disabled" : ""}>${chevronSvg(false)}</button>
         </div>`;
@@ -1837,27 +2615,15 @@ const HomeRenderer = (() => {
     });
   }
 
-  /**
-   * Marks the task lines that are actually too long for their box.
-   *
-   * The edge fade is only honest when something has been cut off, and CSS has
-   * no way to ask that question - so it is measured once per paint, after the
-   * rows are in the document and have a width. `scrollWidth` exceeding
-   * `clientWidth` by a pixel is rounding, not overflow, hence the small
-   * tolerance.
-   */
   function markClippedTodos(wrap) {
     for (const el of wrap.querySelectorAll(".et-home-todo-text")) {
       el.classList.toggle("is-clipped", el.scrollWidth - el.clientWidth > 1);
     }
   }
 
-  // Tasks ticked and waiting to be deleted, by key: the timer that deletes
-  // each, the toast offering to undo it, and the delete itself.
   const pendingTodoDeletes = new Map();
   const TODO_UNDO_MS = 3000;
 
-  /** Removes a task's line from its note. Found by key, not by a stale index. */
   function deleteTodoLine(key) {
     const item = collectTodos().find((t) => t.key === key);
     if (!item) return false;
@@ -1868,25 +2634,16 @@ const HomeRenderer = (() => {
     note.text = updated;
     note.updatedAt = Date.now();
     const data = StorageManager.getData();
-    // The editor renders from this mirror when the note is the open one.
+
     if (data.activeNoteId === note.id) data.notes = updated;
     StorageManager.saveImmediate();
     return true;
   }
 
-  /**
-   * Ticks a task off: struck through straight away, deleted from its note a
-   * few seconds later unless the toast's Undo is pressed first.
-   *
-   * Deleted rather than marked done, because a finished task has nothing left
-   * to do in the note either, and ticked lines were piling up there. The undo
-   * window is what makes deleting safe. The line is looked up again by its key
-   * when the time runs out rather than by the index it had when clicked: a
-   * second tick in the same note meanwhile moves every line after it.
-   */
   function completeTodo(item, row, after) {
     if (!item || pendingTodoDeletes.has(item.key)) return;
-    row?.classList.add("is-striking");
+    row?.classList.add("is-striking", "just-done");
+    const left = collectTodos().filter((t) => t.key !== item.key && !pendingTodoDeletes.has(t.key)).length;
     const label = item.text.length > 42 ? item.text.slice(0, 41).trimEnd() + "…" : item.text;
 
     const finish = () => {
@@ -1900,6 +2657,8 @@ const HomeRenderer = (() => {
       pendingTodoDeletes.delete(item.key);
       pending.toast?.dismiss();
       deleteTodoLine(item.key);
+      todosCleared = !collectTodos().length;
+      NotesRenderer.syncFromStore();
       finish();
     };
     const undo = () => {
@@ -1911,11 +2670,10 @@ const HomeRenderer = (() => {
     };
 
     const timer = setTimeout(commit, TODO_UNDO_MS);
-    const toast = ToastSystem.action(`Deleting "${label}"`, "Undo", undo, "info", TODO_UNDO_MS);
+    const toast = ToastSystem.action(left ? `Done: ${label}` : "That was the last one. Nice work.", "Undo", undo, "success", TODO_UNDO_MS);
     pendingTodoDeletes.set(item.key, { timer, toast, commit });
   }
 
-  // Closing the tab inside the undo window still deletes what was ticked.
   window.addEventListener("pagehide", () => {
     [...pendingTodoDeletes.values()].forEach((pending) => pending.commit());
   });
@@ -1923,7 +2681,7 @@ const HomeRenderer = (() => {
   function showAddPinModal() {
     const boards = BoardManager.getAll();
     if (!boards.length) {
-      ToastSystem.info("Create a board first, then pin links to Home.");
+      ToastSystem.info("Create a board first");
       ViewController.show("boards");
       return;
     }
@@ -1933,12 +2691,12 @@ const HomeRenderer = (() => {
       `
       <div class="dialog-stack">
         <div class="dialog-field">
-          <label class="dialog-label" for="pinTitleInp">Title</label>
-          <input type="text" id="pinTitleInp" class="dialog-input" placeholder="Title" />
+          <label class="dialog-label" for="pinUrlInp">Link</label>
+          <input type="text" id="pinUrlInp" class="dialog-input" inputmode="url" placeholder="example.com" />
         </div>
         <div class="dialog-field">
-          <label class="dialog-label" for="pinUrlInp">URL</label>
-          <input type="text" id="pinUrlInp" class="dialog-input" placeholder="Website URL" />
+          <label class="dialog-label" for="pinTitleInp">Title (optional)</label>
+          <input type="text" id="pinTitleInp" class="dialog-input" placeholder="Uses the link if left empty" />
         </div>
       </div>`,
       () => {
@@ -1948,12 +2706,18 @@ const HomeRenderer = (() => {
         const url = urlEl.value.trim();
         if (!url) {
           markInvalid(urlEl, true);
-          showModalError("URL is required.");
+          showModalError("Enter a link, like example.com.");
           return false;
         }
-        // Silently use the first board - no need to expose board selector
-        const boardId = boards[0]?.id;
-        const bm = BookmarkManager.add(boardId, title || url, url, []);
+
+        const existing = BoardGuess.findUrl(BoardManager.getAll(), /^https?:\/\//i.test(url) ? url : `https://${url}`);
+        if (existing?.bm.pinnedToHome) {
+          markInvalid(urlEl, true);
+          showModalError("That link is already pinned.");
+          return false;
+        }
+        const boardId = existing?.board.id || boards[0]?.id;
+        const bm = existing?.bm || BookmarkManager.add(boardId, title || url, url, []);
         if (!bm) {
           markInvalid(urlEl, true);
           showModalError("That does not look like a valid link.");
@@ -1961,7 +2725,7 @@ const HomeRenderer = (() => {
         }
         if (BookmarkManager.togglePin(boardId, bm.id) === null) {
           ToastSystem.error(
-            `Home holds ${BookmarkManager.PIN_LIMIT} pins. Unpin one first.`,
+            `Home fits ${BookmarkManager.PIN_LIMIT} links. Unpin one, or keep the rest on a board.`,
           );
         } else {
           ToastSystem.success("Pinned to Home");
@@ -1971,7 +2735,7 @@ const HomeRenderer = (() => {
         BoardRenderer.renderBoards();
         return true;
       },
-      "Pin",
+      "Pin link",
     );
   }
 
@@ -1979,14 +2743,29 @@ const HomeRenderer = (() => {
     const wrap = $("homePinned");
     if (!wrap) return;
     const settings = StorageManager.getSettings();
-    if (settings.hidePinnedOnHome) {
+    const linksOn = !settings.hidePinnedOnHome;
+    if (!linksOn) {
       wrap.style.display = "none";
       return;
     }
-    const pinned = BookmarkManager.getPinned();
-    wrap.style.display = "flex";
-    // Assembled off-DOM and swapped in once. Appending each pin to the live
-    // dock re-laid the row out per tile and flashed an empty dock in between.
+    const pinned = linksOn ? BookmarkManager.getPinned() : [];
+    const oneColumn = Number(settings.pinsColumns) === 1;
+    const chosen = [2, 3].includes(Number(settings.pinsPer)) ? Number(settings.pinsPer) : 0;
+    const per = chosen || (oneColumn && pinned.length + 1 > 5 ? 5 : 0);
+    const byCols = !oneColumn && per > 0;
+    const byRows = oneColumn && per > 0;
+    wrap.dataset.display = oneColumn || byCols ? "grid" : "flex";
+    wrap.style.display = wrap.dataset.display;
+    wrap.classList.toggle("has-fixed-cols", (oneColumn && !per) || byCols);
+    wrap.classList.toggle("has-fixed-rows", byRows);
+    wrap.classList.toggle("is-column", oneColumn);
+    wrap.classList.toggle("has-titles", settings.pinTitles === "show");
+    if (byCols) wrap.style.setProperty("--pins-cols", String(per));
+    else if (oneColumn && !per) wrap.style.setProperty("--pins-cols", "1");
+    else wrap.style.removeProperty("--pins-cols");
+    if (byRows) wrap.style.setProperty("--pins-rows", String(per));
+    else wrap.style.removeProperty("--pins-rows");
+
     const frag = document.createDocumentFragment();
 
     pinned.forEach((bm) => {
@@ -2008,8 +2787,6 @@ const HomeRenderer = (() => {
           cell.style.transform = "scale(1.05)";
       });
       cell.addEventListener("dragleave", (e) => {
-        // dragleave also fires as the pointer crosses into the tile's own
-        // children, which made the hovered pin flicker between scales.
         if (e.relatedTarget && cell.contains(e.relatedTarget)) return;
         cell.style.transform = "";
       });
@@ -2032,22 +2809,22 @@ const HomeRenderer = (() => {
         }
       });
 
-      /* Icon only. The name moved into a tooltip and the accessible name, so the
-         row reads as a dock of icons rather than a grid of captioned tiles -
-         and nothing is lost for a screen reader, which announces the link by
-         its `aria-label` exactly as it announced the caption before. */
       const a = document.createElement("a");
       a.className = "dock-pin";
       a.href = safeHref(bm.url);
       a.setAttribute("data-id", bm.id);
-      a.setAttribute("aria-label", bm.title);
-      a.setAttribute("data-tooltip", bm.title);
+      let pinName = (bm.title || "").trim();
+      if (!pinName) {
+        try { pinName = new URL(bm.url).hostname.replace(/^www\./, ""); } catch { pinName = bm.url; }
+      }
+      a.setAttribute("aria-label", pinName);
       setSafeHTML(
         a,
         `
         <span class="dock-pin-icon">
-          <img class="dock-pin-fav" ${faviconAttr(bm.url)} alt="" />
+          <img class="dock-pin-fav" ${faviconAttr(bm.url)} alt="" width="26" height="26" />
         </span>
+        ${StorageManager.getSettings().pinTitles === "show" ? `<span class="dock-pin-label">${escapeHtml(pinName)}</span>` : ""}
       `,
       );
       wireFavicons(a);
@@ -2056,10 +2833,9 @@ const HomeRenderer = (() => {
       menuBtn.type = "button";
       menuBtn.className = "dock-pin-menu-btn";
       menuBtn.setAttribute("aria-label", `Options for ${bm.title}`);
-      menuBtn.setAttribute("data-tooltip", "Options");
       setSafeHTML(
         menuBtn,
-        `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`,
+        `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>`,
       );
 
       const showMenu = (e) => {
@@ -2078,7 +2854,7 @@ const HomeRenderer = (() => {
 
       a.addEventListener("contextmenu", showMenu);
       menuBtn.addEventListener("click", showMenu);
-      // The keyboard's way to a context menu: the Menu key, or Shift+F10.
+
       a.addEventListener("keydown", (e) => {
         if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) showMenu(e);
       });
@@ -2087,31 +2863,9 @@ const HomeRenderer = (() => {
       frag.appendChild(cell);
     });
 
-    // Pinned boards open from the end of this row, beside the links they sit
-    // with, rather than from a button of their own in a corner of the page.
-    const appendBoardsButton = () => {
-      if (typeof PinnedBoards === "undefined" || !PinnedBoards.enabled()) return;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "pinnedBoardsBtn";
-      btn.className = "dock-pin dock-pin-boards";
-      btn.dataset.popoverTrigger = "pinned-boards";
-      btn.setAttribute("aria-label", "Pinned boards");
-      btn.setAttribute("aria-haspopup", "dialog");
-      btn.setAttribute("aria-controls", "pinnedBoardsPanel");
-      btn.setAttribute("aria-expanded", String(PinnedBoards.isOpen()));
-      btn.setAttribute("data-tooltip", "Pinned boards");
-      setSafeHTML(
-        btn,
-        `<span class="dock-pin-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 7.5v8"/><path d="M12 7.5v4.5"/><path d="M16 7.5v6.5"/></svg></span>`,
-      );
-      btn.addEventListener("click", (e) => PinnedBoards.toggle(e.detail === 0));
-      frag.appendChild(btn);
-    };
-
-    if (pinned.length >= BookmarkManager.PIN_LIMIT) {
-      appendBoardsButton();
+    if (!linksOn || pinned.length >= BookmarkManager.PIN_LIMIT) {
       wrap.replaceChildren(frag);
+      balancePins();
       return;
     }
 
@@ -2119,7 +2873,6 @@ const HomeRenderer = (() => {
     add.type = "button";
     add.className = "dock-pin dock-pin-add";
     add.setAttribute("aria-label", "Add a link and pin it to Home");
-    add.setAttribute("data-tooltip", pinned.length ? "Add pin" : "Pin a link");
     setSafeHTML(
       add,
       `
@@ -2130,8 +2883,59 @@ const HomeRenderer = (() => {
     );
     add.addEventListener("click", showAddPinModal);
     frag.appendChild(add);
-    appendBoardsButton();
     wrap.replaceChildren(frag);
+    balancePins();
+    paintHomeIconsNotice(wrap, pinned.length);
   }
-  return { init, render, renderPinned, openTodoModal };
+
+  function paintHomeIconsNotice(wrap, count) {
+    let bar = $("homeIconsNotice");
+    const need = DataConsent.gated && count > 0 && !DataConsent.has("bookmarksInfo") && !StorageManager.getSettings().iconsNoticeDismissed;
+    if (!need) {
+      bar?.remove();
+      return;
+    }
+    if (bar) return;
+    bar = document.createElement("div");
+    bar.id = "homeIconsNotice";
+    bar.className = "et-home-icons-notice";
+    setSafeHTML(bar, `<button type="button" data-act="allow">Show website icons</button><button type="button" class="et-home-icons-x" data-act="dismiss" aria-label="Keep icons off"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
+    bar.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "allow") enableWebIcons().then((ok) => ok && bar.remove());
+      if (act === "dismiss") {
+        StorageManager.getSettings().iconsNoticeDismissed = true;
+        StorageManager.saveSettings();
+        bar.remove();
+      }
+    });
+    wrap.append(bar);
+  }
+
+  document.addEventListener("et:icons-allowed", () => $("homeIconsNotice")?.remove());
+
+  let balanceQueued = 0;
+  function balancePins() {
+    if (balanceQueued) return;
+    balanceQueued = requestAnimationFrame(() => {
+      balanceQueued = 0;
+      const wrap = $("homePinned");
+      if (!wrap || wrap.dataset.display !== "flex") return wrap?.style.removeProperty("max-width");
+      wrap.style.removeProperty("max-width");
+      const items = [...wrap.children].filter((c) => c.offsetWidth && getComputedStyle(c).position !== "absolute");
+      if (items.length < 3) return;
+      const top0 = items[0].offsetTop;
+      const perRow = items.filter((c) => Math.abs(c.offsetTop - top0) < 2).length;
+      if (perRow >= items.length) return;
+      const rows = Math.ceil(items.length / perRow);
+      const per = Math.ceil(items.length / rows);
+      if (per >= perRow) return;
+      const gap = parseFloat(getComputedStyle(wrap).columnGap) || 0;
+      const step = items[1].offsetLeft - items[0].offsetLeft || items[0].offsetWidth + gap;
+      wrap.style.setProperty("max-width", `${Math.ceil(step * per - gap + 1)}px`, "important");
+    });
+  }
+  window.addEventListener("resize", () => balancePins(), { passive: true });
+
+  return { init, render, renderPinned, renderTodos, openTodoModal, showAddPinModal, collectTodos, completeTodo, dueFromText };
 })();
