@@ -1831,13 +1831,13 @@ const ControlDock = (() => {
       btn.classList.add("has-label");
       btn.hidden = !arranging;
       btn.classList.toggle("is-active", arranging);
-      btn.title = arranging ? "Done arranging (Enter)" : "Customize Home";
+      btn.title = arranging ? "Done arranging (Enter)" : "Customise Home";
       btn.setAttribute("aria-label", btn.title);
       setSafeHTML(
         btn,
         arranging
           ? `${ICONS.tick}<span class="et-dock-btn-label">Done</span>`
-          : `${ICONS.controls}<span class="et-dock-btn-label">Customize</span>`,
+          : `${ICONS.controls}<span class="et-dock-btn-label">Customise</span>`,
       );
     }
   }

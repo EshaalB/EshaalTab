@@ -102,8 +102,8 @@
     ],
     "2.0.256": [
       "Your Home looks just as you left it.",
-      "Customize is now one button at the top right: colours, layouts and widgets in one place.",
-      "Want more control? Choose Move and resize widgets inside Customize.",
+      "Customise is now one button at the top right: colours, layouts and widgets in one place.",
+      "Want more control? Choose Move and resize widgets inside Customise.",
     ],
     "2.0.158": [
       "Fixed: dragging a board sideways onto a tall board no longer drops it underneath. It goes above, unless you let go near the bottom edge.",
@@ -243,7 +243,7 @@
       "Pins on a board are marked by the pin icon itself, which you can now click to pin and unpin.",
       "The notepad toolbar groups its buttons under headings, the way a word processor does.",
       "Corner style and app font name what they actually apply instead of offering “Default”.",
-      "Wallpaper crop, dim and blur live in one place again (Customize) rather than being listed twice.",
+      "Wallpaper crop, dim and blur live in one place again (Customise) rather than being listed twice.",
       "Removed the per-surface strength sliders; one Interface background slider covers it.",
     ],
     "2.0.141": [

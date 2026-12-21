@@ -59,7 +59,7 @@ body.wallpaper-mode .et-top-right > #workspaceBtn {
 }
 
 .et-dock-btn:active svg {
-  transform: scale(0.9);
+  transform: scale(0.96);
 }
 
 .et-dock-btn.is-active {
@@ -266,7 +266,7 @@ body.wallpaper-mode .et-top-right > #workspaceBtn {
 
 .et-dk-smeta {
   display: block;
-  font-size: calc(10.5px * var(--ui-scale));
+  font-size: calc(11px * var(--ui-scale));
   color: var(--text-dim);
 }
 

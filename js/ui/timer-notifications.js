@@ -15,12 +15,16 @@ const ToastSystem = (() => {
 
   const glyphFor = (type) => GLYPHS[type] || GLYPHS.info;
 
-  function markup(type, title, detail, actionLabel) {
+  function markup(type, title, detail, actionLabel, dismissLabel) {
     return `
-      <span class="toast-icon" aria-hidden="true">
+      ${
+        type === "info"
+          ? ""
+          : `<span class="toast-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round">${glyphFor(type)}</svg>
-      </span>
+      </span>`
+      }
       <span class="toast-body">
         <span class="toast-text">${escapeHtml(title)}</span>
         ${detail ? `<span class="toast-detail">${escapeHtml(detail)}</span>` : ""}
@@ -28,14 +32,19 @@ const ToastSystem = (() => {
           actionLabel
             ? `<span class="toast-actions">
                  <button class="toast-action-btn" type="button">${escapeHtml(actionLabel)}</button>
+                 ${dismissLabel ? `<button class="toast-dismiss-btn" type="button">${escapeHtml(dismissLabel)}</button>` : ""}
                </span>`
             : ""
         }
       </span>
-      <button class="toast-close" type="button" aria-label="Dismiss">
+      ${
+        dismissLabel
+          ? ""
+          : `<button class="toast-close" type="button" aria-label="Dismiss">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>`;
+      </button>`
+      }`;
   }
 
   function show(message, type = "info", duration = 3000, detail = "") {
@@ -134,6 +143,7 @@ const ToastSystem = (() => {
     type = "info",
     duration = 6000,
     detail = "",
+    dismissLabel = "",
   ) {
     const container = $("toastContainer");
     if (!container) return;
@@ -144,7 +154,7 @@ const ToastSystem = (() => {
     toast.className = `toast-msg ${type} has-action`;
     toast.dataset.msg = message;
     toast.setAttribute("role", "status");
-    setSafeHTML(toast, markup(type, message, detail, actionLabel));
+    setSafeHTML(toast, markup(type, message, detail, actionLabel, dismissLabel));
 
     toast.querySelector(".toast-action-btn")?.addEventListener("click", () => {
       onAction();
@@ -823,8 +833,10 @@ const BackupReminder = (() => {
     }
     if (!isDue(s)) return hide();
     if (toast?.el.isConnected && !toast.el.classList.contains("is-exiting")) return;
+    const days = Number.isFinite(s.lastBackupAt) ? Math.round((Date.now() - s.lastBackupAt) / 86400000) : null;
+    const title = days === null ? "You haven't made a backup yet" : `Last backup ${new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day")}`;
     toast = ToastSystem.action(
-      "Time to back up your data",
+      title,
       "Export backup",
       async () => {
         try {
@@ -838,7 +850,8 @@ const BackupReminder = (() => {
       },
       "info",
       0,
-      "Boards, notes, settings and wallpapers in one file.",
+      "Save boards, notes, settings and wallpapers to one file.",
+      "Later",
     );
     const el = toast.el;
     el.querySelectorAll(".toast-dismiss-btn, .toast-close").forEach((b) =>
