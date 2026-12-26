@@ -877,7 +877,8 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
   const dur = parseFloat(rootStyle.getPropertyValue("--dur-spring-sm")) || 0;
   const springEase = rootStyle.getPropertyValue("--ease-spring").trim() || "cubic-bezier(0.16, 1, 0.3, 1)";
 
-  body.__slide?.cancel();
+  const live = body.__slide ? body.getBoundingClientRect().height : null;
+  body.__slideStop?.();
 
   let guard = null;
   let anim = null;
@@ -902,7 +903,7 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
   }
 
   const from =
-    typeof knownFrom === "number" ? knownFrom : body.getBoundingClientRect().height;
+    live ?? (typeof knownFrom === "number" ? knownFrom : body.getBoundingClientRect().height);
 
   body.classList.add(animatingClass);
   body.style.height = "auto";
@@ -923,14 +924,18 @@ function slideHeight(body, open, animatingClass = "is-animating", knownFrom = nu
 
   const thisAnim = anim;
   body.__slide = thisAnim;
+  body.__slideStop = () => {
+    clearTimeout(guard);
+    anim = null;
+    body.__slide = null;
+    body.__slideStop = null;
+    thisAnim.cancel();
+  };
 
   guard = setTimeout(settle, dur + 120);
 
   thisAnim.addEventListener("finish", () => {
     settle();
-  });
-  thisAnim.addEventListener("cancel", () => {
-    if (body.__slide === thisAnim) body.__slide = null;
   });
 }
 
@@ -1716,9 +1721,9 @@ document.addEventListener("keydown", (e) => {
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (document.body.classList.contains("grid-arranging")) return;
-  const from = document.activeElement?.closest?.(".dock-pin, .et-board-tile, .et-board-chip");
+  const from = document.activeElement?.closest?.(".dock-pin, .et-board-tile-open, .et-board-chip");
   if (!from) return;
-  const group = from.matches(".dock-pin") ? "#homePinned .dock-pin" : from.matches(".et-board-chip") ? ".et-board-chip" : ".et-board-tile";
+  const group = from.matches(".dock-pin") ? "#homePinned .dock-pin" : from.matches(".et-board-chip") ? ".et-board-chip" : ".et-board-tile-open";
   const a = from.getBoundingClientRect();
   const ax = a.left + a.width / 2;
   const ay = a.top + a.height / 2;

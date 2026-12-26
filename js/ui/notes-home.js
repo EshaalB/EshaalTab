@@ -1657,7 +1657,7 @@ const NotesRenderer = (() => {
             return `<div class="et-side-item${n.id === activeId ? " is-active" : ""}" role="option" aria-selected="${n.id === activeId}" data-id="${escapeHtml(n.id)}" tabindex="-1">
           <span class="et-side-title">${escapeHtml(title)}</span>
           <span class="et-side-meta"><span>${escapeHtml(shortDate(n.updatedAt))}</span></span>
-          <button type="button" class="et-side-del et-side-del-note" data-del="${escapeHtml(n.id)}" aria-label="Delete ${escapeHtml(title)}" data-no-tooltip>&times;</button>
+          <button type="button" class="et-side-del et-side-del-note" tabindex="-1" data-del="${escapeHtml(n.id)}" aria-label="Delete ${escapeHtml(title)}" data-no-tooltip>&times;</button>
         </div>`;
           })
           .join(""),

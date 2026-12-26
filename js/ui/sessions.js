@@ -146,20 +146,31 @@ const SessionManager = (() => {
       ToastSystem.info("No web pages to save");
       return null;
     }
+    const saving = keep.slice(0, StorageManager.MAX_SESSION_TABS);
     const session = {
       id: uuid(),
       name: "",
       ts: Date.now(),
-      tabs: keep.slice(0, 200).map((t) => ({ title: String(t.title || t.url).slice(0, 300), url: t.url })),
+      tabs: saving.map((t) => ({ title: String(t.title || t.url).slice(0, 300), url: t.url })),
     };
     const arr = list();
     arr.unshift(session);
-    if (arr.length > StorageManager.MAX_SESSIONS) arr.length = StorageManager.MAX_SESSIONS;
-    StorageManager.saveImmediate();
+    const dropped = arr.splice(StorageManager.MAX_SESSIONS);
+    if (!(await StorageManager.saveImmediate())) {
+      const d = StorageManager.getData();
+      d.sessions = [...d.sessions.filter((s) => s.id !== session.id), ...dropped];
+      ToastSystem.error("Tabs were not saved, so none were closed");
+      return null;
+    }
     try {
-      await EXT.tabs.remove(keep.map((t) => t.id));
+      await EXT.tabs.remove(saving.map((t) => t.id));
     } catch {}
-    return session;
+    return { session, dropped, left: keep.length - saving.length };
+  }
+
+  function nextToDrop() {
+    const arr = list();
+    return arr.length >= StorageManager.MAX_SESSIONS ? arr[StorageManager.MAX_SESSIONS - 1] : null;
   }
 
   async function openTabCount() {
@@ -173,6 +184,7 @@ const SessionManager = (() => {
 
   return {
     stashWindow,
+    nextToDrop,
     openTabCount,
     getAll,
     find,
@@ -1166,8 +1178,25 @@ const SessionsRenderer = (() => {
   }
 
   async function stash() {
-    const session = await SessionManager.stashWindow();
-    if (!session) return null;
+    const oldest = SessionManager.nextToDrop();
+    if (!oldest) return stashNow();
+    const n = oldest.tabs.length;
+    showCustomModal(
+      "Your sessions list is full",
+      `<p class="dialog-message">Saving these tabs removes your oldest session, ${escapeHtml(SessionManager.displayName(oldest))} (${n} tab${n === 1 ? "" : "s"}).</p>`,
+      () => {
+        stashNow();
+        return true;
+      },
+      "Save and remove oldest",
+    );
+    return null;
+  }
+
+  async function stashNow() {
+    const done = await SessionManager.stashWindow();
+    if (!done) return null;
+    const { session, dropped, left } = done;
     render();
     const n = session.tabs.length;
     ToastSystem.action(
@@ -1176,11 +1205,15 @@ const SessionsRenderer = (() => {
       async () => {
         await SessionManager.restore(session.id);
         SessionManager.remove(session.id);
+        if (dropped.length) {
+          StorageManager.getData().sessions.push(...dropped);
+          StorageManager.saveImmediate();
+        }
         render();
       },
       "success",
       8000,
-      "Find them in Library, Sessions.",
+      left ? `${left} more stayed open. Save again to add them.` : "Find them in Library, Sessions.",
     );
     return session;
   }

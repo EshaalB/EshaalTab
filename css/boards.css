@@ -257,7 +257,7 @@ body.theme-light .et-board-card:not(.has-own-color) {
 }
 
 .et-board-tile:hover .et-board-tile-more,
-.et-board-tile:focus-visible .et-board-tile-more,
+.et-board-tile:focus-within .et-board-tile-more,
 .et-board-tile-more:focus-visible {
   opacity: 1;
   color: color-mix(in srgb, currentColor 72%, transparent);
@@ -904,7 +904,7 @@ html body .et-board-tile-title {
   overflow-wrap: normal;
   word-break: normal;
   hyphens: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: -0.01em;
   margin-inline: -3px;
   max-width: calc(100% + 6px);

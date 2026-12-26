@@ -265,20 +265,20 @@
                   ${CustomSelect.render({ id: "stWpFit", value: settings.wallpaperFit || "cover", options: [{ value: "cover", label: "Cover (fill screen)" }, { value: "contain", label: "Contain (fit screen)" }], style: "width:190px;" })}
                 </div>
                 <div class="se-label et-wp-slider-head"><span>Zoom</span><span class="et-wp-slider-tools"><span id="stWpZoomVal" data-slider-val="stWpZoom" data-slider-suffix="%">${settings.wallpaperZoom || 100}%</span><button type="button" class="et-wp-reset" data-wp-reset="stWpZoom" aria-label="Reset zoom" title="Reset">Reset</button></span></div>
-                <input type="range" class="se-slider" id="stWpZoom" min="10" max="500" step="5" value="${settings.wallpaperZoom || 100}" />
+                <input type="range" class="se-slider" id="stWpZoom" aria-label="Zoom" min="10" max="500" step="5" value="${settings.wallpaperZoom || 100}" />
                 <div class="se-label et-wp-slider-head"><span>Horizontal position</span><span class="et-wp-slider-tools"><span id="stWpPosXVal" data-slider-val="stWpPosX" data-slider-suffix="%">${settings.wallpaperPosX ?? 50}%</span><button type="button" class="et-wp-reset" data-wp-reset="stWpPosX" aria-label="Reset horizontal position" title="Reset">Reset</button></span></div>
-                <input type="range" class="se-slider" id="stWpPosX" min="-250" max="350" value="${settings.wallpaperPosX ?? 50}" />
+                <input type="range" class="se-slider" id="stWpPosX" aria-label="Horizontal position" min="-250" max="350" value="${settings.wallpaperPosX ?? 50}" />
                 <div class="se-label et-wp-slider-head"><span>Vertical position</span><span class="et-wp-slider-tools"><span id="stWpPosYVal" data-slider-val="stWpPosY" data-slider-suffix="%">${settings.wallpaperPosY ?? 50}%</span><button type="button" class="et-wp-reset" data-wp-reset="stWpPosY" aria-label="Reset vertical position" title="Reset">Reset</button></span></div>
-                <input type="range" class="se-slider" id="stWpPosY" min="-250" max="350" value="${settings.wallpaperPosY ?? 50}" />
+                <input type="range" class="se-slider" id="stWpPosY" aria-label="Vertical position" min="-250" max="350" value="${settings.wallpaperPosY ?? 50}" />
 
                 <label class="st-row" style="cursor:pointer;"><span class="st-label">Dim the wallpaper</span><input type="checkbox" id="stWpOverlayToggle" ${settings.wallpaperOverlay ? "checked" : ""} /></label>
                 <div id="stWpOverlayOpacityRow" style="display:${settings.wallpaperOverlay ? "flex" : "none"}; flex-direction:column; gap:6px;">
                   <div class="se-label" style="display:flex; justify-content:space-between;"><span>Amount</span><span id="stWpOverlayOpacityVal" data-slider-val="stWpOverlayOpacity" data-slider-suffix="%">${settings.wallpaperOverlayOpacity ?? 35}%</span></div>
-                  <input type="range" class="se-slider" id="stWpOverlayOpacity" min="0" max="90" step="5" value="${settings.wallpaperOverlayOpacity ?? 35}" />
+                  <input type="range" class="se-slider" id="stWpOverlayOpacity" aria-label="Wallpaper dimming amount" min="0" max="90" step="5" value="${settings.wallpaperOverlayOpacity ?? 35}" />
                 </div>
 
                 <div class="se-label et-wp-slider-head"><span>Vivid colours</span><span class="et-wp-slider-tools"><span id="stWpVividVal" data-slider-val="stWpVivid" data-slider-suffix="%">${settings.wallpaperVivid ?? 0}%</span><button type="button" class="et-wp-reset" data-wp-reset="stWpVivid" aria-label="Reset vivid colours" title="Reset">Reset</button></span></div>
-                <input type="range" class="se-slider" id="stWpVivid" min="0" max="100" step="5" value="${settings.wallpaperVivid ?? 0}" />
+                <input type="range" class="se-slider" id="stWpVivid" aria-label="Vivid colours" min="0" max="100" step="5" value="${settings.wallpaperVivid ?? 0}" />
                 <div class="st-hint">Richer colour and contrast for washed-out wallpapers.</div>
 
                 <label class="st-row" style="cursor:pointer;"><span class="st-label">Blur on Home</span><input type="checkbox" id="stWpBlurToggle" ${settings.wallpaperBlur ? "checked" : ""} /></label>

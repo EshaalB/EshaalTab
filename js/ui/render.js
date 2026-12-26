@@ -828,7 +828,7 @@ const BoardRenderer = (() => {
         card.replaceWith(next);
         wireFavicons(next);
         markOverflowingTiles();
-        next.querySelectorAll(".et-board-tile")[TILE_PREVIEW]?.focus({ preventScroll: true });
+        next.querySelectorAll(".et-board-tile-open")[TILE_PREVIEW]?.focus({ preventScroll: true });
         return;
       }
       const boardMenu = e.target.closest(".et-board-menu-btn");
@@ -897,6 +897,7 @@ const BoardRenderer = (() => {
 
       const tile = e.target.closest(".et-board-tile");
       if (tile) {
+        e.preventDefault();
         const acc = tile.closest(".et-board-card");
         if (acc) {
           const b = BoardManager.find(acc.dataset.id);
@@ -920,7 +921,7 @@ const BoardRenderer = (() => {
 
     view.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
-      const tile = e.target.closest(".et-board-tile");
+      const tile = e.target.closest(".et-board-tile-more") ? null : e.target.closest(".et-board-tile");
       if (tile) {
         e.preventDefault();
         const acc = tile.closest(".et-board-card");
@@ -1062,7 +1063,9 @@ const BoardRenderer = (() => {
     if (overflowQueued) return;
     overflowQueued = requestAnimationFrame(() => {
       overflowQueued = 0;
-      document.querySelectorAll(".et-board-tiles").forEach((t) => t.classList.toggle("is-overflowing", t.scrollHeight > t.clientHeight + 2));
+      const seen = [...document.querySelectorAll(".et-board-tiles")];
+      const over = seen.map((t) => t.scrollHeight > t.clientHeight + 2);
+      seen.forEach((t, i) => t.classList.toggle("is-overflowing", over[i]));
     });
   }
 
@@ -1226,7 +1229,7 @@ const BoardRenderer = (() => {
         colElements[col].appendChild(card);
         return card;
       };
-      const firstRows = queue.splice(0, numCols * 2);
+      const firstRows = queue.splice(0, queue.length > numCols * 3 ? numCols : numCols * 2);
       firstRows.forEach(place);
 
       const addTile = document.createElement("div");
@@ -1248,8 +1251,15 @@ const BoardRenderer = (() => {
 
       const token = ++paintToken;
       pendingBoards = queue;
+      wakeBoards = null;
       const step = () => {
         if (token !== paintToken || !pendingBoards.length) return;
+        const reach = window.innerHeight * 1.5;
+        if (colElements.every((c) => [...c.children].some((x) => x !== addTile && x.getBoundingClientRect().bottom > reach))) {
+          wakeBoards = step;
+          markOverflowingTiles();
+          return;
+        }
         const started = performance.now();
         const made = [];
         while (pendingBoards.length && performance.now() - started < 8) made.push(place(pendingBoards.shift()));
@@ -1269,9 +1279,22 @@ const BoardRenderer = (() => {
     }
   }
 
+  let wakeBoards = null;
+  const wakeOnMove = () => {
+    if (!wakeBoards) return;
+    const go = wakeBoards;
+    wakeBoards = null;
+    requestAnimationFrame(go);
+  };
+  document.addEventListener("scroll", wakeOnMove, { passive: true, capture: true });
+  window.addEventListener("resize", wakeOnMove, { passive: true });
+
   function slideBoard(body, open, fromHeight = null) {
     slideHeight(body, open, "is-animating", fromHeight);
-    setTimeout(markOverflowingTiles, 400);
+    setTimeout(() => {
+      markOverflowingTiles();
+      wakeOnMove();
+    }, 400);
   }
 
   function toggleBoard(acc) {
@@ -1360,8 +1383,9 @@ const BoardRenderer = (() => {
                     try { host = new URL(bm.url).hostname.replace(/^www\./, ""); } catch {}
                     const name = rawTitle || host;
                     return `
-              <div class="et-board-tile${bm.pinnedToHome ? " is-pinned" : ""}${rawTitle ? "" : " is-icon-only"}" data-id="${bm.id}" draggable="true" role="button" tabindex="0"
-                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}"${rawTitle ? "" : ` title="${escapeHtml(name)}"`}>
+              <div class="et-board-tile${bm.pinnedToHome ? " is-pinned" : ""}${rawTitle ? "" : " is-icon-only"}" data-id="${bm.id}" draggable="true">
+                <a class="et-board-tile-open" href="${escapeHtml(safeHref(bm.url))}" draggable="false"
+                   aria-label="${escapeHtml(name)}${bm.pinnedToHome ? ", pinned to Home" : ""}"${rawTitle ? "" : ` title="${escapeHtml(name)}"`}></a>
                 <button type="button" class="et-board-tile-more" data-more="${bm.id}"
                         tabindex="-1" aria-label="More options for ${escapeHtml(name)}"
                         data-no-tooltip>${icon("more", 12)}</button>
@@ -1651,10 +1675,11 @@ function showConfirm(title, messageText, onConfirm, opts = {}) {
 }
 
 function shieldNextClick(ms = 350) {
+  if (!(window.event?.detail > 0)) return;
   const until = Date.now() + ms;
   const shield = (e) => {
     document.removeEventListener("click", shield, true);
-    if (Date.now() < until) {
+    if (Date.now() < until && e.detail > 1) {
       e.stopPropagation();
       e.preventDefault();
     }
@@ -1723,11 +1748,14 @@ function showCustomModal(
       overlay.remove();
       return;
     }
+    const { opacity, transform } = getComputedStyle(card);
+    card.style.animation = "none";
     overlay.id = "";
+    overlay.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
     overlay.classList.add("is-closing");
     overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "ease-in", fill: "forwards" });
     card.animate(
-      [{ transform: "none", opacity: 1 }, { transform: "translateY(4px) scale(0.96)", opacity: 0 }],
+      [{ transform, opacity }, { transform: "translateY(4px) scale(0.96)", opacity: 0 }],
       { duration: 150, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
     ).finished.finally(() => overlay.remove());
   }

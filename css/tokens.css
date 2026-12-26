@@ -253,7 +253,7 @@ textarea::placeholder {
 
   --text: rgba(241, 245, 249, 0.94);
   --text-dim: rgba(203, 213, 225, 0.78);
-  --text-faint: rgba(163, 177, 196, 0.76);
+  --text-faint: rgba(163, 177, 196, 0.84);
   --border-soft: rgba(148, 163, 184, 0.2);
   --border-strong: rgba(148, 163, 184, 0.32);
   --track: rgba(255, 255, 255, 0.18);
@@ -438,7 +438,7 @@ body.theme-light {
   --border-tactile: 1px solid var(--border-soft);
   --text: rgba(0, 0, 0, 0.88);
   --text-dim: rgba(0, 0, 0, 0.68);
-  --text-faint: rgba(0, 0, 0, 0.56);
+  --text-faint: rgba(0, 0, 0, 0.6);
   --border-soft: rgba(0, 0, 0, 0.12);
   --border-strong: rgba(0, 0, 0, 0.2);
   --track: rgba(0, 0, 0, 0.2);

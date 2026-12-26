@@ -122,7 +122,7 @@ body.wallpaper-mode .et-top-right > #workspaceBtn {
 }
 
 .et-dk-hint {
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
   line-height: 1.45;
   color: var(--text-dim);
 }
@@ -189,7 +189,7 @@ body.wallpaper-mode .et-top-right > #workspaceBtn {
 }
 
 .et-dk-pname {
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
   font-weight: 600;
   line-height: 1.25;
   overflow: hidden;
@@ -411,7 +411,7 @@ body.wallpaper-mode .et-dock-btn.is-active {
 }
 .et-dk-group .st-action-btn.st-icon-reset {
   padding: 5px 9px;
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
   min-height: 0;
 }
 .et-dk-group > .st-action-btn {
@@ -688,7 +688,7 @@ body.wallpaper-mode .et-dock-btn.is-active {
 }
 
 .et-dock .et-dock-btn-label {
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
   font-weight: 600;
 }
 

@@ -139,6 +139,7 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
     await page.evaluate(() => SettingsShared.goToPage('widget:pinned'));
     await page.$eval('[data-slider="surface:pins"]', el => { el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await delay(250);
+    await page.$eval('.dock-pin-icon', el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
     const pinBackground = await page.$eval('.dock-pin-icon', el => ({ colour: getComputedStyle(el).backgroundColor, classes: el.parentElement.className }));
     const pinAlpha = await page.$eval('.dock-pin-icon', el => {
       const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;

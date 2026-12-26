@@ -2119,7 +2119,7 @@ body.has-meta-color #clockWidget :is(.et-home-date, .et-weather-inline) {
   background: color-mix(in srgb, currentColor 12%, transparent);
   color: inherit;
   font: inherit;
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
   font-weight: 600;
   letter-spacing: 0.02em;
   opacity: 0.8;
@@ -2354,7 +2354,8 @@ body.loaded .et-view.active {
 .et-pb-panel.open {
   transition:
     opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
+    transform var(--dur-2) var(--ease-out),
+    display var(--dur-2) allow-discrete;
 }
 
 @starting-style {
