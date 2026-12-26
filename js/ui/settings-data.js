@@ -239,8 +239,17 @@
     if (el) el.textContent = syncStatusText();
     const box = $("stSyncData");
     if (box) box.checked = StorageManager.getSettings().syncData === true;
+    paintSyncTools();
   }
   DataSync.onChange(paintSyncStatus);
+  async function paintSyncTools() {
+    const restore = $("stSyncRestoreRow");
+    const remove = $("stSyncRemoveRow");
+    if (!restore || !remove) return;
+    const [copies, copy] = await Promise.all([DataSync.backups(), DataSync.hasCopy()]).catch(() => [0, false]);
+    restore.hidden = !copies;
+    remove.hidden = !copy || StorageManager.getSettings().syncData === true;
+  }
 
   async function startSync(box) {
     box.disabled = true;
@@ -267,6 +276,7 @@
           false,
         );
       } else if (result === "full") ToastSystem.warning("Too much to sync", 0, "Your boards and notes are larger than browser sync allows.");
+      else if (result === "error") ToastSystem.warning("Sync is on, but could not connect yet", 0, "It will try again by itself.");
       else if (result === "sent") ToastSystem.success("Sync is on");
     } finally {
       box.disabled = !DataSync.available();
@@ -282,9 +292,31 @@
       else {
         DataSync.disable();
         paintSyncStatus();
-        ToastSystem.info("Sync is off on this computer");
+        ToastSystem.info("Sync is off on this computer", 5000, "The synced copy stays in your browser account until you delete it.");
       }
     });
+    paintSyncTools();
+
+    $("stSyncRestoreBtn")?.addEventListener("click", async () => {
+      if (await DataSync.undo()) ToastSystem.success("Your earlier data is back");
+      paintSyncStatus();
+    });
+
+    $("stSyncRemoveBtn")?.addEventListener("click", () =>
+      showCustomModal(
+        "Delete the synced copy?",
+        `<p class="dialog-message">Removes your boards, notes and tasks from your browser account. Everything on this computer stays. A computer that still has sync on will upload its own copy again.</p>`,
+        () => {
+          DataSync.removeCopy().then(
+            () => ToastSystem.success("Synced copy deleted"),
+            () => ToastSystem.error("Could not reach browser sync"),
+          ).finally(paintSyncStatus);
+          return true;
+        },
+        "Delete copy",
+        true,
+      ),
+    );
 
     $("btnImportBrowser")?.addEventListener("click", async () => {
       if (!(HAS_EXT && EXT.permissions)) {
@@ -577,6 +609,8 @@
             <div class="st-accordion-body">
               <div class="st-card st-data-stack">
                 <div class="st-data-action"><div class="st-data-action-copy"><label class="st-label" for="stSyncData">Sync across computers</label><div class="st-hint" id="stSyncStatus">${escapeHtml(syncStatusText())}</div></div><input type="checkbox" id="stSyncData" ${settings.syncData ? "checked" : ""} ${DataSync.available() ? "" : "disabled"} /></div>
+                <div class="st-data-action" id="stSyncRestoreRow" hidden><div class="st-data-action-copy"><div class="st-label">Before the last sync</div><div class="st-hint">Bring back what this computer had.</div></div><button id="stSyncRestoreBtn" class="st-action-btn" type="button">Restore</button></div>
+                <div class="st-data-action" id="stSyncRemoveRow" hidden><div class="st-data-action-copy"><div class="st-label">Synced copy</div><div class="st-hint">Still stored in your browser account.</div></div><button id="stSyncRemoveBtn" class="st-action-btn is-danger" type="button">Delete</button></div>
               </div>
             </div>
           </div>
@@ -642,7 +676,7 @@
               <svg class="st-accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="st-accordion-body">
-              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Sync uses your browser account</div><div class="st-hint">If browser sync is on, your settings travel with your Chrome or Firefox account. Boards, notes and tasks join them only if you turn on Sync in Data &amp; backup. Wallpapers never leave this computer.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
+              <div class="st-card st-data-actions"><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Stays in this browser</div><div class="st-hint">Boards, notes, tasks, snippets and wallpapers are saved on this device, and leave it only if you turn on Sync. There is no EshaalTab account, server, ads or analytics.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Sync uses your browser account</div><div class="st-hint">If browser sync is on, your settings travel with your Chrome or Firefox account. Boards, notes and tasks join them only if you turn on Sync in Data &amp; backup. Wallpapers never leave this computer.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Weather</div><div class="st-hint">Only when the weather widget is on: the city you type goes to Open-Meteo to find it, then its map position is used to get the forecast.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Search</div><div class="st-hint">What you type in the search bar goes to the search engine you picked, only when you press Enter.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Clipboard</div><div class="st-hint">EshaalTab reads your clipboard only when you press Paste. It never watches it in the background.</div></div></div><div class="st-data-action"><div class="st-data-action-copy"><div class="st-label">Extra permissions</div><div class="st-hint">Access to bookmarks, tabs or history is asked for only when you use a feature that needs it, like importing bookmarks or saving a session. You can say no.</div></div></div></div>
             </div>
           </div>
 

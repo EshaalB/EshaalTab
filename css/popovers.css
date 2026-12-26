@@ -701,12 +701,15 @@
   opacity: 0;
   transform: translateY(6px) scale(0.98);
   transform-origin: top left;
+  pointer-events: none;
   transition:
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out),
+    display var(--dur-1) allow-discrete;
 }
 
 .et-pb-panel.open {
+  pointer-events: auto;
   display: flex;
   opacity: 1;
   transform: none;
@@ -1085,11 +1088,13 @@
 .et-pop-workspace,
 .et-pop-sessions {
   transform-origin: top right;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+  pointer-events: none;
   transition:
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-3) var(--ease-out),
-    display var(--dur-3) allow-discrete;
-  transition-behavior: allow-discrete;
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out),
+    display var(--dur-1) allow-discrete;
 }
 
 .et-pop-workspace.open,
@@ -1098,6 +1103,7 @@
 .et-pop-sessions.active {
   opacity: 1;
   transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 
 @starting-style {
@@ -1110,6 +1116,16 @@
 
 .et-search-overlay:is(.open, .active) .et-search-modal {
   animation: et-zoom-in var(--dur-spring-sm) var(--ease-spring);
+}
+
+.et-search-overlay.is-instant .et-search-modal {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .et-search-overlay:is(.open, .active):not(.is-instant) .et-search-modal {
+    animation: et-fade-in 140ms ease;
+  }
 }
 
 .et-select-menu {
@@ -1310,7 +1326,7 @@ html body .et-pb-tab + .et-pb-tab::before {
   background: none;
   color: var(--text-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -1336,7 +1352,7 @@ html body .et-pb-tab + .et-pb-tab::before {
   flex: 1;
   min-width: 0;
   min-height: 32px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .et-pop-pane .et-ws-save {
@@ -1404,9 +1420,11 @@ html body .et-pb-tab + .et-pb-tab::before {
   align-items: center;
   gap: calc(6px * var(--ui-scale));
   max-width: calc(200px * var(--ui-scale));
-  min-height: calc(36px * var(--ui-scale));
+  height: calc(40px * var(--topbar-fit, 1));
   padding: 0 calc(10px * var(--ui-scale)) 0 calc(9px * var(--ui-scale));
-  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, currentColor 6%, transparent);
   font-size: calc(15px * var(--ui-scale));
   font-weight: 500;
   white-space: nowrap;

@@ -97,6 +97,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     ViewController.init();
     BackupReminder.init();
+    DataSync.onMerge(({ removed, clashes }) => {
+      const detail = [
+        removed ? `${removed} item${removed === 1 ? " was" : "s were"} removed there.` : "",
+        clashes ? "Where both computers changed the same thing, this one's version was kept." : "",
+      ].filter(Boolean).join(" ");
+      ToastSystem.action("Synced with your other computer", "Undo", () => DataSync.undo(), "info", 10000, detail);
+    });
     DataSync.init();
     document.addEventListener("invalid", (e) => {
       const el = e.target;

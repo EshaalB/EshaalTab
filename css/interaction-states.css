@@ -353,7 +353,7 @@ body.performance-mode .et-custom-tooltip {
   border: none;
 }
 
-.et-board-tile:focus-visible,
+.et-board-tile-open:focus-visible,
 .et-board-chevron:focus-visible,
 .dock-pin:focus-visible {
   border-radius: var(--r-sm);

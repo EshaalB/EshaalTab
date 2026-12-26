@@ -20,7 +20,7 @@ A working rulebook drawn from Laws of UX, Nielsen Norman Group, IBM Carbon, the 
 | L-PAU | Paradox of the active user | People skip manuals. Teach in place with a short tour, empty states and hints, never a wall of text. |
 | L-PEK | Peak-end rule | The first run and every confirmation are peaks. Make them calm and quick. |
 | L-POS | Postel's law | Accept loose input (URLs without https, mixed-case names). Store and show it tidily. |
-| L-SEL | Selective attention / Von Restorff | Highlight one primary action per surface. An accent bar marks the status of a message. |
+| L-SEL | Selective attention / Von Restorff | Highlight one primary action per surface. A small status icon marks success, warning or error; a neutral message has none. |
 | L-SER | Serial position | Put the most used setting first and the reset or danger actions last. |
 | L-TES | Tesler's law | Complexity moves into smart defaults (system theme, suggested layout), not onto the user. |
 | L-ZEI | Zeigarnik / goal gradient | Show progress ("2 of 5") in multi-step flows. |

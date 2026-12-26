@@ -807,13 +807,14 @@ const SettingsRenderer = (() => {
   }
 
   const QUICK_GROUPS = [
-    ["Look", ["style", "wallpaper", "presets"]],
+    ["Look", ["style", "wallpaper", "surfaces", "presets"]],
     ["Your pages", ["widgets", "topbar", "boards", "notes"]],
     ["Your data", ["data", "help"]],
   ];
   const QUICK_CARDS = [
     { id: "style", text: "Accent colour, corners and font" },
     { id: "wallpaper", text: "Your picture or video, blur and dimming" },
+    { id: "surfaces", text: "Top bar style, panel and animation" },
     { id: "presets", text: "Ready-made looks in one click" },
     { id: "widgets", text: "Clock, greeting, search, links and tasks" },
     { id: "boards", text: "Board size, columns and colours" },
@@ -864,6 +865,16 @@ const SettingsRenderer = (() => {
       if (on) el.setAttribute("aria-current", "true");
       else el.removeAttribute("aria-current");
     });
+    showActiveNavItem();
+  }
+
+  function showActiveNavItem() {
+    const nav = $("settingsNav");
+    const el = nav?.querySelector(".et-set-nav-item.is-active");
+    if (!el || nav.scrollWidth <= nav.clientWidth) return;
+    const box = nav.getBoundingClientRect();
+    const item = el.getBoundingClientRect();
+    nav.scrollLeft += item.left - box.left - (box.width - item.width) / 2;
   }
 
   function initSideSheet() {
@@ -1441,6 +1452,7 @@ const SettingsRenderer = (() => {
 
     const body = $("sidesheetBody");
     if (body) {
+      keepSettingsContinuity(body);
       body.addEventListener("click", (e) => {
         const header = e.target.closest(".st-accordion-header");
         if (header) {
@@ -1550,6 +1562,7 @@ const SettingsRenderer = (() => {
     overlay.classList.toggle("is-left", settings.settingsSide === "left");
     overlay.classList.add("open");
     void overlay.offsetWidth;
+    showActiveNavItem();
     overlay.classList.add("is-in");
     if (topBtn) topBtn.classList.add("is-active");
 
@@ -1860,6 +1873,79 @@ const SettingsRenderer = (() => {
   function releaseExternal() {
     externalHost = null;
     externalPage = "";
+  }
+
+  function keepSettingsContinuity(body) {
+    const CHOICES = ".et-dk-chip, .mynt-seg-btn";
+    const FOCUSABLE = "button, input, select, textarea, a[href], [tabindex]";
+    const LIT = ["is-on", "active", "is-active"];
+    const keyOf = (el) =>
+      el.id
+        ? `#${el.id}`
+        : `${el.tagName}|${JSON.stringify(el.dataset)}|${el.getAttribute("aria-label") || ""}|${el.matches("button, a") ? el.textContent.trim() : ""}`;
+    let focused = null;
+    let focusShown = false;
+    let toggled = { key: "", at: 0 };
+    let chosen = { map: new Map(), at: 0 };
+    const litOf = (el) => LIT.filter((c) => el.classList.contains(c)).join();
+
+    body.addEventListener("focusin", (e) => {
+      focused = e.target;
+      focusShown = e.target.matches(":focus-visible");
+    });
+    body.addEventListener("focusout", (e) => {
+      if (e.relatedTarget) focused = null;
+    });
+    body.addEventListener("click", (e) => {
+      if (e.target.closest(CHOICES)) chosen = { map: new Map([...body.querySelectorAll(CHOICES)].map((el) => [keyOf(el), litOf(el)])), at: performance.now() };
+    }, true);
+    body.addEventListener("change", (e) => {
+      if (e.target.matches('input[type="checkbox"]')) toggled = { key: keyOf(e.target), at: performance.now() };
+    }, true);
+
+    new MutationObserver((records) => {
+      const gone = records.flatMap((r) => [...r.removedNodes]).filter((n) => n.nodeType === 1 && !n.isConnected);
+      const came = records.flatMap((r) => [...r.addedNodes]).filter((n) => n.nodeType === 1 && n.isConnected);
+      if (!gone.length || !came.length) return;
+      const all = (nodes, sel) => nodes.flatMap((n) => [...(n.matches(sel) ? [n] : []), ...n.querySelectorAll(sel)]);
+
+      if (focused && !focused.isConnected && document.activeElement === document.body && gone.some((n) => n.contains(focused))) {
+        const key = keyOf(focused);
+        const twin = all(came, FOCUSABLE).find((el) => keyOf(el) === key);
+        const visible = focusShown;
+        twin?.focus({ preventScroll: true, focusVisible: visible });
+      }
+
+      const was = performance.now() - chosen.at < 400 ? chosen.map : new Map();
+      const restore = [];
+      body.classList.add("is-settling");
+      all(came, CHOICES).forEach((el) => {
+        const now = LIT.filter((c) => el.classList.contains(c));
+        const before = was.get(keyOf(el));
+        if (before === undefined || before === now.join()) return;
+        const attrs = ["aria-checked", "aria-pressed"].map((a) => [a, el.getAttribute(a)]).filter(([, v]) => v !== null);
+        el.classList.remove(...LIT);
+        if (before) el.classList.add(...before.split(","));
+        attrs.forEach(([a]) => el.setAttribute(a, String(!!before)));
+        restore.push([el, () => {
+          el.classList.remove(...LIT);
+          el.classList.add(...now);
+          attrs.forEach(([a, v]) => el.setAttribute(a, v));
+        }]);
+      });
+      if (performance.now() - toggled.at < 400) {
+        const box = all(came, 'input[type="checkbox"]').find((el) => keyOf(el) === toggled.key);
+        if (box) {
+          box.checked = !box.checked;
+          restore.push([box, () => (box.checked = !box.checked)]);
+          toggled.at = 0;
+        }
+      }
+      restore.forEach(([el]) => [getComputedStyle(el).backgroundColor, getComputedStyle(el, "::after").transform]);
+      body.classList.remove("is-settling");
+      restore.forEach(([, fn]) => fn());
+      if (restore.length) chosen.at = 0;
+    }).observe(body, { childList: true, subtree: true });
   }
 
   function renderSideSheetContent(preserveScroll = true) {
@@ -2961,7 +3047,7 @@ const SettingsRenderer = (() => {
 
       const { ui, ink, display } = accentTokens(
         accent,
-        isLight ? "#ffffff" : "#090a0f",
+        isLight ? "#f6f3ee" : "#090a0f",
         presetSwatch(settings),
       );
       const accRgb = hexToRgb(ui);
@@ -2979,7 +3065,7 @@ const SettingsRenderer = (() => {
         el,
         ui,
         settings.accent2,
-        isLight ? "#ffffff" : "#090a0f",
+        isLight ? "#f6f3ee" : "#090a0f",
         !!settings.accentGradient,
       );
       el.setProperty("--accent-rgb", `${accRgb.r}, ${accRgb.g}, ${accRgb.b}`);

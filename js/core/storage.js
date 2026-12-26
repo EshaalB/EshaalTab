@@ -373,6 +373,39 @@ const StorageManager = (() => {
     console.warn(label, err);
   }
 
+  const SAVE_RETRY = 10000;
+  let saveFailToast = null;
+  let saveRetryTimer = 0;
+
+  function saveFailed(err) {
+    storedData = storedSettings = null;
+    handleStorageError("local save:", err);
+    const msg = `${err?.name || ""} ${err?.message || err || ""}`;
+    const full = /quota/i.test(msg);
+    const stale = /invalidated/i.test(msg) || (chromeAvailable && !isExtValid());
+    if (!saveFailToast?.el?.isConnected && typeof ToastSystem !== "undefined")
+      saveFailToast = ToastSystem.show(
+        "Your latest changes aren't saved",
+        "error",
+        0,
+        stale
+          ? "EshaalTab was updated. Copy anything new, then reload this tab."
+          : full
+            ? "This browser is out of space. Remove a wallpaper or old notes and it will save by itself."
+            : "Keep this tab open. It will try again by itself.",
+      );
+    clearTimeout(saveRetryTimer);
+    if (!stale) saveRetryTimer = setTimeout(() => (dataDirty = false, persist()), SAVE_RETRY);
+    return false;
+  }
+
+  function saveWorked() {
+    clearTimeout(saveRetryTimer);
+    saveFailToast?.dismiss?.();
+    saveFailToast = null;
+    return true;
+  }
+
   async function readMediaIndex() {
     try {
       if (isExtValid())
@@ -1450,9 +1483,10 @@ const StorageManager = (() => {
     mirrorBootState();
     const nextData = externalPending ? storedData : snapshot(data);
     const nextSettings = snapshot(settings);
-    const dataChanged = nextData === null || nextData !== storedData;
+    const dataChanged = !externalPending && (nextData === null || nextData !== storedData);
     const settingsChanged = nextSettings === null || nextSettings !== storedSettings;
-    if (!dataChanged && !settingsChanged) return;
+    if (!dataChanged && !settingsChanged) return Promise.resolve(true);
+    if (chromeAvailable && !isExtValid()) return Promise.resolve(saveFailed("Extension context invalidated"));
     if (isExtValid()) {
       try {
         const payload = { writer: nextWriterStamp() };
@@ -1461,20 +1495,21 @@ const StorageManager = (() => {
         if (settingsChanged) payload.settings = settings;
         storedData = nextData;
         storedSettings = nextSettings;
-        EXT.storage.local.set(payload).catch((e) => {
-          storedData = storedSettings = null;
-          handleStorageError("local save:", e);
-        });
+        const saved = EXT.storage.local.set(payload).then(saveWorked, saveFailed);
         queueSync();
+        return saved;
       } catch (e) {
-        storedData = storedSettings = null;
-        handleStorageError("local save:", e);
+        return Promise.resolve(saveFailed(e));
       }
-    } else {
-      storedData = nextData;
-      storedSettings = nextSettings;
+    }
+    try {
       if (settingsChanged) localStorage.setItem("markmez_settings", nextSettings);
       if (dataChanged) localStorage.setItem("markmez_data", nextData);
+      storedData = nextData;
+      storedSettings = nextSettings;
+      return Promise.resolve(saveWorked());
+    } catch (e) {
+      return Promise.resolve(saveFailed(e));
     }
   }
 
@@ -1487,17 +1522,19 @@ const StorageManager = (() => {
       try {
         EXT.storage.local
           .set({ settings, writer: nextWriterStamp() })
-          .catch((e) => {
-            storedSettings = null;
-            handleStorageError("local save:", e);
-          });
+          .then(saveWorked, saveFailed);
         queueSync();
       } catch (e) {
-        storedSettings = null;
-        handleStorageError("local save:", e);
+        saveFailed(e);
       }
-    } else {
-      localStorage.setItem("markmez_settings", nextSettings);
+    } else if (chromeAvailable) saveFailed("Extension context invalidated");
+    else {
+      try {
+        localStorage.setItem("markmez_settings", nextSettings);
+        saveWorked();
+      } catch (e) {
+        saveFailed(e);
+      }
     }
   }
 
@@ -1526,7 +1563,7 @@ const StorageManager = (() => {
     clearTimeout(saveTimeout);
     pendingPersist = null;
     dataDirty = false;
-    persist();
+    return persist();
   }
 
   function flush() {
@@ -2236,6 +2273,7 @@ const StorageManager = (() => {
     normalizeSessions,
     normalizeWorkspaces,
     MAX_SESSIONS,
+    MAX_SESSION_TABS,
     MAX_WORKSPACES,
     MAX_READ_LATER,
     muteRemindersFromNow,
@@ -2246,6 +2284,7 @@ const StorageManager = (() => {
     isOwnWriter,
     adoptData,
     markExternalChange,
+    hasExternalChange: () => externalPending,
     SURFACE_KEYS,
     DEFAULT_SETTINGS,
     DEFAULT_DATA,

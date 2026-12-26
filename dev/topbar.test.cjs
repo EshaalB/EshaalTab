@@ -89,19 +89,22 @@ const server = http.createServer((req, res) => {
       s.surfaceOpacity.topbar = v;
       s.topbarBackground = '';
       SettingsRenderer.applyTheme();
-      const groups = [...document.querySelectorAll('.et-top-left, .et-main-tabs, .et-top-right')];
+      const bar = document.querySelector('.et-topbar');
+      const groups = [...bar.querySelectorAll('.et-top-left, .et-main-tabs, .et-top-right')];
+      const r = bar.getBoundingClientRect();
       return {
-        heights: new Set(groups.map(g => Math.round(g.getBoundingClientRect().height))).size,
-        painted: groups.filter(g => getComputedStyle(g).backgroundColor !== 'rgba(0, 0, 0, 0)').length,
-        blur: groups.filter(g => getComputedStyle(g).backdropFilter !== 'none').length,
+        wide: Math.round(r.width) === document.documentElement.clientWidth && Math.round(r.top) === 0,
+        painted: getComputedStyle(bar).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        blur: getComputedStyle(bar).backdropFilter !== 'none',
+        pills: groups.filter(g => getComputedStyle(g).backgroundColor !== 'rgba(0, 0, 0, 0)').length,
       };
     }, strength);
     const none = await look(0);
-    assert.deepEqual([none.painted, none.blur], [0, 0], 'None leaves the wallpaper bare');
+    assert.deepEqual([none.painted, none.blur], [false, false], 'None leaves the wallpaper bare');
     const lite = await page.evaluate(() => document.documentElement.classList.contains('is-lite'));
-    assert.deepEqual(await look(45), { heights: 1, painted: 3, blur: lite ? 0 : 3 });
-    assert.deepEqual(await look(100), { heights: 1, painted: 3, blur: 0 }, 'Solid costs no blur');
-    assert.equal(await page.evaluate(() => { document.body.classList.remove('performance-mode'); StorageManager.getSettings().performanceMode = true; StorageManager.getSettings().surfaceOpacity.topbar = 5; SettingsRenderer.applyTheme(); return getComputedStyle(document.querySelector('.et-main-tabs')).backdropFilter; }), 'none', 'reduced effects drops the blur');
+    assert.deepEqual(await look(45), { wide: true, painted: true, blur: !lite, pills: 0 }, 'Glass paints one full-width bar');
+    assert.deepEqual(await look(100), { wide: true, painted: true, blur: false, pills: 0 }, 'Solid paints one full-width bar with no blur');
+    assert.equal(await page.evaluate(() => { document.body.classList.remove('performance-mode'); StorageManager.getSettings().performanceMode = true; StorageManager.getSettings().surfaceOpacity.topbar = 5; SettingsRenderer.applyTheme(); return getComputedStyle(document.querySelector('.et-topbar')).backdropFilter; }), 'none', 'reduced effects drops the blur');
 
     await page.evaluate(() => { ViewController.show('notes'); [...document.querySelectorAll('.et-notes-seg-btn')].find(b => /Tasks/.test(b.innerText)).click(); });
     await page.waitForSelector('[data-tasks-view="calendar"]');

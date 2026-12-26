@@ -110,7 +110,7 @@ const SearchRenderer = (() => {
       if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (isOpen()) close();
-        else open();
+        else open(true);
       } else if (isOpen()) {
         if (
           input &&
@@ -148,8 +148,9 @@ const SearchRenderer = (() => {
     );
   }
 
-  function open() {
+  function open(fromKey = false) {
     if (!overlay) return;
+    overlay.classList.toggle("is-instant", fromKey === true);
     overlay.classList.add("open");
     overlay.classList.add("active");
     if (input) input.value = "";
